@@ -160,5 +160,5 @@ class Graph(_GraphModel):
     cycle_policy: CyclePolicy
     coverage_list: list[str]
     budget: Budget
-    nodes: list[Node]
-    edges: list[Edge]
+    nodes: tuple[Node, ...]
+    edges: tuple[Edge, ...]

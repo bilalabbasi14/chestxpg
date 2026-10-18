@@ -51,7 +51,7 @@ class StudyNormal(StrEnum):
 class _Record(BaseModel):
     # Immutable: with validate_assignment, pydantic keeps an invalid value after a failed
     # model-level check, so a mutable entry could end up violating R2. A changed entry is a
-    # new entry built through the constructor (model_copy(update=...) skips validation).
+    # new entry: EvidenceEntry.replace() (model_copy(update=...) skips validation).
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
@@ -76,6 +76,11 @@ class EvidenceEntry(_Record):
     call_id: str | None = None
     derived_from: list[str] = Field(default_factory=list)
     support: list[Support] = Field(default_factory=list)
+
+    def replace(self, **changes: Any) -> Self:
+        """Return a changed copy, rebuilt through the constructor so every rule (incl. R2)
+        is checked again. Use this, never model_copy(update=...)."""
+        return type(self).model_validate({**dict(self), **changes})
 
     @model_validator(mode="after")
     def _check_provenance(self) -> Self:

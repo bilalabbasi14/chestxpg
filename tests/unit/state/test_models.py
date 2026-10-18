@@ -212,3 +212,25 @@ def test_entry_defaults_to_no_derivation() -> None:
 def test_entry_needs_exactly_one_provenance(provenance: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         _entry(**provenance)
+
+
+def test_replace_returns_changed_copy() -> None:
+    entry = _entry()
+    changed = entry.replace(assertion=Assertion.INDETERMINATE)
+
+    assert changed.assertion is Assertion.INDETERMINATE
+    assert changed.entry_id == entry.entry_id
+    assert entry.assertion is Assertion.PRESENT_DEFINITE
+
+
+@pytest.mark.integrity
+def test_r2_replace_rebuilds_through_constructor() -> None:
+    entry = _entry(concept=OTHER_CONCEPT_ID, other_text="short text")
+
+    with pytest.raises(ValidationError, match="R2"):
+        entry.replace(assertion=Assertion.ABSENT)
+
+
+def test_replace_rejects_unknown_fields() -> None:
+    with pytest.raises(ValidationError):
+        _entry().replace(presence=True)

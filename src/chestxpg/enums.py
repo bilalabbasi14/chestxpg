@@ -1,0 +1,75 @@
+"""Enumerations fixed by the spec, shared across modules.
+
+Enums mirrored from `enums` in the vocabulary file keep its member order; an integrity test
+checks that they stay equal. Concept IDs and region names are not enums: they are plain
+strings checked against the loaded vocabulary at runtime.
+"""
+
+from enum import StrEnum
+
+
+class Assertion(StrEnum):
+    """Entry-level assertion states (spec §4.1, §4.5; vocab `enums.assertion`)."""
+
+    PRESENT_DEFINITE = "present_definite"
+    PRESENT_PROBABLE = "present_probable"
+    INDETERMINATE = "indeterminate"
+    ABSENT = "absent"
+
+
+class Side(StrEnum):
+    """Patient side (spec §4.1; vocab `enums.side`)."""
+
+    RIGHT = "right"
+    LEFT = "left"
+    BILATERAL = "bilateral"
+    MIDLINE = "midline"
+    NA = "n/a"
+
+
+class Zone(StrEnum):
+    """Lung zone (spec §4.1; vocab `enums.zone`)."""
+
+    UPPER = "upper"
+    MIDDLE = "middle"
+    LOWER = "lower"
+    DIFFUSE = "diffuse"
+    NA = "n/a"
+
+
+class RegionStatus(StrEnum):
+    """Region assessment status (spec §4.1; vocab `enums.region_status`)."""
+
+    PENDING = "pending"
+    ASSESSED = "assessed"
+    NOT_ASSESSED = "not_assessed"
+
+
+class Split(StrEnum):
+    """Data splits (spec §8.4; DEV and VAL are drawn from POOL per run, §7.1)."""
+
+    PILOT = "PILOT"
+    TEST = "TEST"
+    CONFIRM = "CONFIRM"
+    POOL = "POOL"
+    DEV = "DEV"
+    VAL = "VAL"
+
+
+class Arm(StrEnum):
+    """Experimental arms (spec §9.1). The evolution run number of F is a separate field."""
+
+    A = "A"
+    B = "B"
+    D = "D"
+    F = "F"
+
+
+class Outcome(StrEnum):
+    """Node run outcome (spec §4.2)."""
+
+    OK = "ok"
+    PARSE_FAIL = "parse_fail"
+    REFUSED = "refused"
+    BUDGET_EXHAUSTED = "budget_exhausted"
+    ERROR = "error"

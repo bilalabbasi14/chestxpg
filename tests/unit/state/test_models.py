@@ -99,6 +99,15 @@ def test_other_entry_with_non_absent_assertion_constructs(assertion: Assertion) 
 
 
 @pytest.mark.integrity
+def test_r2_cannot_be_bypassed_by_assignment() -> None:
+    entry = _entry(concept=OTHER_CONCEPT_ID, other_text="short text")
+
+    with pytest.raises(ValidationError):
+        entry.assertion = Assertion.ABSENT  # type: ignore[misc]
+    assert entry.assertion is Assertion.PRESENT_DEFINITE
+
+
+@pytest.mark.integrity
 def test_other_text_rejected_for_non_other_concept() -> None:
     with pytest.raises(ValidationError):
         _entry(other_text="short text")

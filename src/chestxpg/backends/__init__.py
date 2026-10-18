@@ -1,1 +1,55 @@
 """Model protocols and stubs: VLM, guidance LLM, controller, classifier, text LLM (spec §2)."""
+
+from chestxpg.backends.protocols import VLM, Classifier, Controller, GuidanceLLM, TextLLM
+from chestxpg.backends.stubs import (
+    StubClassifier,
+    StubController,
+    StubGuidanceLLM,
+    StubTextLLM,
+    StubVLM,
+)
+from chestxpg.backends.types import (
+    CallMeta,
+    ClassifierRequest,
+    ClassifierResponse,
+    ControllerContext,
+    ControllerResponse,
+    DecodingParams,
+    EntrySummary,
+    GuidanceContext,
+    GuidanceResponse,
+    StateSummary,
+    TextLLMRequest,
+    TextLLMResponse,
+    TextLLMRole,
+    VLMRequest,
+    VLMResponse,
+)
+
+__all__ = [
+    "VLM",
+    "CallMeta",
+    "Classifier",
+    "ClassifierRequest",
+    "ClassifierResponse",
+    "Controller",
+    "ControllerContext",
+    "ControllerResponse",
+    "DecodingParams",
+    "EntrySummary",
+    "GuidanceContext",
+    "GuidanceLLM",
+    "GuidanceResponse",
+    "StateSummary",
+    "StubClassifier",
+    "StubController",
+    "StubGuidanceLLM",
+    "StubTextLLM",
+    "StubVLM",
+    "TextLLM",
+    "TextLLMRequest",
+    "TextLLMResponse",
+    "TextLLMRole",
+    "VLMRequest",
+    "VLMResponse",
+]

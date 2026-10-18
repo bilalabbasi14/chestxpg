@@ -135,6 +135,14 @@ def test_graph_is_immutable() -> None:
         graph.graph_id = "other"  # type: ignore[misc]
 
 
+def test_graph_nodes_and_edges_are_tuples() -> None:
+    graph = _load_example()
+
+    assert isinstance(graph.nodes, tuple)
+    assert isinstance(graph.edges, tuple)
+    assert isinstance(json.loads(graph.model_dump_json())["nodes"], list)  # JSON unchanged
+
+
 def test_budget_placeholders_round_trip_unchanged() -> None:
     """B5 must later reject unresolved placeholders, so they must survive parsing."""
     graph = _load_example()

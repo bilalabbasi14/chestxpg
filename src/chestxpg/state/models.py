@@ -168,7 +168,7 @@ class State(_StateModel):
     study_id: str  # hashed
     split: Split
     arm: Arm
-    run: int | None = Field(default=None, ge=1)  # evolution run r of arm F
+    run: int | None = Field(default=None, ge=1)  # evolution run r; set iff arm is F
     graph_id: str
     vocabulary_version: str
     image_ref: str | None = None  # file hash
@@ -181,3 +181,11 @@ class State(_StateModel):
     path: list[PathStep] = Field(default_factory=list)
     derived: Derived = Field(default_factory=Derived)
     report: Report | None = None
+
+    # mode="before" also runs on assignment, before the new value is stored.
+    @model_validator(mode="before")
+    @classmethod
+    def _check_run(cls, data: Any) -> Any:
+        if isinstance(data, dict) and (data.get("arm") == Arm.F) != (data.get("run") is not None):
+            raise ValueError("run is required for, and only for, arm F")
+        return data

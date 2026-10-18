@@ -1,0 +1,624 @@
+# =============================================================================
+# Canonical clinical vocabulary — DRAFT v0.1
+# Project: Procedural Graphs for CXR findings generation (ChestXPG)
+# Companion to: docs/methodology_spec_v0.6.md (§4.5, §7.2, §7.5, §8.3)
+# Decision record: docs/vocab_eval_audit_v0.1.md (D1–D17)
+#
+# STATUS: draft. NOT frozen. Becomes vocab-1.0.0 at milestone M2b after:
+#   (1) frequency audit of PILOT + POOL references (D9),
+#   (2) clinical sign-off of every field marked review: pending_clinical,
+#   (3) lexicon round-trip test against CheXbert and RadGraph (D14).
+# After freezing, this file is never edited by evolution (spec §7.3).
+#
+# Provenance tags used in `source:` fields
+#   SRC:S01  CheXpert (Irvin et al., 2019)
+#   SRC:S02  CheXbert (Smit et al., EMNLP 2020)
+#   SRC:S03  RadGraph (Jain et al., NeurIPS D&B 2021)
+#   SRC:P04  Yu et al., Patterns 2023
+#   DESIGN   project design choice (researcher-approved 2026-10-16)
+#   CLIN     needs clinical sign-off; draft value only
+#   INV      needs investigation (labeler behaviour, licence, data)
+# Synonyms are parser inputs only (VLM output normalisation); they are general
+# radiology wording proposed as a draft, not taken from the sources, and are
+# reviewed together with the CLIN items.
+# =============================================================================
+
+metadata:
+  vocabulary_id: chestxpg-vocab
+  version: 0.1.0-draft
+  date: 2026-10-16
+  frozen: false
+  frozen_hash: null
+  spec_version: methodology_spec_v0.6
+  decisions_applied: [D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D15, D16, D17]
+
+# -----------------------------------------------------------------------------
+# Enumerations
+# -----------------------------------------------------------------------------
+enums:
+  side: [right, left, bilateral, midline, n/a]        # patient side (spec §3.2)
+  zone: [upper, middle, lower, diffuse, n/a]
+  assertion: [present_definite, present_probable, indeterminate, absent]
+  region_status: [pending, assessed, not_assessed]
+  concept_query_status: [queried, not_queried, not_assessed]
+  report_state: [stated_present, stated_probable, stated_indeterminate, stated_absent, not_mentioned]
+  concept_status: [active, mapping_only, excluded, derived, candidate, other]
+  concept_kind: [finding, device, derived, other]
+
+# -----------------------------------------------------------------------------
+# Assertion and status semantics (spec §4.5). Hard rules are unit-tested at M3.
+# -----------------------------------------------------------------------------
+states:
+  present_definite:
+    level: entry
+    created_by: "VLM affirmative answer (optionally confirmed by verifier)"
+    writable: true
+  present_probable:
+    level: entry
+    created_by: "VLM answer 'probable'/'likely' only"
+    writable: true
+  indeterminate:
+    level: entry
+    created_by: "VLM 'uncertain'; unresolved conflict (verifier); split probe; region quality flag"
+    writable: true
+  absent:
+    level: entry
+    created_by: "ONLY an explicit negative answer to a question actually asked"
+    writable: "only if concept.pertinent_negative.value is true (D3)"
+  not_queried:
+    level: implicit
+    meaning: "concept not in the node's question set"
+    writable: false
+  not_assessed:
+    level: region and concept
+    created_by: "parse failure or refusal after one retry (spec §5.2)"
+    writable: "as the region's limitation sentence only (D4)"
+  not_mentioned:
+    level: report
+    meaning: "concept does not appear in the final report text, for any reason"
+
+hard_rules:
+  - id: R1_no_conversion_to_absent
+    rule: "No code path converts not_queried or not_assessed into absent."
+  - id: R2_other_never_absent
+    rule: "OTHER entries may not have assertion 'absent'."
+  - id: R3_negative_provenance
+    rule: "A negative sentence must trace to an absent entry of a pertinent-negative concept that was explicitly queried; otherwise FINAL_CHECK removes it and logs unsupported_negative."
+  - id: R4_verifier_no_additions
+    rule: "The verifier never adds entries and never creates 'absent'."
+  - id: R5_no_finding_never_written
+    rule: "The writer never writes 'no finding'; normal studies are expressed through pertinent negatives."
+  - id: R6_bilateral_merge
+    rule: "Same concept present_* in both lung nodes (or both pleural-side nodes) is written once as bilateral; source entries stay traceable."
+  - id: R7_side_never_guessed
+    rule: "Unresolved side conflicts set side to n/a and flag the entry (verifier V1)."
+
+# -----------------------------------------------------------------------------
+# Regions (coverage list is fixed; spec §3.2). scope_extensions are D17 [CLIN].
+# question_set is generated: findings list over `asks` + OTHER, yes/no only for
+# concepts in `asks` whose pertinent_negative.value is true (D12).
+# -----------------------------------------------------------------------------
+regions:
+  airway_mediastinum:
+    display: "airway and mediastinum"
+    scope: [trachea, mediastinal contours]
+    scope_extensions: {items: [hila], source: DESIGN, review: pending_clinical}
+    sides_allowed: [right, left, midline, n/a]
+    asks: [ENLARGED_CARDIOMEDIASTINUM]
+    limitation_sentence: "The mediastinum and hila are not adequately assessed."
+  lung_right:
+    display: "right lung"
+    scope: [right lung parenchyma, right apex, right base]
+    sides_allowed: [right]
+    asks: [LUNG_OPACITY, CONSOLIDATION, ATELECTASIS, EDEMA, LUNG_LESION, PNEUMOTHORAX]
+    limitation_sentence: "The right lung is not adequately assessed."
+  lung_left:
+    display: "left lung"
+    scope: [left lung parenchyma, left apex, left base, retrocardiac lung]
+    sides_allowed: [left]
+    asks: [LUNG_OPACITY, CONSOLIDATION, ATELECTASIS, EDEMA, LUNG_LESION, PNEUMOTHORAX]
+    limitation_sentence: "The left lung is not adequately assessed."
+  pleura:
+    display: "pleura"
+    scope: [pleural spaces]
+    scope_extensions: {items: [costophrenic angles, diaphragm], source: DESIGN, review: pending_clinical}
+    sides_allowed: [right, left, bilateral]
+    asks: [PLEURAL_EFFUSION, PNEUMOTHORAX]
+    limitation_sentence: "The pleural spaces and costophrenic angles are not adequately assessed."
+  heart:
+    display: "heart and cardiac contour"
+    scope: [cardiac size, cardiac contour]
+    sides_allowed: [n/a]
+    asks: [CARDIOMEGALY, ENLARGED_CARDIOMEDIASTINUM]
+    limitation_sentence: "The cardiac silhouette is not adequately assessed."
+  bones_soft_tissue:
+    display: "bones and soft tissues"
+    scope: [ribs, clavicles, spine, shoulders, chest wall soft tissue]
+    scope_extensions: {items: [visible upper abdomen], source: DESIGN, review: pending_clinical}
+    sides_allowed: [right, left, bilateral, midline, n/a]
+    asks: [FRACTURE]
+    limitation_sentence: "The osseous structures and soft tissues are not adequately assessed."
+  devices:
+    display: "support devices"
+    scope: [tubes, lines, implanted devices]
+    sides_allowed: [right, left, bilateral, midline, n/a]
+    asks: [SUPPORT_DEVICE]
+    limitation_sentence: "Support devices are not adequately assessed."
+
+# -----------------------------------------------------------------------------
+# Concepts
+# Notes on owner_region (D10): used for aggregator attribution of missed
+# findings; secondary_regions may also record the concept. Owner choices for
+# multi-region concepts are DESIGN drafts, review: pending_clinical.
+# -----------------------------------------------------------------------------
+concepts:
+
+  # ---------------- active findings (CheXpert-mapped) ----------------
+  - id: CARDIOMEGALY
+    status: active
+    kind: finding
+    display: "cardiomegaly"
+    synonyms: ["enlarged heart", "heart is enlarged", "cardiac enlargement"]
+    owner_region: heart
+    secondary_regions: []
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: false}
+    zone: {applicable: false}
+    severity: {scale: null, review: pending_clinical}          # D13
+    pertinent_negative: {value: true, source: CLIN, review: pending_clinical}
+    chexpert_label: "Cardiomegaly"
+    chexpert_family: cardiomediastinal
+    parent: null
+    source: "SRC:S01 Table 1 (label); SRC:S01 Analysis (borderline/'unchanged' wording often uncertain)"
+    evaluator_notes:
+      chexbert: "Labeled positive from 'heart is mildly enlarged' (S02 Table B6); 'slightly larger but within normal range' negative (S02 Table B6)."
+      radgraph: "Expected OBS-DP/OBS-U/OBS-DA by assertion; verify in round-trip test (D14)."
+      green: "Size grading errors fall under category (d) severity."
+
+  - id: ENLARGED_CARDIOMEDIASTINUM
+    status: active
+    kind: finding
+    display: "enlarged cardiomediastinal silhouette"
+    synonyms: ["widened mediastinum", "mediastinal widening", "enlarged cardiomediastinum"]
+    owner_region: heart
+    secondary_regions: [airway_mediastinum]
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: false}
+    zone: {applicable: false}
+    severity: {scale: null, review: pending_clinical}
+    pertinent_negative: {value: false, source: CLIN, review: pending_clinical}
+    chexpert_label: "Enlarged Cardiomediastinum"
+    chexpert_family: cardiomediastinal
+    parent: null
+    source: "SRC:S01 Table 1; SRC:S01 Fig. 1 draws a link to Cardiomegaly (hierarchy not defined in text)"
+    evaluator_notes:
+      chexbert: "S02 Table B6: 'mediastinum widened' and 'right hilum appears slightly more prominent' labeled positive for this label -> several concepts may map here. Owner region choice (heart vs airway_mediastinum) is a draft."
+      mapping_warning: "Many-to-one: also target of candidate concepts MEDIASTINAL_WIDENING and HILAR_PROMINENCE."
+
+  - id: LUNG_OPACITY
+    status: active
+    kind: finding
+    display: "opacity"
+    synonyms: ["airspace opacity", "pulmonary opacity", "lung opacity", "opacification"]
+    owner_region: lung_right            # bilateral concept: owner is the side of the entry (see attribution_rule)
+    secondary_regions: [lung_left, heart]
+    attribution_rule: "owner = lung node matching entry side; bilateral -> both lung nodes"
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral]}
+    zone: {applicable: true, values: [upper, middle, lower, diffuse]}
+    severity: {scale: null, review: pending_clinical}
+    pertinent_negative: {value: false, source: CLIN, review: pending_clinical}
+    chexpert_label: "Lung Opacity"
+    chexpert_family: parenchymal
+    parent: null
+    note: "Generic parent; use only when a more specific child is not supported."
+    source: "SRC:S01 Table 1; SRC:S01 Table 2 (uncertainty F1 0.286 for the CheXpert labeler)"
+    evaluator_notes:
+      chexbert: "Whether CheXbert also marks Lung Opacity when only a child concept is mentioned is unknown (INV, D8). Family-collapse sensitivity in spec §7.5."
+
+  - id: CONSOLIDATION
+    status: active
+    kind: finding
+    display: "consolidation"
+    synonyms: ["airspace consolidation", "consolidative opacity"]
+    owner_region: lung_right
+    secondary_regions: [lung_left]
+    attribution_rule: "owner = lung node matching entry side; bilateral -> both lung nodes"
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral]}
+    zone: {applicable: true, values: [upper, middle, lower, diffuse]}
+    severity: {scale: null, review: pending_clinical}
+    pertinent_negative: {value: true, source: CLIN, review: pending_clinical}
+    chexpert_label: "Consolidation"
+    chexpert_family: parenchymal
+    parent: LUNG_OPACITY
+    source: "SRC:S01 Table 1; SRC:S01 Analysis ('atelectasis versus consolidation' often resolved as atelectasis-positive, consolidation-negative)"
+    evaluator_notes:
+      chexbert: "Uncertain wording common; primary gate rule counts uncertain as asserted (D6)."
+
+  - id: ATELECTASIS
+    status: active
+    kind: finding
+    display: "atelectasis"
+    synonyms: ["volume loss", "subsegmental atelectasis", "atelectatic change"]
+    owner_region: lung_right
+    secondary_regions: [lung_left]
+    attribution_rule: "owner = lung node matching entry side; bilateral -> both lung nodes"
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral]}
+    zone: {applicable: true, values: [upper, middle, lower, diffuse]}
+    severity: {scale: null, review: pending_clinical}
+    pertinent_negative: {value: false, source: CLIN, review: pending_clinical}
+    chexpert_label: "Atelectasis"
+    chexpert_family: parenchymal
+    parent: LUNG_OPACITY
+    source: "SRC:S01 Table 1; SRC:S01 Analysis ('possible atelectasis' often describes the likely finding)"
+
+  - id: EDEMA
+    status: active
+    kind: finding
+    display: "pulmonary edema"
+    synonyms: ["edema", "interstitial edema", "pulmonary oedema"]
+    owner_region: lung_right
+    secondary_regions: [lung_left]
+    attribution_rule: "typically bilateral -> both lung nodes; R6 bilateral merge applies"
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral]}
+    zone: {applicable: true, values: [diffuse, upper, middle, lower]}
+    severity: {scale: null, review: pending_clinical}
+    pertinent_negative: {value: false, source: CLIN, review: pending_clinical}
+    chexpert_label: "Edema"
+    chexpert_family: parenchymal
+    parent: LUNG_OPACITY
+    source: "SRC:S01 Table 1"
+
+  - id: LUNG_LESION
+    status: active
+    kind: finding
+    display: "pulmonary nodule or mass"
+    synonyms: ["nodule", "mass", "lung lesion", "pulmonary nodule"]
+    owner_region: lung_right
+    secondary_regions: [lung_left]
+    attribution_rule: "owner = lung node matching entry side"
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral]}
+    zone: {applicable: true, values: [upper, middle, lower]}
+    severity: {scale: null, review: pending_clinical}
+    pertinent_negative: {value: false, source: CLIN, review: pending_clinical}
+    chexpert_label: "Lung Lesion"
+    chexpert_family: parenchymal
+    parent: LUNG_OPACITY
+    source: "SRC:S01 Table 1; SRC:S02 Table 2 (F1 0.664, weak class)"
+    evaluator_notes:
+      chexbert: "Whether calcified nodules/granulomas are labeled here is unverified (INV)."
+
+  - id: PNEUMOTHORAX
+    status: active
+    kind: finding
+    display: "pneumothorax"
+    synonyms: []
+    owner_region: pleura
+    secondary_regions: [lung_right, lung_left]
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral]}
+    zone: {applicable: true, values: [upper, lower, n/a]}
+    severity: {scale: null, review: pending_clinical}
+    pertinent_negative: {value: true, source: CLIN, review: pending_clinical}
+    chexpert_label: "Pneumothorax"
+    chexpert_family: pleural
+    parent: null
+    source: "SRC:S01 Table 1; owner region = DESIGN (pending_clinical)"
+    evaluator_notes:
+      chexbert: "S02 Table B6: lucency attributed to emphysema 'rather than' pneumothorax correctly labeled negative by CheXbert."
+
+  - id: PLEURAL_EFFUSION
+    status: active
+    kind: finding
+    display: "pleural effusion"
+    synonyms: ["effusion", "pleural fluid", "blunting of the costophrenic angle"]
+    owner_region: pleura
+    secondary_regions: [lung_right, lung_left]
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral]}
+    zone: {applicable: false}
+    severity: {scale: null, review: pending_clinical}
+    pertinent_negative: {value: true, source: CLIN, review: pending_clinical}
+    chexpert_label: "Pleural Effusion"
+    chexpert_family: pleural
+    parent: null
+    source: "SRC:S01 Table 1"
+    evaluator_notes:
+      green: "Side errors -> (c); size errors -> (d)."
+      radgraph: "Side appears only as an ANAT modifier token (S03 Fig. 2)."
+
+  - id: FRACTURE
+    status: active
+    kind: finding
+    display: "fracture"
+    synonyms: ["rib fracture", "fractured rib", "compression fracture"]
+    owner_region: bones_soft_tissue
+    secondary_regions: []
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral, midline]}
+    zone: {applicable: false}
+    sublocation: {applicable: true, values: [rib, clavicle, spine, other], review: pending_clinical}
+    severity: {scale: null, review: pending_clinical}
+    pertinent_negative: {value: false, source: CLIN, review: pending_clinical}
+    chexpert_label: "Fracture"
+    chexpert_family: osseous
+    parent: null
+    source: "SRC:S01 Table 1"
+
+  # ---------------- devices ----------------
+  - id: SUPPORT_DEVICE
+    status: active
+    kind: device
+    display: "support device"
+    synonyms: ["line", "tube", "catheter", "device"]
+    owner_region: devices
+    secondary_regions: [airway_mediastinum]
+    subtypes:
+      review: pending_clinical
+      note: "Draft list; all map many-to-one to 'Support Devices'. Position/malposition is NOT represented (no CheXpert/CheXbert attribute, S02 §3.1)."
+      items:
+        - {id: ENDOTRACHEAL_TUBE, display: "endotracheal tube"}
+        - {id: TRACHEOSTOMY_TUBE, display: "tracheostomy tube"}
+        - {id: ENTERIC_TUBE, display: "enteric tube", synonyms: ["nasogastric tube", "feeding tube"]}
+        - {id: CENTRAL_VENOUS_CATHETER, display: "central venous catheter", synonyms: ["PICC", "central line"]}
+        - {id: CHEST_TUBE, display: "chest tube", synonyms: ["pleural drain"]}
+        - {id: CARDIAC_DEVICE, display: "cardiac device", synonyms: ["pacemaker", "defibrillator"]}
+        - {id: DEVICE_OTHER, display: "other support device"}
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral, midline]}
+    zone: {applicable: false}
+    severity: {applicable: false}
+    pertinent_negative: {value: false, source: CLIN, review: pending_clinical}
+    chexpert_label: "Support Devices"
+    chexpert_family: devices
+    parent: null
+    source: "SRC:S01 Table 1; SRC:S02 §3.3 (one of the 14 heads); SRC:S02 Table B6 (CheXpert labeler missed a jugular introducer; CheXbert labels 'interval removal of PICC lines' negative)"
+
+  # ---------------- mapping-only / excluded / derived ----------------
+  - id: PLEURAL_OTHER
+    status: mapping_only
+    kind: finding
+    display: null
+    owner_region: pleura
+    chexpert_label: "Pleural Other"
+    chexpert_family: pleural
+    note: "Label is undefined in S01/S02. No VLM question. Specific concepts (e.g., a future pleural-thickening candidate) map here only after the labeler's mention list is checked (INV)."
+    source: "SRC:S01 Table 1; SRC:S02 Table 2 (F1 0.534)"
+
+  - id: PNEUMONIA
+    status: excluded
+    kind: finding
+    display: null
+    owner_region: null
+    chexpert_label: "Pneumonia"
+    chexpert_family: parenchymal
+    decision: D7
+    review: pending_clinical
+    rule: "Never asked, never written; excluded from gate label set; reference mentions reported on TEST via GREEN and as a separate label in vocabulary diagnostics."
+    source: "SRC:S01 'Data Collection and Label Selection' (included despite being a clinical diagnosis)"
+
+  - id: NO_FINDING
+    status: derived
+    kind: derived
+    display: null
+    owner_region: null
+    chexpert_label: "No Finding"
+    decision: D5
+    rule: "study_normal = true if no entry is present_* or indeterminate AND no region is not_assessed; undetermined if any region is not_assessed; else false."
+    use: "Diagnostics only; excluded from gate; not used for strata (D11)."
+    source: "SRC:S01 'Mention Aggregation'; SRC:S02 Table 2 (F1 0.640), §6 (can be blank when another condition is present)"
+
+  # ---------------- controlled escape ----------------
+  - id: OTHER
+    status: other
+    kind: other
+    constraints:
+      max_tokens: 8
+      region_required: true
+      side_optional: true
+      assertions: [present_definite, present_probable, indeterminate]    # never absent (R2)
+      linter: "spec §7.4 rules; no study-specific or prevalence content"
+    chexpert_label: null
+    note: "Invisible to the gate; rate reported per arm/region (spec §10.2)."
+
+  # ---------------- candidate extension concepts (inactive; D9) ----------------
+  # Each appears in an EXAMPLE in a source, not as a defined label. Activation
+  # requires the PILOT+POOL frequency audit and clinical approval.
+  - id: LOW_LUNG_VOLUMES
+    status: candidate
+    kind: finding
+    display: "low lung volumes"
+    owner_region: lung_right
+    secondary_regions: [lung_left]
+    side: {applicable: true, values: [bilateral]}
+    chexpert_label: null
+    source: "SRC:P04 Fig. 2A example report"
+  - id: HYPERINFLATION
+    status: candidate
+    kind: finding
+    display: "hyperinflation"
+    owner_region: lung_right
+    secondary_regions: [lung_left]
+    chexpert_label: null
+    source: "SRC:S02 Table B6 ('hyperexpansion'); SRC:S02 Table B7 ('hyperinflation')"
+  - id: EMPHYSEMA
+    status: candidate
+    kind: finding
+    display: "emphysema"
+    owner_region: lung_right
+    secondary_regions: [lung_left]
+    chexpert_label: null
+    source: "SRC:S02 Table B6"
+  - id: PULMONARY_VASCULAR_CONGESTION
+    status: candidate
+    kind: finding
+    display: "pulmonary vascular congestion"
+    owner_region: lung_right
+    secondary_regions: [lung_left, heart]
+    chexpert_label: null
+    note: "Do NOT map to Edema without checking labeler behaviour (INV)."
+    source: "SRC:S02 Table B6 ('vascular engorgement', 'pulmonary vascular congestion')"
+  - id: SCARRING_FIBROSIS
+    status: candidate
+    kind: finding
+    display: "scarring"
+    owner_region: lung_right
+    secondary_regions: [lung_left]
+    chexpert_label: null
+    source: "SRC:S02 Table B6 ('perihilar areas of fibrosis'); Table B7 ('scarring')"
+  - id: MEDIASTINAL_WIDENING
+    status: candidate
+    kind: finding
+    display: "widened mediastinum"
+    owner_region: airway_mediastinum
+    chexpert_label: "Enlarged Cardiomediastinum"
+    note: "Overlaps the active ENLARGED_CARDIOMEDIASTINUM synonym list; activate only if a distinct concept is clinically wanted."
+    source: "SRC:S02 Table B6 ('mediastinum widened' -> Enlarged Cardiomediastinum positive)"
+  - id: HILAR_PROMINENCE
+    status: candidate
+    kind: finding
+    display: "hilar prominence"
+    owner_region: airway_mediastinum
+    side: {applicable: true, values: [right, left, bilateral]}
+    chexpert_label: "Enlarged Cardiomediastinum"
+    source: "SRC:S02 Table B6 ('right hilum appears slightly more prominent' -> Enlarged Cardiomediastinum positive)"
+  - id: DEGENERATIVE_SPINE_CHANGES
+    status: candidate
+    kind: finding
+    display: "degenerative changes of the spine"
+    owner_region: bones_soft_tissue
+    chexpert_label: null
+    source: "SRC:S01 Fig. 2 example; SRC:S02 Table B7"
+  - id: OSTEOPENIA
+    status: candidate
+    kind: finding
+    display: "osteopenia"
+    owner_region: bones_soft_tissue
+    chexpert_label: null
+    source: "SRC:S03 §6.2 example"
+  - id: SURGICAL_CLIPS_WIRES
+    status: candidate
+    kind: device
+    display: "surgical clips or sternal wires"
+    owner_region: devices
+    secondary_regions: [bones_soft_tissue]
+    chexpert_label: null
+    note: "Whether the labeler counts these as Support Devices is unknown (INV)."
+    source: "SRC:S02 Tables B6–B7 (sternal wires, surgical clips in examples)"
+
+# -----------------------------------------------------------------------------
+# Report-writer lexicon (D14). Draft phrases; frozen at M2b after the
+# round-trip test records how CheXbert and RadGraph read each one.
+# Placeholders: {side_adj} = "right"/"left"/"bilateral"/"" ; {display}; {zone_phr}
+# -----------------------------------------------------------------------------
+lexicon:
+  status: draft
+  never_tuned_to_evaluator_scores: true
+  assertion_phrases:
+    present_definite: "There is {side_adj} {display}{zone_phr}."
+    present_probable: "Probable {side_adj} {display}{zone_phr}."
+    indeterminate: "Possible {side_adj} {display}{zone_phr}."
+    absent: "No {display}."
+  zone_phrase: " in the {zone} zone"          # omitted when zone is n/a or diffuse
+  device_present: "{subtype_display} is present."
+  other_present: "There is {side_adj} {other_text}."
+  limitation_sentences: "per region (regions.<r>.limitation_sentence)"
+  round_trip_test:
+    run_at: M2b
+    evaluators: [chexbert, radgraph]
+    record: "for every concept x assertion phrase: CheXbert class per label; RadGraph entity labels"
+    expected:
+      present_definite: {chexbert: positive, radgraph_entity: OBS-DP}
+      present_probable: {chexbert: "positive or uncertain (INV)", radgraph_entity: "OBS-DP or OBS-U (INV)"}
+      indeterminate: {chexbert: uncertain, radgraph_entity: OBS-U}
+      absent: {chexbert: negative, radgraph_entity: OBS-DA}
+    on_mismatch: "Revise the phrase BEFORE freezing (PILOT only) or record the mismatch as a stated limitation; never after any arm result is seen."
+
+# -----------------------------------------------------------------------------
+# Evaluator mappings (one-way: internal -> external). Evaluators always score
+# generated Findings TEXT vs reference Findings TEXT for every arm (spec §10).
+# -----------------------------------------------------------------------------
+evaluator_mappings:
+
+  chexbert:
+    role: gate_evaluator
+    source: "SRC:S02 §3.1 (13 labels in {blank, positive, negative, uncertain}; No Finding in {blank, positive}); SRC:S02 Table 1 (weighted-F1 0.798)"
+    checkpoint: {access: INV, licence: INV}
+    all_labels: ["No Finding", "Enlarged Cardiomediastinum", "Cardiomegaly", "Lung Lesion", "Lung Opacity", "Edema", "Consolidation", "Pneumonia", "Atelectasis", "Pneumothorax", "Pleural Effusion", "Pleural Other", "Fracture", "Support Devices"]
+    gate_labels: ["Enlarged Cardiomediastinum", "Cardiomegaly", "Lung Opacity", "Lung Lesion", "Edema", "Consolidation", "Atelectasis", "Pneumothorax", "Pleural Effusion", "Pleural Other", "Fracture", "Support Devices"]
+    excluded_from_gate:
+      "No Finding": "derived; double-counts; weakest head (D5)"
+      "Pneumonia": "not assessed by design (D7)"
+    assertion_rule:
+      primary: {asserted: [positive, uncertain], not_asserted: [negative, blank]}       # D6
+      sensitivity: {asserted: [positive], not_asserted: [uncertain, negative, blank]}
+    errors:
+      false_finding: "generated asserted AND reference not asserted"
+      missed_finding: "reference asserted AND generated not asserted"
+    family_collapse_sensitivity:          # D8; CONFIRM/TEST reporting only
+      parenchymal: ["Lung Opacity", "Consolidation", "Atelectasis", "Edema", "Lung Lesion"]
+    inverse_map:                          # label -> concepts (attribution, spec §7.2)
+      "Enlarged Cardiomediastinum": [ENLARGED_CARDIOMEDIASTINUM]
+      "Cardiomegaly": [CARDIOMEGALY]
+      "Lung Opacity": [LUNG_OPACITY]
+      "Lung Lesion": [LUNG_LESION]
+      "Edema": [EDEMA]
+      "Consolidation": [CONSOLIDATION]
+      "Atelectasis": [ATELECTASIS]
+      "Pneumothorax": [PNEUMOTHORAX]
+      "Pleural Effusion": [PLEURAL_EFFUSION]
+      "Pleural Other": []                 # no active concept; errors counted as untraced
+      "Fracture": [FRACTURE]
+      "Support Devices": [SUPPORT_DEVICE]
+    strata:                               # D11 (spec §8.3)
+      abnormal_if_any_asserted_in_reference: ["Enlarged Cardiomediastinum", "Cardiomegaly", "Lung Lesion", "Lung Opacity", "Edema", "Consolidation", "Pneumonia", "Atelectasis", "Pneumothorax", "Pleural Effusion", "Pleural Other", "Fracture"]
+      asserted_means: [positive, uncertain]
+
+  radgraph_f1:
+    role: secondary_robustness
+    definition: "Entities match on exact tokens + entity label; relations match on both endpoint entities + relation type; score = mean(entity F1, relation F1)"
+    source: "SRC:P04 p. 9; SRC:S03 §3 (entity types ANAT, OBS-DP, OBS-U, OBS-DA; relations suggestive_of, located_at, modify)"
+    checkpoint: {access: "PhysioNet, Credentialed Health Data License 1.5.0 (SRC:S03 §4.4)", status: INV}
+    mapping: none_required
+    notes:
+      - "Phrasing changes the score (exact-token matching) -> lexical-advantage check (spec §11.6 item 10)."
+      - "Side and change words are modifier entities, not attributes (SRC:S03 Fig. 2)."
+      - "OBS-U is the weakest entity type (SRC:S03 Table 4)."
+    fallback_if_unavailable: "drop; robustness rule uses CheXbert only (D16)"
+
+  green:
+    role: primary_test_outcome
+    mapping: none_required
+    categories_used: {a: false_finding, b: missed_finding, c: location_laterality, d: severity}
+    categories_excluded: {e: "comparison not in reference", f: "omitted comparison"}
+    source: "PROJ: P07_GREEN_analysis.md (Appendix A.1 p. 385; A.2 p. 386) — primary PDF not re-read"
+    notes:
+      - "Normal statements counted as matched findings -> use significant-error COUNT, not the GREEN ratio."
+
+  radcliq:
+    role: not_adopted
+    note: "Optional appendix only (SRC:P04 Table 4: tau 0.615 on n = 40 held-out MIMIC impression points)."
+
+  second_read_classifier:
+    role: in_pipeline_tool
+    mapping: "label -> concept table to be written at M3 (spec §20 #39)"
+
+# -----------------------------------------------------------------------------
+# Open items blocking freeze (M2b)
+# -----------------------------------------------------------------------------
+open_items:
+  - {id: V1, item: "Pertinent-negative list (draft: PNEUMOTHORAX, PLEURAL_EFFUSION, CONSOLIDATION, CARDIOMEGALY)", type: CLIN, decision: D3}
+  - {id: V2, item: "Pneumonia exclusion", type: CLIN, decision: D7}
+  - {id: V3, item: "Per-concept severity scales (none active)", type: CLIN, decision: D13}
+  - {id: V4, item: "Region scope extensions (hila; costophrenic angles/diaphragm; upper abdomen)", type: CLIN, decision: D17}
+  - {id: V5, item: "Owner regions for multi-region concepts", type: CLIN, decision: D10}
+  - {id: V6, item: "Support-device subtypes; whether clips/wires are Support Devices", type: "CLIN + INV"}
+  - {id: V7, item: "Activation of candidate concepts after frequency audit", type: "CLIN + data", decision: D9}
+  - {id: V8, item: "CheXbert parent co-labelling of Lung Opacity; reading of 'probable' phrases", type: INV, decision: "D8, D14"}
+  - {id: V9, item: "Scope of 'Pleural Other' in the labeler", type: INV}
+  - {id: V10, item: "CheXbert and RadGraph checkpoint access and licences", type: INV, decision: D16}
+  - {id: V11, item: "Synonym lists reviewed", type: CLIN}

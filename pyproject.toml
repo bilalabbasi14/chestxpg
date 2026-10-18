@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "chestxpg"
+version = "0.0.1"
+description = "Graph core for a PG-style procedure for chest X-ray findings generation (research code)"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "pydantic>=2",
+    "pyyaml>=6",
+    "networkx>=3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=5",
+    "ruff",
+    "mypy",
+    "types-PyYAML",
+    "pre-commit",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chestxpg"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "integrity: research-integrity checks (vocab validity, invariant fixtures, hard rules R1-R7, seed graph); separate CI job",
+    "integration: end-to-end runs of the executor on stub models",
+]
+
+[tool.coverage.run]
+source = ["chestxpg"]
+branch = true

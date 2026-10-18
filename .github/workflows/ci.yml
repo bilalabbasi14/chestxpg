@@ -1,0 +1,148 @@
+# CI for the ChestXPG graph core.
+# No data, models, GPUs or secrets are needed: everything runs on stubs.
+# Action versions: check for newer major versions when you set this up.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.11"
+  # Coverage floor. 0 during Phase 0 (interfaces only); raise to 80 after Phase 1.
+  COV_MIN: "0"
+
+jobs:
+  lint:
+    name: Lint, format, types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv and dependencies (from uv.lock)
+        run: |
+          pip install uv
+          uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+
+  test:
+    name: Unit and integration tests
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: |
+          pip install uv
+          uv sync --frozen
+      - name: pytest (excluding integrity tests)
+        run: |
+          set +e
+          uv run pytest -m "not integrity" \
+            --cov=chestxpg --cov-report=term-missing --cov-report=xml \
+            --cov-fail-under="$COV_MIN"
+          code=$?
+          # Exit code 5 = no tests collected (Phase 0). Don't fail on that.
+          if [ "$code" -eq 5 ]; then echo "No tests collected yet."; exit 0; fi
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: ignore
+
+  integrity:
+    name: Research-integrity checks
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: |
+          pip install uv
+          uv sync --frozen
+      - name: Spec files unchanged (docs/spec/SHA256SUMS)
+        run: uv run python scripts/spec_checksums.py --check
+      - name: Integrity tests (vocab, invariants, hard rules R1-R7, seed graph)
+        run: |
+          set +e
+          uv run pytest -m integrity -v
+          code=$?
+          if [ "$code" -eq 5 ]; then echo "No integrity tests yet."; exit 0; fi
+          exit "$code"
+      - name: List DRAFT placeholders in the job summary
+        run: |
+          {
+            echo "## DRAFT placeholders (open spec decisions in code)"
+            echo '```'
+            grep -rn "DRAFT(" src graphs 2>/dev/null || echo "none"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  render-graph:
+    name: Render seed graph
+    if: github.event_name == 'push'
+    needs: [test, integrity]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: |
+          pip install uv
+          uv sync --frozen
+      - name: Render graphs and hash them
+        run: |
+          mkdir -p build
+          if [ -d src/chestxpg/viz ] && ls graphs/*.json >/dev/null 2>&1; then
+            for g in graphs/*.json; do
+              uv run python -m chestxpg.viz "$g" --out "build/$(basename "$g" .json).md"
+            done
+            sha256sum graphs/*.json > build/GRAPH_SHA256SUMS
+          else
+            echo "viz module or graphs not present yet; skipping." > build/README.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graph-render
+          path: build/
+
+  release:
+    name: Release on milestone tag
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: render-graph
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: graph-render
+          path: build/
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          gh release create "$GITHUB_REF_NAME" build/* graphs/*.json \
+            --title "$GITHUB_REF_NAME" --generate-notes

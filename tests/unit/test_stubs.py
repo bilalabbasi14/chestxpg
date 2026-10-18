@@ -44,7 +44,7 @@ STUBS: dict[str, Callable[[], object]] = {
     "graph.GraphRegistry.ids": lambda: GraphRegistry(PATH).ids(),
     # conditions
     "conditions.parse": lambda: parse("x", X),
-    "conditions.evaluate": lambda: evaluate(Condition(source="x"), X),
+    "conditions.evaluate": lambda: evaluate(Condition(source="x"), X, budget=X),
     # validation
     "validation.validate": lambda: validate(X, X, frozenset()),
     "validation.ValidationResult.ok": lambda: ValidationResult(failed=[]).ok,

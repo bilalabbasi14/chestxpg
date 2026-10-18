@@ -3,7 +3,6 @@
 - **Date:** 2026-10-19
 - **Status:** draft
 - **Spec:** §3.1–3.4, §4.1, §4.3, §4.5 (R6), §5.4, §5.5, §7.3, §12.3, §12.4; §20 #10, #22
-- **Decided by:** <name> · **Reviewed by:** <name>
 
 ## Context
 The spec leaves several values and field names open that the Phase 0 models must still

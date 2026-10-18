@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 import yaml
 
-from chestxpg.enums import Assertion, RegionStatus, Side, Zone
+from chestxpg.enums import Assertion, ConceptKind, ConceptStatus, RegionStatus, Side, Zone
 from chestxpg.state import OTHER_CONCEPT_ID
 from tests.conftest import SPEC_VOCAB_PATH
 
@@ -26,6 +26,8 @@ def _vocab() -> dict[str, Any]:
         ("side", Side),
         ("zone", Zone),
         ("region_status", RegionStatus),
+        ("concept_status", ConceptStatus),
+        ("concept_kind", ConceptKind),
     ],
 )
 def test_code_enum_equals_vocab_enum(vocab_key: str, enum_cls: type[StrEnum]) -> None:

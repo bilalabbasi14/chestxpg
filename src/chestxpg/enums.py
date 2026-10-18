@@ -45,6 +45,26 @@ class RegionStatus(StrEnum):
     NOT_ASSESSED = "not_assessed"
 
 
+class ConceptStatus(StrEnum):
+    """Concept status (spec §4.5; vocab `enums.concept_status`)."""
+
+    ACTIVE = "active"
+    MAPPING_ONLY = "mapping_only"
+    EXCLUDED = "excluded"
+    DERIVED = "derived"
+    CANDIDATE = "candidate"
+    OTHER = "other"
+
+
+class ConceptKind(StrEnum):
+    """Concept kind (vocab `enums.concept_kind`)."""
+
+    FINDING = "finding"
+    DEVICE = "device"
+    DERIVED = "derived"
+    OTHER = "other"
+
+
 class Split(StrEnum):
     """Data splits (spec §8.4; DEV and VAL are drawn from POOL per run, §7.1)."""
 
@@ -73,3 +93,17 @@ class Outcome(StrEnum):
     REFUSED = "refused"
     BUDGET_EXHAUSTED = "budget_exhausted"
     ERROR = "error"
+
+
+class FailureCode(StrEnum):
+    """Failure log codes (spec §5.2 "Logged as")."""
+
+    PARSE_FAIL = "parse_fail"
+    CONCEPT_UNMAPPED = "concept_unmapped"
+    REFUSED = "refused"
+    INVALID_CHOICE = "invalid_choice"
+    GUIDANCE_FAIL = "guidance_fail"
+    ADVICE_DISCARDED = "advice_discarded"
+    BUDGET_FLOOR = "budget_floor"
+    FORCED_TEMPLATE = "forced_template"
+    SYSTEM_FAIL = "system_fail"

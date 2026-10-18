@@ -1,0 +1,37 @@
+{
+  "graph_id": "seed-v1",
+  "parent_id": null,
+  "schema_version": "1.1",
+  "vocabulary_version": "vocab-1.0.0 (frozen; sha256 recorded)",
+  "cycle_policy": {"allow_cycles": true, "max_revisits_per_node": 1},
+  "coverage_list": ["airway_mediastinum", "lung_right", "lung_left", "pleura",
+                    "heart", "bones_soft_tissue", "devices"],
+  "budget": {"max_calls": "<set from P0>", "reserved_for_guaranteed": "<computed>"},
+  "nodes": [
+    {
+      "id": "assess_pleura",
+      "type": "ASSESS_REGION",
+      "covers": ["pleura"],
+      "operation": "vlm_query",
+      "input": "full_image",
+      "prompt_template": "assess_region:pleura",
+      "output_schema": "region_findings_v2:pleura",
+      "max_calls": 2
+    },
+    {
+      "id": "verify",
+      "type": "VERIFY_EVIDENCE",
+      "variant": "V1_independent_support"
+    }
+  ],
+  "edges": [
+    {
+      "source": "assess_pleura",
+      "target": "zoom_pleura_left",
+      "relation": "TRIGGERS",
+      "condition": "any(e.concept=='PLEURAL_EFFUSION' and e.side in ['left','bilateral'] and e.assertion=='indeterminate')",
+      "guidance": "Re-examine the left costophrenic region on the left-hemithorax crop before recording.",
+      "pitfalls": "Do not change an entry unless the re-read is independent and agrees with another source."
+    }
+  ]
+}

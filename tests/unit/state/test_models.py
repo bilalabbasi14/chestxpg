@@ -1,0 +1,120 @@
+"""Contract tests for the state and evidence models (spec §4.1, §4.5)."""
+
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from chestxpg.enums import Arm, Assertion, RegionStatus, Side, Split, Zone
+from chestxpg.state import OTHER_CONCEPT_ID
+from chestxpg.state.models import EvidenceEntry, RegionState, State, Support, SupportSource
+
+# Neutral IDs: the models do not check concepts or regions against a vocabulary.
+CONCEPT = "CONCEPT_A"
+REGION = "region_a"
+
+
+def _entry(**overrides: Any) -> EvidenceEntry:
+    fields: dict[str, Any] = {
+        "entry_id": "e1",
+        "concept": CONCEPT,
+        "assertion": Assertion.PRESENT_DEFINITE,
+        "side": Side.NA,
+        "zone": Zone.NA,
+        "severity": "n/a",
+        "region": REGION,
+        "source_node": "assess_a",
+        "input": "full",
+        "call_id": "c1",
+    }
+    fields.update(overrides)
+    return EvidenceEntry(**fields)
+
+
+def _state(**overrides: Any) -> State:
+    fields: dict[str, Any] = {
+        "study_id": "study-hash",
+        "split": Split.PILOT,
+        "arm": Arm.D,
+        "graph_id": "seed-v0-draft",
+        "vocabulary_version": "0.1.0-draft",
+    }
+    fields.update(overrides)
+    return State(**fields)
+
+
+def test_minimal_state_with_one_entry_per_assertion_constructs() -> None:
+    entries = [
+        _entry(entry_id=f"e{i}", assertion=assertion) for i, assertion in enumerate(Assertion)
+    ]
+    state = _state(
+        regions={REGION: RegionState(status=RegionStatus.ASSESSED)},
+        evidence=entries,
+    )
+
+    assert [e.assertion for e in state.evidence] == list(Assertion)
+    assert state.regions[REGION].status is RegionStatus.ASSESSED
+
+
+def test_state_defaults_are_empty() -> None:
+    state = _state()
+
+    assert state.evidence == []
+    assert state.conflicts == []
+    assert state.path == []
+    assert state.regions == {}
+    assert state.report is None
+
+
+def test_evidence_entry_with_support_constructs() -> None:
+    entry = _entry(support=[Support(source=SupportSource.VLM_FULL, agrees=True)])
+
+    assert entry.support[0].agrees is True
+
+
+def test_arm_run_number_is_separate_from_arm() -> None:
+    state = _state(arm=Arm.F, run=2)
+
+    assert state.arm is Arm.F
+    assert state.run == 2
+
+
+def test_split_and_arm_values_match_spec() -> None:
+    assert {s.value for s in Split} == {"PILOT", "TEST", "CONFIRM", "POOL", "DEV", "VAL"}
+    assert {a.value for a in Arm} == {"A", "B", "D", "F"}
+
+
+@pytest.mark.integrity
+def test_r2_other_entry_with_absent_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="R2"):
+        _entry(concept=OTHER_CONCEPT_ID, other_text="short text", assertion=Assertion.ABSENT)
+
+
+@pytest.mark.integrity
+@pytest.mark.parametrize("assertion", [a for a in Assertion if a is not Assertion.ABSENT])
+def test_other_entry_with_non_absent_assertion_constructs(assertion: Assertion) -> None:
+    entry = _entry(concept=OTHER_CONCEPT_ID, other_text="short text", assertion=assertion)
+
+    assert entry.assertion is assertion
+
+
+@pytest.mark.integrity
+def test_other_text_rejected_for_non_other_concept() -> None:
+    with pytest.raises(ValidationError):
+        _entry(other_text="short text")
+
+
+@pytest.mark.integrity
+def test_other_entry_requires_other_text() -> None:
+    with pytest.raises(ValidationError):
+        _entry(concept=OTHER_CONCEPT_ID, assertion=Assertion.PRESENT_DEFINITE)
+
+
+def test_unknown_assertion_value_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        _entry(assertion="not_queried")
+
+
+def test_unknown_fields_are_rejected() -> None:
+    with pytest.raises(ValidationError):
+        _entry(presence=True)

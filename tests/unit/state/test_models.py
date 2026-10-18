@@ -7,7 +7,15 @@ from pydantic import ValidationError
 
 from chestxpg.enums import Arm, Assertion, RegionStatus, Side, Split, Zone
 from chestxpg.state import OTHER_CONCEPT_ID
-from chestxpg.state.models import EvidenceEntry, RegionState, State, Support, SupportSource
+from chestxpg.state.models import (
+    EvidenceEntry,
+    RegionState,
+    ReportSentence,
+    SentenceKind,
+    State,
+    Support,
+    SupportSource,
+)
 
 # Neutral IDs: the models do not check concepts or regions against a vocabulary.
 CONCEPT = "CONCEPT_A"
@@ -127,3 +135,28 @@ def test_unknown_assertion_value_is_rejected() -> None:
 def test_unknown_fields_are_rejected() -> None:
     with pytest.raises(ValidationError):
         _entry(presence=True)
+
+
+def test_limitation_sentence_requires_region() -> None:
+    """Limitation sentences trace to a not_assessed region (spec §5.5 traceability)."""
+    with pytest.raises(ValidationError):
+        ReportSentence(text="t", kind=SentenceKind.LIMITATION)
+
+    sentence = ReportSentence(text="t", kind=SentenceKind.LIMITATION, region=REGION)
+    assert sentence.region == REGION
+
+
+@pytest.mark.parametrize("kind", [SentenceKind.FINDING, SentenceKind.NEGATIVE])
+def test_region_rejected_for_non_limitation_sentence(kind: SentenceKind) -> None:
+    with pytest.raises(ValidationError):
+        ReportSentence(text="t", kind=kind, entry_ids=["e1"], region=REGION)
+
+    assert ReportSentence(text="t", kind=kind, entry_ids=["e1"]).region is None
+
+
+def test_sentence_region_rule_holds_on_assignment() -> None:
+    sentence = ReportSentence(text="t", kind=SentenceKind.LIMITATION, region=REGION)
+
+    with pytest.raises(ValidationError):
+        sentence.region = None
+    assert sentence.region == REGION

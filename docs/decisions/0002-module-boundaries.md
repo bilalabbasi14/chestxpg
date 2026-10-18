@@ -3,7 +3,6 @@
 - **Date:** 2026-10-19
 - **Status:** draft
 - **Spec:** §2, §3.1–3.2, §4.1–4.3, §5.1, §12.3
-- **Decided by:** <name> · **Reviewed by:** <name>
 
 ## Context
 Phase 0 fixes the public interfaces of modules 2–9 before any behaviour exists. The project

@@ -3,7 +3,6 @@
 - **Date:** 2026-10-19
 - **Status:** draft
 - **Spec:** §4.1, §4.2, §4.5, §5.2, §8.4, §9.1; vocab `enums`, `hard_rules` R2
-- **Decided by:** <name> · **Reviewed by:** <name>
 
 ## Context
 The project code rules forbid hard-coding concept IDs, region names, labels, thresholds or

@@ -71,8 +71,17 @@ class EvidenceEntry(_Record):
     region: str
     source_node: str
     input: str
-    call_id: str
+    # Provenance: exactly one of the model call that produced the entry, or the source
+    # entries it was derived from (e.g. an R6 bilateral merge, which stays traceable).
+    call_id: str | None = None
+    derived_from: list[str] = Field(default_factory=list)
     support: list[Support] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_provenance(self) -> Self:
+        if (self.call_id is None) == (not self.derived_from):
+            raise ValueError("entry needs exactly one of call_id or non-empty derived_from")
+        return self
 
     @model_validator(mode="after")
     def _check_other(self) -> Self:

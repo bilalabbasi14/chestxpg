@@ -185,3 +185,30 @@ def test_arm_run_rule_holds_on_assignment() -> None:
     with pytest.raises(ValidationError):
         state.run = 1
     assert state.run is None
+
+
+@pytest.mark.integrity
+def test_r6_merged_entry_traces_to_source_entries() -> None:
+    """A bilateral merge has no call of its own; it points at its source entries."""
+    merged = _entry(entry_id="m1", side=Side.BILATERAL, call_id=None, derived_from=["e1", "e2"])
+
+    assert merged.call_id is None
+    assert merged.derived_from == ["e1", "e2"]
+
+
+def test_entry_defaults_to_no_derivation() -> None:
+    assert _entry().derived_from == []
+
+
+@pytest.mark.parametrize(
+    "provenance",
+    [
+        {"call_id": None},
+        {"call_id": None, "derived_from": []},
+        {"call_id": "c1", "derived_from": ["e1"]},
+    ],
+    ids=["neither", "empty-derived-from", "both"],
+)
+def test_entry_needs_exactly_one_provenance(provenance: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        _entry(**provenance)

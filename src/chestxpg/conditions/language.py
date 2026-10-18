@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict
 
+from chestxpg.graph.models import Budget
 from chestxpg.state.models import State
 from chestxpg.vocab.vocabulary import Vocabulary
 
@@ -21,7 +22,9 @@ def parse(text: str, vocabulary: Vocabulary) -> Condition:
     raise NotImplementedError
 
 
-def evaluate(condition: Condition, state: State) -> bool:
-    # DRAFT(spec§20#10): budget predicates need the call cap, which State does not hold;
-    # how they reach it is settled with the predicate set.
+def evaluate(condition: Condition, state: State, *, budget: Budget) -> bool:
+    """Evaluate against `state`; budget predicates compare `state.budget` usage with the
+    graph's `budget` (call cap and reserve)."""
+    # DRAFT(spec§20#10): the budget predicates (names and semantics) are open; they read
+    # usage from state.budget and the cap from the graph Budget passed here.
     raise NotImplementedError

@@ -1,5 +1,6 @@
 """Procedural-graph models (schema 1.1), load/save and registry (spec §3.1-3.2)."""
 
+from chestxpg.graph.io import load_graph, save_graph
 from chestxpg.graph.models import (
     AssessRegionNode,
     Budget,
@@ -21,6 +22,7 @@ from chestxpg.graph.models import (
     VerifyEvidenceNode,
     ZoomNode,
 )
+from chestxpg.graph.registry import GraphRegistry
 
 __all__ = [
     "AssessRegionNode",
@@ -32,6 +34,7 @@ __all__ = [
     "FinalCheckNode",
     "GenerateReportNode",
     "Graph",
+    "GraphRegistry",
     "Node",
     "NodeType",
     "Placeholder",
@@ -42,4 +45,6 @@ __all__ = [
     "StartNode",
     "VerifyEvidenceNode",
     "ZoomNode",
+    "load_graph",
+    "save_graph",
 ]

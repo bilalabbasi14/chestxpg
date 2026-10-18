@@ -6,7 +6,7 @@ vocabulary: R2 (`OTHER` is never `absent`) and `other_text` belonging to `OTHER`
 """
 
 from enum import StrEnum
-from typing import Self
+from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -134,6 +134,17 @@ class ReportSentence(_StateModel):
     text: str
     entry_ids: list[str] = Field(default_factory=list)
     kind: SentenceKind
+    region: str | None = None  # the not_assessed region a limitation sentence traces to
+
+    # mode="before" also runs on assignment, before the new value is stored.
+    @model_validator(mode="before")
+    @classmethod
+    def _check_region(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            is_limitation = data.get("kind") == SentenceKind.LIMITATION
+            if is_limitation != (data.get("region") is not None):
+                raise ValueError("region is required for, and only for, limitation sentences")
+        return data
 
 
 class FinalCheckResult(_StateModel):

@@ -1,0 +1,172 @@
+"""State and evidence-record models (spec §4.1, §4.5).
+
+Concept IDs, region names and severities are plain strings here; their allowed values come
+from the vocabulary and are checked at runtime. The models enforce only rules that need no
+vocabulary: R2 (`OTHER` is never `absent`) and `other_text` belonging to `OTHER` alone.
+"""
+
+from enum import StrEnum
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from chestxpg.enums import Arm, Assertion, Outcome, RegionStatus, Side, Split, Zone
+
+# Controlled free-text escape concept (spec §4.1 "concept: <active concept ID> | OTHER").
+# Schema constant, not vocabulary content; an integrity test checks it against the vocab.
+OTHER_CONCEPT_ID = "OTHER"
+
+
+class _StateModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+
+class SupportSource(StrEnum):
+    VLM_FULL = "vlm_full"
+    VLM_CROP = "vlm_crop"
+    CLASSIFIER = "classifier"
+    PROBE = "probe"
+
+
+class ConflictStatus(StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+    DOWNGRADED = "downgraded"
+
+
+class SentenceKind(StrEnum):
+    FINDING = "finding"
+    NEGATIVE = "negative"
+    LIMITATION = "limitation"
+
+
+class StudyNormal(StrEnum):
+    """Derived replacement for "No Finding" (spec §4.5 hard rule 4, D5)."""
+
+    TRUE = "true"
+    FALSE = "false"
+    UNDETERMINED = "undetermined"
+
+
+class _Record(BaseModel):
+    # Immutable: with validate_assignment, pydantic keeps an invalid value after a failed
+    # model-level check, so a mutable entry could end up violating R2. A changed entry is a
+    # new entry built through the constructor (model_copy(update=...) skips validation).
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Support(_Record):
+    source: SupportSource
+    agrees: bool
+
+
+class EvidenceEntry(_Record):
+    entry_id: str
+    concept: str
+    other_text: str | None = None  # token limit is a runtime check against the vocabulary
+    assertion: Assertion
+    side: Side
+    zone: Zone
+    severity: str
+    region: str
+    source_node: str
+    input: str
+    call_id: str
+    support: list[Support] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_other(self) -> Self:
+        is_other = self.concept == OTHER_CONCEPT_ID
+        if is_other and self.assertion is Assertion.ABSENT:
+            raise ValueError("R2_other_never_absent: OTHER entries may not be 'absent'")
+        if is_other and self.other_text is None:
+            raise ValueError("OTHER entries require other_text")
+        if not is_other and self.other_text is not None:
+            raise ValueError("other_text is only allowed when concept is OTHER")
+        return self
+
+
+class RegionState(_StateModel):
+    status: RegionStatus
+    n_calls: int = Field(default=0, ge=0)
+    queried_concepts: list[str] = Field(default_factory=list)
+    not_assessed_concepts: list[str] = Field(default_factory=list)
+
+
+class Conflict(_StateModel):
+    entry_ids: list[str] = Field(min_length=1)
+    # DRAFT(spec§5.4): conflict type is a free string; §5.4 describes assertion, side and
+    # classifier-VLM conflicts but fixes no identifiers.
+    type: str
+    status: ConflictStatus
+
+
+class Quality(_StateModel):
+    # DRAFT(spec§3.2): quality_v1 schema is undefined; the four fields are free strings
+    # until it is written.
+    projection: str | None = None
+    rotation: str | None = None
+    inspiration: str | None = None
+    penetration: str | None = None
+    flags: list[str] = Field(default_factory=list)
+
+
+class BudgetUsage(_StateModel):
+    calls_used: int = Field(default=0, ge=0)
+    calls_reserved: int = Field(default=0, ge=0)
+    tokens_in: int = Field(default=0, ge=0)
+    tokens_out: int = Field(default=0, ge=0)
+
+
+class PathStep(_StateModel):
+    step: int = Field(ge=0)
+    node_id: str
+    action: str | None = None
+    call_id: str | None = None
+    outcome: Outcome
+
+
+class Derived(_StateModel):
+    study_normal: StudyNormal | None = None  # None until computed
+
+
+class ReportSentence(_StateModel):
+    text: str
+    entry_ids: list[str] = Field(default_factory=list)
+    kind: SentenceKind
+
+
+class FinalCheckResult(_StateModel):
+    """Per-check pass/fail; None = check not run (e.g., laterality in variant F3)."""
+
+    coverage: bool | None = None
+    traceability: bool | None = None
+    contradiction: bool | None = None
+    laterality: bool | None = None
+    negative_provenance: bool | None = None
+
+
+class Report(_StateModel):
+    text: str
+    version: int = Field(ge=1)
+    sentences: list[ReportSentence] = Field(default_factory=list)
+    final_check: FinalCheckResult = Field(default_factory=FinalCheckResult)
+
+
+class State(_StateModel):
+    study_id: str  # hashed
+    split: Split
+    arm: Arm
+    run: int | None = Field(default=None, ge=1)  # evolution run r of arm F
+    graph_id: str
+    vocabulary_version: str
+    image_ref: str | None = None  # file hash
+    crops: dict[str, str] = Field(default_factory=dict)  # crop name -> file hash
+    quality: Quality = Field(default_factory=Quality)
+    regions: dict[str, RegionState] = Field(default_factory=dict)
+    evidence: list[EvidenceEntry] = Field(default_factory=list)
+    conflicts: list[Conflict] = Field(default_factory=list)
+    budget: BudgetUsage = Field(default_factory=BudgetUsage)
+    path: list[PathStep] = Field(default_factory=list)
+    derived: Derived = Field(default_factory=Derived)
+    report: Report | None = None

@@ -1,6 +1,12 @@
 """Contract tests for executor enums (spec §4.2, §5.2)."""
 
-from chestxpg.executor import FailureCode, Outcome
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+from chestxpg.enums import Arm, Split
+from chestxpg.executor import FailureCode, Outcome, StudyInput
 
 
 def test_outcome_values_match_node_contract() -> None:
@@ -25,3 +31,27 @@ def test_failure_codes_match_failure_table() -> None:
         "forced_template",
         "system_fail",
     }
+
+
+def _study(**overrides: Any) -> StudyInput:
+    fields: dict[str, Any] = {
+        "study_id": "study-hash",
+        "split": Split.PILOT,
+        "arm": Arm.D,
+        "image_ref": "image-hash",
+    }
+    fields.update(overrides)
+    return StudyInput(**fields)
+
+
+def test_study_input_arm_f_requires_run() -> None:
+    with pytest.raises(ValidationError):
+        _study(arm=Arm.F)
+
+    assert _study(arm=Arm.F, run=3).run == 3
+
+
+@pytest.mark.parametrize("arm", [a for a in Arm if a is not Arm.F])
+def test_study_input_run_rejected_for_non_evolved_arm(arm: Arm) -> None:
+    with pytest.raises(ValidationError):
+        _study(arm=arm, run=1)

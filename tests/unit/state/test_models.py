@@ -160,3 +160,28 @@ def test_sentence_region_rule_holds_on_assignment() -> None:
     with pytest.raises(ValidationError):
         sentence.region = None
     assert sentence.region == REGION
+
+
+def test_arm_f_requires_run() -> None:
+    with pytest.raises(ValidationError):
+        _state(arm=Arm.F)
+
+
+@pytest.mark.parametrize("arm", [a for a in Arm if a is not Arm.F])
+def test_run_rejected_for_non_evolved_arm(arm: Arm) -> None:
+    with pytest.raises(ValidationError):
+        _state(arm=arm, run=1)
+
+    assert _state(arm=arm).run is None
+
+
+def test_arm_run_rule_holds_on_assignment() -> None:
+    state = _state(arm=Arm.D)
+
+    with pytest.raises(ValidationError):
+        state.arm = Arm.F
+    assert state.arm is Arm.D
+
+    with pytest.raises(ValidationError):
+        state.run = 1
+    assert state.run is None

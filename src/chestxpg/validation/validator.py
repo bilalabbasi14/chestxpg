@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from chestxpg.graph.errors import GraphFileError
 from chestxpg.graph.io import load_graph, read_strict_json
 from chestxpg.graph.models import Graph, NodeType
-from chestxpg.validation import _budget, _invariants, _structure
+from chestxpg.validation import _budget, _invariants, _lint, _structure
 from chestxpg.validation._paths import Topology
 from chestxpg.validation.result import (
     CheckFailure,
@@ -76,6 +76,7 @@ def validate(
     failed += _structure.check_b4(graph, topo)
     failed += _structure.check_conditions(graph, topo, vocabulary)
     failed += _structure.check_b7(graph, vocabulary, template_ids)
+    failed += _lint.check_b8(graph, vocabulary, dev_texts)
     failed += _structure.check_b9(
         graph, topo, vocabulary, require_vocabulary_hash=require_vocabulary_hash
     )

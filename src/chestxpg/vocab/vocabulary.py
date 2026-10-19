@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from chestxpg.enums import ConceptKind, ConceptStatus
+from chestxpg.enums import ConceptKind, ConceptStatus, Side
 
 
 class _VocabModel(BaseModel):
@@ -32,6 +32,14 @@ class QuestionSet(_VocabModel):
     yes_no_concepts: list[str]  # explicit yes/no: `asks` with pertinent_negative true
 
 
+class MergedQuestionSet(_VocabModel):
+    """Union of the question sets of the regions a merged node covers (spec §3.2)."""
+
+    regions: list[str]
+    finding_concepts: list[str]  # union of the regions' findings lists, no duplicates
+    yes_no_concepts: list[str]  # union of the regions' yes/no concepts, no duplicates
+
+
 class Vocabulary:
     """A loaded, validated vocabulary. Build it with `load_vocabulary`."""
 
@@ -55,8 +63,20 @@ class Vocabulary:
     def question_set(self, region: str) -> QuestionSet:
         raise NotImplementedError
 
-    def region_output_schema(self, covers: Sequence[str]) -> dict[str, Any]:
-        """JSON schema for an ASSESS_REGION node's output over the union of `covers`."""
+    def merged_question_set(self, covers: Sequence[str]) -> MergedQuestionSet:
+        raise NotImplementedError
+
+    def region_output_schema(
+        self, covers: Sequence[str], *, crop_side: Side | None = None
+    ) -> dict[str, Any]:
+        """JSON schema for an ASSESS_REGION node's output over the union of `covers`.
+
+        With `crop_side`, the side-crop variant: `side` is restricted to the crop's side.
+        """
+        raise NotImplementedError
+
+    def inverse_map(self, evaluator: str) -> dict[str, list[str]]:
+        """Evaluator label -> concept IDs (spec §7.2), as listed in the file."""
         raise NotImplementedError
 
 

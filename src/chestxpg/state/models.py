@@ -65,8 +65,15 @@ class _Record(BaseModel):
 
 
 class Support(_Record):
+    """An independent read of an entry's concept (zoom, probe, classifier; decision 0010).
+    `agrees`: same polarity as the entry. `assertion`/`side`: what the read said, for the
+    verifier's V1/V3 rules; `call_id`: the call that produced it."""
+
     source: SupportSource
     agrees: bool
+    assertion: Assertion | None = None
+    side: Side | None = None
+    call_id: str | None = None
 
 
 class EvidenceEntry(_Record):
@@ -215,6 +222,8 @@ class State(_StateModel):
     derived: Derived = Field(default_factory=Derived)
     report: Report | None = None
     failures: list[FailureRecord] = Field(default_factory=list)  # §5.2, decision 0007
+    # every report version, oldest first; `report` is the last (§12.3, decision 0010)
+    report_versions: list[Report] = Field(default_factory=list)
 
     # mode="before" also runs on assignment, before the new value is stored.
     @model_validator(mode="before")

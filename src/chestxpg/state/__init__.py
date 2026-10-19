@@ -31,6 +31,7 @@ from chestxpg.state.rules import (
     record_region_answer,
     unanswered_pertinent_negatives,
     writable_negatives,
+    yes_no_side,
 )
 
 __all__ = [
@@ -62,4 +63,5 @@ __all__ = [
     "record_region_answer",
     "unanswered_pertinent_negatives",
     "writable_negatives",
+    "yes_no_side",
 ]

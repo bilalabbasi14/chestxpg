@@ -51,6 +51,7 @@ class DropReason(StrEnum):
     REGION_NOT_COVERED = "region_not_covered"  # region not in the node's covers
     CONCEPT_NOT_IN_SET = "concept_not_in_set"  # not in that region's findings / yes-no set
     ABSENT_NOT_ASKED = "absent_not_asked"  # `absent` outside an explicit yes/no question
+    SIDE_NOT_ALLOWED = "side_not_allowed"  # side the region (or crop) does not allow
 
 
 class DroppedAnswer(BaseModel):
@@ -101,9 +102,24 @@ def _sets_by_region(
     return {qs.region: qs for qs in question_sets}
 
 
-def _drop_reason(answer: ParsedAnswer, sets: dict[str, QuestionSet]) -> DropReason | None:
+def yes_no_side(
+    vocab: Vocabulary, region: str, concept: str, *, crop_side: Side | None = None
+) -> Side:
+    """The side a yes/no answer carries (yes/no questions ask no side): the region's or
+    the crop's single side if it fixes one, else `n/a` (decision 0005 amendment)."""
+    allowed = vocab.allowed_sides(region, concept, crop_side=crop_side)
+    return Side(allowed[0]) if len(allowed) == 1 else Side.NA
+
+
+def _drop_reason(
+    answer: ParsedAnswer,
+    sets: dict[str, QuestionSet],
+    vocab: Vocabulary,
+    crop_side: Side | None,
+) -> DropReason | None:
     """Why an answer may not be recorded, or None. `absent` needs an explicit yes/no
-    question for that concept in that region (spec §4.5, D3, D12; R1)."""
+    question for that concept in that region (spec §4.5, D3, D12; R1). The side must be
+    one the region (or crop) allows: a wrong side could form a false bilateral pair."""
     question_set = sets.get(answer.region)
     if question_set is None:
         return DropReason.REGION_NOT_COVERED
@@ -112,7 +128,14 @@ def _drop_reason(answer: ParsedAnswer, sets: dict[str, QuestionSet]) -> DropReas
         return DropReason.CONCEPT_NOT_IN_SET
     if answer.assertion is Assertion.ABSENT and not answer.from_yes_no:
         return DropReason.ABSENT_NOT_ASKED
-    return None
+    if answer.from_yes_no:
+        side_ok = answer.side is yes_no_side(
+            vocab, answer.region, answer.concept, crop_side=crop_side
+        )
+    else:
+        allowed = vocab.allowed_sides(answer.region, answer.concept, crop_side=crop_side)
+        side_ok = answer.side.value in allowed
+    return None if side_ok else DropReason.SIDE_NOT_ALLOWED
 
 
 def record_region_answer(
@@ -124,19 +147,25 @@ def record_region_answer(
     call_id: str,
     *,
     input: str,
+    vocab: Vocabulary,
+    crop_side: Side | None = None,
 ) -> RecordResult:
     """Record one ASSESS_REGION call's parsed answers.
 
     Each covered region becomes `assessed` (S6: assessed wins on a re-read) and its own
     question set is added to `queried_concepts` and removed from `not_assessed_concepts`.
     Answers that are not licensed by the region's question set are dropped and returned
-    in `dropped`; `absent` is kept only for an explicit yes/no question (R1).
+    in `dropped`; `absent` is kept only for an explicit yes/no question (R1). A findings
+    answer's side must be in `vocab.allowed_sides` (for a side-crop read, pass
+    `crop_side`); a yes/no answer's side must be `yes_no_side`.
     """
     sets = _sets_by_region(state, covers, question_sets)
+    for region in sets:
+        vocab.allowed_sides(region, OTHER_CONCEPT_ID, crop_side=crop_side)  # checks the crop
     entries: list[EvidenceEntry] = []
     dropped: list[DroppedAnswer] = []
     for index, answer in enumerate(parsed_entries):
-        reason = _drop_reason(answer, sets)
+        reason = _drop_reason(answer, sets, vocab, crop_side)
         if reason is not None:
             dropped.append(DroppedAnswer(answer=answer, reason=reason))
             continue
@@ -216,14 +245,20 @@ PRESENT_ASSERTIONS = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE)
 SEVERITY_NA = "n/a"
 
 
-def merge_bilateral(state: State) -> State:
+def merge_bilateral(state: State, *, vocab: Vocabulary) -> State:
     """R6 (spec §4.5 rule 5): one bilateral entry for a concept recorded present_* on the
     right and on the left; both source entries stay in the evidence.
 
+    Scope (vocab R6: "both lung nodes, or both pleural-side nodes"): only entries whose
+    side was fixed by the read are merged, i.e. the region allows that single side for
+    the concept (`vocab.allowed_sides`). Right + left FRACTURE or SUPPORT_DEVICE are two
+    findings, never one bilateral one. Pleural-side nodes on side crops are not merged
+    yet: an entry does not record its crop side (decision 0005 amendment).
+
     Pairs are found by side, never by region name: exactly one right and one left
-    present_* entry, and no bilateral entry for the concept yet (S4); otherwise the
-    entries are left for the verifier. `OTHER` is never merged (free text is not one
-    concept). Running it again adds nothing.
+    present_* entry, both side-fixed, and no bilateral entry for the concept yet (S4);
+    otherwise the entries are left for the verifier. `OTHER` is never merged (free text
+    is not one concept). Running it again adds nothing.
     """
     merged: list[EvidenceEntry] = []
     for concept in dict.fromkeys(e.concept for e in state.evidence):
@@ -232,15 +267,30 @@ def merge_bilateral(state: State) -> State:
         entries = [e for e in state.evidence if e.concept == concept]
         if any(e.side is Side.BILATERAL for e in entries):
             continue
-        present = [e for e in entries if e.assertion in PRESENT_ASSERTIONS]
-        rights = [e for e in present if e.side is Side.RIGHT]
-        lefts = [e for e in present if e.side is Side.LEFT]
+        sided = [
+            e
+            for e in entries
+            if e.assertion in PRESENT_ASSERTIONS and e.side in (Side.RIGHT, Side.LEFT)
+        ]
+        if not all(_side_fixed_by_read(vocab, e) for e in sided):
+            continue
+        rights = [e for e in sided if e.side is Side.RIGHT]
+        lefts = [e for e in sided if e.side is Side.LEFT]
         if len(rights) == 1 and len(lefts) == 1:
             merged.append(_bilateral_entry(rights[0], lefts[0]))
 
     new = state.model_copy(deep=True)
     new.evidence = [*new.evidence, *merged]
     return new
+
+
+def _side_fixed_by_read(vocab: Vocabulary, e: EvidenceEntry) -> bool:
+    """The entry's region allows only the entry's side for its concept (lungs). Entries
+    the vocabulary cannot place are never treated as side-fixed."""
+    try:
+        return vocab.allowed_sides(e.region, e.concept) == [e.side.value]
+    except (KeyError, ValueError):
+        return False
 
 
 def _shared_or_joined(right: str, left: str) -> str:
@@ -269,38 +319,42 @@ def _bilateral_entry(right: EvidenceEntry, left: EvidenceEntry) -> EvidenceEntry
     )
 
 
-def derive_study_normal(state: State, *, vocab: Vocabulary | None = None) -> StudyNormal:
+def derive_study_normal(state: State, *, vocab: Vocabulary) -> StudyNormal:
     """D5 (spec §4.5 rule 4). `false` if any entry is present_* or indeterminate, even
     with a region not_assessed or pending (S2: a known finding already makes the study
-    not normal); else `undetermined` if any region is not_assessed or still pending (S6),
-    or, given `vocab`, if any asked pertinent-negative question has no answer (0005
-    amendment: an empty reply must not make the study normal); else `true`."""
+    not normal); else `undetermined` if a vocabulary region is missing from the state, any
+    region is not_assessed or still pending (S6), or any pertinent-negative question is
+    unanswered (0005 amendment: an empty reply must not make the study normal); else
+    `true`."""
     if any(e.assertion is not Assertion.ABSENT for e in state.evidence):
         return StudyNormal.FALSE
+    if not set(vocab.region_ids()) <= state.regions.keys():
+        return StudyNormal.UNDETERMINED
     if any(r.status is not RegionStatus.ASSESSED for r in state.regions.values()):
         return StudyNormal.UNDETERMINED
-    if vocab is not None and unanswered_pertinent_negatives(state, vocab):
+    if unanswered_pertinent_negatives(state, vocab):
         return StudyNormal.UNDETERMINED
     return StudyNormal.TRUE
 
 
 def unanswered_pertinent_negatives(state: State, vocab: Vocabulary) -> dict[str, list[str]]:
-    """Per assessed region, the pertinent-negative concepts it queried but recorded no
-    entry for (any assertion, findings list or yes/no). Regions without any are left out.
+    """Per assessed region, the yes/no (pertinent-negative) questions of its vocabulary
+    question set that were not queried there, or got no entry (any assertion, findings
+    list or yes/no). Regions without any are left out; vocabulary order.
 
     A process measure for tracing (hollow coverage, spec §16) and an input to D5.
     """
     unanswered: dict[str, list[str]] = {}
-    for region, region_state in state.regions.items():
-        if region_state.status is not RegionStatus.ASSESSED:
+    for region in vocab.region_ids():
+        region_state = state.regions.get(region)
+        if region_state is None or region_state.status is not RegionStatus.ASSESSED:
             continue
         recorded = {e.concept for e in state.evidence if e.region == region}
         missing = [
             concept
-            for concept in region_state.queried_concepts
-            if concept_query_status(state, region, concept) is ConceptQueryStatus.QUERIED
-            and concept not in recorded
-            and vocab.concept(concept).pertinent_negative
+            for concept in vocab.question_set(region).yes_no_concepts
+            if concept_query_status(state, region, concept) is not ConceptQueryStatus.QUERIED
+            or concept not in recorded
         ]
         if missing:
             unanswered[region] = missing

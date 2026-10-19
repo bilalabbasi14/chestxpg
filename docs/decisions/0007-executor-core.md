@@ -56,11 +56,17 @@ stay plain protocol stubs, and test behaviour stays out of the package.
   `vocabulary_version`, and **every coverage-list region `pending`** before any condition
   is evaluated (decision 0006).
 
-**Transitions (relations per 0009).**
-- A non-DECIDE node goes to the target of the **first TRIGGERS edge in file order** whose
-  condition holds, whose target may be entered (revisit cap) and that fits the budget;
-  otherwise to its single `NEXT` target (**Q2**). Only one trigger fires: the walk is one
-  path, and the other true triggers are not run on this visit.
+**Transitions (relations per 0009 and its amendment).**
+- **Every true trigger fires (Q2),** as §4.3 says ("TRIGGERS edges … fire deterministically
+  when their condition holds"). After a node, every TRIGGERS edge whose condition holds
+  runs its target as a **side trip**, in file order. Each trip is subject to the revisit
+  cap and the reserve. The walk then continues at the node's single `NEXT` target, which
+  is where the triggered nodes return (B1, 0009 amendment).
+- Trigger conditions are read **once**, on the state right after the triggering node, so
+  triggers react to that read and not to each other's results.
+- Edge order matters only under budget pressure: an earlier trip can use up the free
+  calls a later one needed. That trip is then refused and logged as `budget_floor`, so it
+  is never dropped silently.
 - Conditions are evaluated with `conditions.evaluate(..., budget=graph.budget)`. A
   `ConditionError` is a system failure, never `false` (decision 0006).
 - **Revisit cap:** a node may be entered `1 + max_revisits_per_node` times. An optional
@@ -71,9 +77,9 @@ stay plain protocol stubs, and test behaviour stays out of the package.
   (decision 0005).
 
 **DECIDE (§4.3 PG two-step).**
-- **Continuation and options (Q6a):** `proceed` follows the DECIDE node's one out-edge to a
-  non-optional node (in 0009's graphs it is an `OPTION` edge). The optional actions are its
-  `OPTION` edges to ZOOM, SECOND_READ or PROBE. Action IDs are target node IDs.
+- **Continuation and options (Q6a):** `proceed` is the DECIDE node's one `NEXT` edge; its
+  `OPTION` edges are the optional actions, all to ZOOM, SECOND_READ or PROBE (B1, 0009
+  amendment). Action IDs are target node IDs.
 - **Admissible** = optional actions whose condition holds, that pass the revisit rule and
   fit the non-reserved budget, plus `proceed`.
 - Only `proceed` → no model calls. Otherwise exactly one guidance call and one controller
@@ -147,9 +153,11 @@ model call that hangs cannot be interrupted this way; a hard timeout (thread or 
 around backend calls is Phase 2.
 
 **Q6. Spec text vs decisions 0001–0009.**
-- **a.** §4.3 "admissible = out-edges with true condition … + `proceed`" vs 0009, where
-  the mandatory continuation out of a DECIDE node is itself an `OPTION` edge: `proceed` is
-  that continuation; only edges to optional nodes are actions (above).
+- **a.** §4.3 "admissible = out-edges with true condition … + `proceed`": in 0009's first
+  graphs the mandatory continuation out of a DECIDE node was itself an `OPTION` edge, so
+  nothing structural said which edge was `proceed`. **Resolved in the relation rules**
+  (0009 amendment): exactly one `NEXT` edge per DECIDE node is `proceed`, and `OPTION`
+  edges lead only to optional nodes.
 - **b.** §4.3 pseudo-code returns `s.report`; `execute` returns the final `State`
   (decision 0003).
 - **c.** §4.3 calls `s.summary()`; the executor builds the `StateSummary` (decision 0002).
@@ -181,15 +189,23 @@ actions; invalid choice; guidance failure; discarded advice; reserve values per 
 options and triggers refused at the reserve; forced template; revisit cap; every §5.2 row
 by a scripted fault (integrity); `ConditionError`; one rerun then `system_fail`; timeout;
 placeholder refusal; regions initialised before the first condition; graph and vocabulary
-not mutated. Fourteen deliberately broken versions of the loop each fail at least one test.
+not mutated; every true trigger fires, conditions are read once, a later trip refused at
+the reserve is logged. Sixteen deliberately broken versions of the loop each fail at
+least one test.
 
 ## Alternatives considered
 - **Copying the 0009 cost table into the executor** — two tables could drift; B5 and the
   reserve must agree.
 - **Static reserve from the graph field** — it cannot follow the path actually taken; the
   spec writes it as computed.
-- **Firing every true trigger** — the walk is one path, and each triggered node has its
-  own successors; sequential firing would invent a sub-walk the graph does not describe.
+- **First true trigger only** (the first draft of this record) — departs from §4.3; a
+  second needed check (e.g. pneumothorax after effusion on one pleura read) would be
+  dropped silently, and edge order would be a hidden priority that evolution could change
+  without the edit grammar or the validator knowing.
+- **First-only plus at most one TRIGGERS edge per ASSESS_REGION node** — makes order
+  irrelevant but forbids the graphs that edit E3 (advised → triggered) produces.
+- **Re-reading trigger conditions after each side trip** — makes one check's result decide
+  whether another fires, i.e. an order dependence the graph does not show.
 - **Configurable fakes in `src/backends/stubs.py`** — puts test behaviour in the package.
 - **Failure codes in `PathStep.action` or a tracer extension** — overloads a field, or
   changes the tracing module's protocol; an additive state field reaches the per-study
@@ -209,7 +225,17 @@ not mutated. Fourteen deliberately broken versions of the loop each fail at leas
   - **Writer:** the negative rule (Q7) and the forced-template writer (`ForcedTemplate`).
   - Copy the graph input (e.g. `crop:left`) into `EvidenceEntry.input`; with 0009 Q3 that
     lets a later decision merge pleural-side crop entries (open question in 0005).
-- **Phase 2:** JSONL tracer; hard timeout around backend calls; arm B tool descriptions.
+- **Phase 2:** JSONL tracer; hard timeout around backend calls.
+- **Arm B (M4):** guidance from tool descriptions instead of the subgraph is not wired up;
+  it is tracked as its own issue and is required for M4.
 - **Pre-registration:** freeze the assertion-phrase list and template IDs; drop the markers
   and set this record to final.
 - **P0:** integer call cap and `reserved_for_guaranteed` in every graph.
+- **The reserve may starve optional checks.** It is a worst-case bound: every remaining
+  ASSESS_REGION is costed at its `max_calls` (incl. the retry) and F1 at 3. With 7 regions
+  that is 7 × 2 + 1 + 1 + 3 = 19 calls held back at START. Under a tight cap, optional
+  checks would almost never be admissible, arm D would in effect run with no optional
+  checks, and RQ2 would test less than it claims. Therefore:
+  - **P0 must report the `budget_floor` rate** (per arm, per decision node and trigger);
+  - **the call cap is chosen with this reserve in mind**, so the non-reserved budget
+    leaves room for optional checks.

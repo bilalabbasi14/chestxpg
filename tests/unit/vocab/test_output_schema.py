@@ -8,10 +8,12 @@ import json
 from typing import Any
 
 import pytest
+import yaml
 from jsonschema import Draft202012Validator
 
 from chestxpg.enums import Side
 from chestxpg.vocab import Vocabulary
+from tests.unit.vocab.conftest import VALID_MINIMAL
 
 INACTIVE = ["ZETA", "ETA", "THETA", "IOTA"]
 
@@ -124,6 +126,29 @@ def test_extra_properties_are_rejected(vocab: Vocabulary) -> None:
 def test_unknown_region_raises_key_error(vocab: Vocabulary) -> None:
     with pytest.raises(KeyError):
         vocab.region_output_schema(["region_nowhere"])
+
+
+@pytest.mark.parametrize("covers", [[], ["region_right", "region_right"]])
+def test_schema_needs_distinct_regions(vocab: Vocabulary, covers: list[str]) -> None:
+    with pytest.raises(ValueError, match="covers"):
+        vocab.region_output_schema(covers)
+
+
+def test_yes_no_answers_need_not_be_complete(vocab: Vocabulary) -> None:
+    """An unanswered yes/no question yields no entry; it is not a parse failure."""
+    schema = _schema(vocab, "region_right")
+
+    assert _valid(schema, _output(yes_no=[_answer("region_right", "ALPHA")]))
+
+
+def test_region_without_pertinent_negatives_accepts_no_yes_no() -> None:
+    data = yaml.safe_load(VALID_MINIMAL.read_text(encoding="utf-8"))
+    data["regions"]["region_mixed"]["asks"] = ["DELTA"]  # DELTA is not a pertinent negative
+    schema = Vocabulary(data).region_output_schema(["region_mixed"])
+    Draft202012Validator.check_schema(schema)
+
+    assert _valid(schema, _output([_finding("region_mixed", "DELTA", side="left")]))
+    assert not _valid(schema, _output(yes_no=[_answer("region_mixed", "DELTA")]))
 
 
 # ---------------------------------------------------------------------------
@@ -253,6 +278,16 @@ def test_other_side_is_optional_and_within_region_sides(vocab: Vocabulary) -> No
     assert _valid(schema, _output([_other("region_mixed")]))
     assert _valid(schema, _output([_other("region_mixed", side="bilateral")]))
     assert not _valid(schema, _output([_other("region_mixed", side="midline")]))
+
+
+def test_other_side_required_when_file_says_not_optional() -> None:
+    data = yaml.safe_load(VALID_MINIMAL.read_text(encoding="utf-8"))
+    (other,) = [c for c in data["concepts"] if c["id"] == "OTHER"]
+    other["constraints"]["side_optional"] = False
+    schema = Vocabulary(data).region_output_schema(["region_mixed"])
+
+    assert not _valid(schema, _output([_other("region_mixed")]))
+    assert _valid(schema, _output([_other("region_mixed", side="left")]))
 
 
 @pytest.mark.parametrize("field", ["region", "other_text", "assertion"])

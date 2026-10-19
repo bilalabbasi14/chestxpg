@@ -17,7 +17,6 @@ from chestxpg.backends import (
     StubVLM,
 )
 from chestxpg.executor import execute
-from chestxpg.graph import GraphRegistry, load_graph, save_graph
 from chestxpg.tracing import JsonlTracer, JsonlWriter
 from chestxpg.validation import ValidationResult, validate
 from chestxpg.viz import render
@@ -26,12 +25,6 @@ X: Any = object()
 PATH = Path("unused")
 
 STUBS: dict[str, Callable[[], object]] = {
-    # graph
-    "graph.load_graph": lambda: load_graph(PATH),
-    "graph.save_graph": lambda: save_graph(X, PATH),
-    "graph.GraphRegistry.get": lambda: GraphRegistry(PATH).get("g"),
-    "graph.GraphRegistry.add": lambda: GraphRegistry(PATH).add(X),
-    "graph.GraphRegistry.ids": lambda: GraphRegistry(PATH).ids(),
     # validation
     "validation.validate": lambda: validate(X, X, frozenset()),
     "validation.ValidationResult.ok": lambda: ValidationResult(failed=[]).ok,

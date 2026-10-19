@@ -13,9 +13,6 @@ from tests.fakes.backends import make_backends
 from tests.fakes.models import UNPARSABLE, ScriptedTextLLM, sentences_reply
 from tests.unit.executor.runners.conftest import Ran, entry, node_of, run_node, state_with
 
-# 7b: removed in the commit that implements the report writer
-pytestmark = pytest.mark.xfail(strict=True, reason="not implemented yet: the report writer")
-
 A = Assertion
 ASSESSED = {r: RegionStatus.ASSESSED for r in ["lung_right", "lung_left", "pleura", "heart"]}
 
@@ -247,3 +244,13 @@ def test_template_writer_writes_the_plan_without_calls(vocab: Vocabulary) -> Non
     assert [s.text for s in written.report.sentences] == _texts(state, vocab)
     assert written.report_versions == [written.report]
     assert state.report is None  # input unchanged
+
+
+def test_unsided_entry_joins_the_sided_sentence_of_its_concept(vocab: Vocabulary) -> None:
+    """A yes/no "present" from the pleura (side n/a) and a right-sided finding are one
+    statement, not "There is right air leak." plus "There is air leak."."""
+    sided = entry("s", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    unsided = entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA)
+    (sentence,) = plan_report(state_with(ASSESSED, [unsided, sided]), vocab)
+
+    assert (sentence.text, sentence.entry_ids) == ("There is right air leak.", ["s", "u"])

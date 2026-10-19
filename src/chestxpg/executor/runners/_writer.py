@@ -1,14 +1,217 @@
-"""GENERATE_REPORT runner and the code template writer (spec §4.5, §5.1; decision 0010)."""
+"""GENERATE_REPORT runner and the code template writer (spec §4.5 lexicon, R5; §5.1;
+decisions 0005, 0010 answer 3).
 
-from chestxpg.enums import Outcome
+`plan_report` is the report the evidence allows, rendered with the vocabulary lexicon:
+- findings: present_* and indeterminate entries. A merged entry is written instead of its
+  sources; entries of the same (concept, side) from several regions are written once,
+  citing all of them, with the less certain assertion;
+- negatives: `stateable_negatives` (the 0005 writer rule), "No {display}." once per concept;
+- limitations: one fixed sentence per not_assessed region.
+"No finding" is never written (R5). The writer LLM chooses only order and grouping: a
+sentence is traced only if its text equals the lexicon rendering of what it cites
+(checked by FINAL_CHECK).
+"""
+
+import re
+from collections.abc import Sequence
+from typing import Any
+
+from pydantic import ValidationError
+
+from chestxpg.backends.types import TextLLMRequest, TextLLMRole
+from chestxpg.enums import Assertion, ConceptKind, FailureCode, Outcome, RegionStatus, Side, Zone
 from chestxpg.executor.interface import NodeContext
-from chestxpg.state.models import ReportSentence, State
+from chestxpg.executor.runners._common import log_response
+from chestxpg.executor.runners._config import DECODING, WRITER_TEMPLATE_ID
+from chestxpg.state.models import (
+    OTHER_CONCEPT_ID,
+    EvidenceEntry,
+    Report,
+    ReportSentence,
+    SentenceKind,
+    State,
+)
+from chestxpg.state.rules import stateable_negatives
 from chestxpg.vocab.vocabulary import Vocabulary
+
+# most certain first: a group takes the least certain of its entries (as the S1 merge)
+FINDING_ASSERTIONS = (
+    Assertion.PRESENT_DEFINITE,
+    Assertion.PRESENT_PROBABLE,
+    Assertion.INDETERMINATE,
+)
+SIDE_WORDS = (Side.RIGHT, Side.LEFT, Side.BILATERAL)  # lexicon {side_adj}; midline, n/a -> ""
+NO_ZONE = (Zone.NA, Zone.DIFFUSE)  # lexicon: zone phrase omitted when n/a or diffuse
+# DRAFT(spec§4.5): writer output schema ID (structured sentences with entry_ids).
+WRITER_SCHEMA_ID = "report_sentences_v1"
+
+GroupKey = tuple[str, str | None, Side]
+
+
+def _clean(text: str) -> str:
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:1].upper() + text[1:]
+
+
+def render_finding(
+    vocabulary: Vocabulary,
+    concept: str,
+    assertion: Assertion,
+    side: Side,
+    zone: Zone,
+    other_text: str | None = None,
+) -> str:
+    """One finding sentence from the lexicon (D14)."""
+    lexicon = vocabulary.lexicon()
+    side_adj = side.value if side in SIDE_WORDS else ""
+    zone_phr = "" if zone in NO_ZONE else lexicon.zone_phrase.format(zone=zone.value)
+    if concept == OTHER_CONCEPT_ID:
+        text = other_text or ""
+        if assertion is Assertion.PRESENT_DEFINITE:
+            return _clean(lexicon.other_present.format(side_adj=side_adj, other_text=text))
+        phrase = lexicon.assertion_phrases[assertion]
+        return _clean(phrase.format(side_adj=side_adj, display=text, zone_phr=""))
+    info = vocabulary.concept(concept)
+    display = info.display or concept
+    # DRAFT(spec§4.5): device subtypes are not modelled; the concept display stands in
+    if (
+        info.kind is ConceptKind.DEVICE
+        and assertion is Assertion.PRESENT_DEFINITE
+        and lexicon.device_present
+    ):
+        return _clean(lexicon.device_present.format(subtype_display=display, side_adj=side_adj))
+    phrase = lexicon.assertion_phrases[assertion]
+    return _clean(phrase.format(side_adj=side_adj, display=display, zone_phr=zone_phr))
+
+
+def render_negative(vocabulary: Vocabulary, concept: str) -> str:
+    display = vocabulary.concept(concept).display or concept
+    return _clean(vocabulary.lexicon().assertion_phrases[Assertion.ABSENT].format(display=display))
+
+
+def finding_groups(state: State) -> dict[GroupKey, list[EvidenceEntry]]:
+    """Writable findings grouped by (concept, OTHER text, side). An entry with side n/a
+    joins a sided group of the same concept if there is one (DRAFT(spec§4.5): an unsided
+    yes/no "present" and a sided finding are one statement)."""
+    sources = {i for e in state.evidence for i in e.derived_from}
+    findings = [
+        e for e in state.evidence if e.assertion in FINDING_ASSERTIONS and e.entry_id not in sources
+    ]
+    groups: dict[GroupKey, list[EvidenceEntry]] = {}
+    for e in findings:
+        if e.side is not Side.NA:
+            groups.setdefault((e.concept, e.other_text, e.side), []).append(e)
+    for e in findings:
+        if e.side is Side.NA:
+            sided = [k for k in groups if k[:2] == (e.concept, e.other_text)]
+            key = sided[0] if sided else (e.concept, e.other_text, Side.NA)
+            groups.setdefault(key, []).append(e)
+    order = {e.entry_id: i for i, e in enumerate(state.evidence)}
+    return dict(sorted(groups.items(), key=lambda kv: min(order[e.entry_id] for e in kv[1])))
+
+
+def group_sentence(vocabulary: Vocabulary, key: GroupKey, entries: Sequence[EvidenceEntry]) -> str:
+    concept, other_text, side = key
+    assertion = max((e.assertion for e in entries), key=FINDING_ASSERTIONS.index)
+    zones = {e.zone for e in entries}
+    zone = zones.pop() if len(zones) == 1 else Zone.NA
+    return render_finding(vocabulary, concept, assertion, side, zone, other_text)
 
 
 def plan_report(state: State, vocabulary: Vocabulary) -> list[ReportSentence]:
-    """The report the evidence allows, in canonical order, rendered with the lexicon."""
-    raise NotImplementedError
+    """The report the evidence allows, in canonical order: findings, negatives,
+    limitations."""
+    sentences = [
+        ReportSentence(
+            text=group_sentence(vocabulary, key, entries),
+            entry_ids=[e.entry_id for e in entries],
+            kind=SentenceKind.FINDING,
+        )
+        for key, entries in finding_groups(state).items()
+    ]
+    sentences += [
+        ReportSentence(
+            text=render_negative(vocabulary, n.concept),
+            entry_ids=n.entry_ids,
+            kind=SentenceKind.NEGATIVE,
+        )
+        for n in stateable_negatives(state, vocabulary)
+    ]
+    sentences += [
+        ReportSentence(
+            text=vocabulary.limitation_sentence(r),
+            kind=SentenceKind.LIMITATION,
+            region=r,
+        )
+        for r in not_assessed(state, vocabulary)
+    ]
+    return sentences
+
+
+def not_assessed(state: State, vocabulary: Vocabulary) -> list[str]:
+    return [
+        r
+        for r in vocabulary.region_ids()
+        if r in state.regions and state.regions[r].status is RegionStatus.NOT_ASSESSED
+    ]
+
+
+def with_report(state: State, sentences: Sequence[ReportSentence]) -> State:
+    """`state` with a new report version (§12.3 report versions)."""
+    new = state.model_copy(deep=True)
+    report = Report(
+        text=" ".join(s.text for s in sentences),
+        version=len(state.report_versions) + 1,
+        sentences=list(sentences),
+    )
+    new.report = report
+    new.report_versions = [*new.report_versions, report]
+    return new
+
+
+def writer_evidence(state: State, vocabulary: Vocabulary) -> list[EvidenceEntry]:
+    """§5.1 "Evidence -> writer": present_* and indeterminate entries; absent entries only
+    of the negatives the writer may state."""
+    negatives = {i for n in stateable_negatives(state, vocabulary) for i in n.entry_ids}
+    return [
+        e for e in state.evidence if e.assertion in FINDING_ASSERTIONS or e.entry_id in negatives
+    ]
+
+
+def call_writer(ctx: NodeContext, state: State) -> list[ReportSentence] | None:
+    """One writer call (TextLLM, template ID only). None if the reply is unusable."""
+    vocabulary = ctx.vocabulary
+    call_id = ctx.new_call_id()
+    request = TextLLMRequest(
+        call_id=call_id,
+        role=TextLLMRole.REPORT_WRITER,
+        template_id=WRITER_TEMPLATE_ID,
+        evidence=writer_evidence(state, vocabulary),
+        not_assessed_regions=not_assessed(state, vocabulary),
+        quality_flags=list(state.quality.flags),
+        output_schema_id=WRITER_SCHEMA_ID,
+        decoding=DECODING,
+    )
+    response = ctx.backends.text_llm.generate(request)
+    sentences = _sentences(response.parsed)
+    log_response(
+        ctx,
+        request,
+        call_id,
+        WRITER_TEMPLATE_ID,
+        response,
+        Outcome.OK if sentences is not None else Outcome.PARSE_FAIL,
+    )
+    return sentences
+
+
+def _sentences(parsed: Any) -> list[ReportSentence] | None:
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("sentences"), list):
+        return None
+    try:
+        return [ReportSentence.model_validate(item) for item in parsed["sentences"]]
+    except (ValidationError, TypeError):
+        return None
 
 
 class TemplateWriter:
@@ -18,14 +221,18 @@ class TemplateWriter:
         self.vocabulary = vocabulary
 
     def write(self, state: State) -> State:
-        raise NotImplementedError
+        return with_report(state, plan_report(state, self.vocabulary))
 
 
 class WriterRunner:
-    """Report writer: TextLLM constrained to the lexicon; code template on failure."""
+    """Report writer: TextLLM constrained to the lexicon; code template if unusable."""
 
     def __init__(self, ctx: NodeContext) -> None:
         self.ctx = ctx
 
     def run(self, state: State) -> tuple[State, Outcome]:
-        raise NotImplementedError
+        sentences = call_writer(self.ctx, state)
+        if sentences is None:
+            self.ctx.report_failure(FailureCode.FORCED_TEMPLATE, "writer reply unusable")
+            return TemplateWriter(self.ctx.vocabulary).write(state), Outcome.OK
+        return with_report(state, sentences), Outcome.OK

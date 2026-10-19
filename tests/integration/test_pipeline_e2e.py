@@ -293,7 +293,6 @@ def test_zoom_support_on_an_indeterminate_entry() -> None:
     assert "No air leak." not in study.texts
 
 
-@PENDING
 def test_budget_exhaustion_uses_the_forced_template() -> None:
     """Exhaustion needs a cap below the B5 worst case, so this graph would not pass B5."""
     study = Study(cap=6)

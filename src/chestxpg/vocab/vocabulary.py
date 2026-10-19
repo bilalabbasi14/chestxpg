@@ -24,6 +24,9 @@ class Concept(_VocabModel):
     status: ConceptStatus
     kind: ConceptKind
     display: str | None = None
+    # Parser inputs and linter vocabulary (spec §7.4: finding terms must be active concept
+    # display names or synonyms); in file order, empty if the file lists none.
+    synonyms: list[str] = Field(default_factory=list)
     owner_region: str | None = None
     secondary_regions: list[str] = Field(default_factory=list)
     pertinent_negative: bool = False
@@ -80,8 +83,12 @@ class Vocabulary:
         return list(self._file.regions)
 
     def concept(self, concept_id: str) -> Concept:
-        """Any concept, whatever its status. Raises `KeyError` for an unknown ID."""
-        return self._concepts[concept_id]
+        """Any concept, whatever its status, as a copy. Raises `KeyError` for an unknown ID."""
+        return self._concepts[concept_id].model_copy(deep=True)
+
+    def concept_ids(self) -> list[str]:
+        """Every concept ID, whatever its status, in file order."""
+        return [c.id for c in self._file.concepts]
 
     def active_concept_ids(self) -> list[str]:
         """Active concept IDs in file order."""
@@ -146,6 +153,7 @@ def _to_concept(c: FileConcept) -> Concept:
         status=ConceptStatus(c.status),
         kind=ConceptKind(c.kind),
         display=c.display,
+        synonyms=list(c.synonyms),
         owner_region=c.owner_region,
         secondary_regions=list(c.secondary_regions),
         pertinent_negative=c.pertinent_negative.value if c.pertinent_negative else False,

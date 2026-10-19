@@ -207,3 +207,54 @@ def test_llm_contradiction_that_regeneration_cannot_clear(vocab: Vocabulary, gra
     assert _texts(ran) == [s.text for s in state.report.sentences]  # type: ignore[union-attr]
     assert ran.codes == ["contradiction_unresolved"]
     assert ran.state.report.final_check.contradiction is False  # type: ignore[union-attr]
+
+
+# ---------------------------------------------------------------------------
+# traceability of a sentence that joins an unsided entry (decision 0010)
+# ---------------------------------------------------------------------------
+
+
+def _air_leak(*entries) -> State:
+    return state_with(ALL_ASSESSED, list(entries))
+
+
+SIDED_INDETERMINATE = entry("s", "AIR_LEAK", A.INDETERMINATE, "lung_right", Side.RIGHT)
+SIDED_DEFINITE = entry("s", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+UNSIDED_DEFINITE = entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA)
+UNSIDED_INDETERMINATE = entry("u", "AIR_LEAK", A.INDETERMINATE, "pleura", Side.NA)
+
+
+def test_joined_sentence_is_traced(vocab: Vocabulary, graph: Graph) -> None:
+    state = _air_leak(SIDED_DEFINITE, UNSIDED_INDETERMINATE)
+    joined = ReportSentence(text="There is right air leak.", entry_ids=["s", "u"], kind=F)
+    ran, llm = _check(vocab, graph, _with_report(state, joined))
+
+    assert ran.failures == [] and llm.calls(TextLLMRole.REPORT_WRITER) == []
+
+
+@pytest.mark.integrity
+def test_joining_a_more_certain_unsided_entry_is_untraced(vocab: Vocabulary, graph: Graph) -> None:
+    state = _air_leak(SIDED_INDETERMINATE, UNSIDED_DEFINITE)
+    joined = ReportSentence(text="Possible right air leak.", entry_ids=["s", "u"], kind=F)
+    ran, llm = _check(vocab, graph, _with_report(state, joined))
+
+    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1  # regenerated
+    assert _texts(ran) == ["Possible right air leak.", "There is air leak."]
+
+
+@pytest.mark.integrity
+def test_joining_when_both_sides_are_written_is_untraced(vocab: Vocabulary, graph: Graph) -> None:
+    left = entry("l", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_left", Side.LEFT)
+    state = _air_leak(SIDED_DEFINITE, left, UNSIDED_DEFINITE)
+    sentences = [
+        ReportSentence(text="There is right air leak.", entry_ids=["s", "u"], kind=F),
+        ReportSentence(text="There is left air leak.", entry_ids=["l"], kind=F),
+    ]
+    ran, llm = _check(vocab, graph, _with_report(state, *sentences))
+
+    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1
+    assert _texts(ran) == [
+        "There is right air leak.",
+        "There is left air leak.",
+        "There is air leak.",
+    ]

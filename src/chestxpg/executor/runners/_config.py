@@ -1,0 +1,47 @@
+"""Runner settings and the draft template IDs (decision 0010). Template text is written on
+PILOT (spec §3.2, §9.4); only IDs appear here."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from chestxpg.backends.types import DecodingParams
+
+
+@dataclass(frozen=True)
+class ClassifierLabel:
+    """One classifier label's concept and fixed threshold (§9.2 "fixed per-label
+    thresholds"). The label -> concept table is spec §20 #39 (open)."""
+
+    concept: str
+    threshold: float
+
+
+# DRAFT(spec§9.2): PROBE samples at temperature > 0; the value is not given.
+PROBE_TEMPERATURE = 0.7
+
+# DRAFT(spec§3.2): template IDs. ASSESS_REGION uses the node's own `prompt_template`; its
+# stricter retry appends STRICT_SUFFIX. ZOOM/PROBE IDs follow decision 0003 item 7.
+STRICT_SUFFIX = ":strict"
+QUALITY_TEMPLATE_ID = "quality_v1"
+ZOOM_TEMPLATE_PREFIX = "zoom:"
+PROBE_TEMPLATE_PREFIX = "probe:"
+SECOND_READ_TEMPLATE_ID = "second_read_v1"
+VERIFIER_TEMPLATE_PREFIX = "verifier:"
+WRITER_TEMPLATE_ID = "report_writer_v1"
+FINAL_CHECK_TEMPLATE_PREFIX = "final_check:"
+
+# DRAFT(spec§3.2): output schema IDs not defined by the spec.
+QUALITY_SCHEMA_ID = "quality_v1"
+TARGETED_SCHEMA_ID = "targeted_answer_v2"
+
+# Decoding is temperature 0 except PROBE (§9.2).
+DECODING = DecodingParams(temperature=0)
+
+
+@dataclass(frozen=True)
+class RunnerConfig:
+    """`classifier_table`: label -> concept/threshold; without it SECOND_READ has no runner
+    and a graph using it is refused (decision 0007)."""
+
+    classifier_table: Mapping[str, ClassifierLabel] | None = None
+    probe_temperature: float = PROBE_TEMPERATURE

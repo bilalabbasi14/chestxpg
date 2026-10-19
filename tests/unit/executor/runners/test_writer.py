@@ -1,0 +1,249 @@
+"""GENERATE_REPORT runner and the code template writer (spec §4.5 lexicon, R5; §5.1;
+decisions 0005, 0010 answer 3)."""
+
+import pytest
+
+from chestxpg.backends.types import TextLLMRole
+from chestxpg.enums import Assertion, RegionStatus, Side, Zone
+from chestxpg.executor.runners import TemplateWriter, plan_report
+from chestxpg.graph import Graph
+from chestxpg.state import SentenceKind, State
+from chestxpg.vocab import Vocabulary
+from tests.fakes.backends import make_backends
+from tests.fakes.models import UNPARSABLE, ScriptedTextLLM, sentences_reply
+from tests.unit.executor.runners.conftest import Ran, entry, node_of, run_node, state_with
+
+# 7b: removed in the commit that implements the report writer
+pytestmark = pytest.mark.xfail(strict=True, reason="not implemented yet: the report writer")
+
+A = Assertion
+ASSESSED = {r: RegionStatus.ASSESSED for r in ["lung_right", "lung_left", "pleura", "heart"]}
+
+
+def _texts(state: State, vocab: Vocabulary) -> list[str]:
+    return [s.text for s in plan_report(state, vocab)]
+
+
+def _normal() -> State:
+    """Every region read, every pertinent-negative question answered absent."""
+    regions = {r: RegionStatus.ASSESSED for r in ASSESSED}
+    state = state_with(regions)
+    evidence = [
+        entry("n1", "AIR_LEAK", A.ABSENT, "lung_right", Side.RIGHT),
+        entry("n2", "AIR_LEAK", A.ABSENT, "lung_left", Side.LEFT),
+        entry("n3", "AIR_LEAK", A.ABSENT, "pleura", Side.NA),
+        entry("n4", "PLEURAL_FLUID", A.ABSENT, "pleura", Side.NA),
+        entry("n5", "BIG_HEART", A.ABSENT, "heart", Side.NA),
+    ]
+    state.evidence = evidence
+    queried = {
+        "lung_right": ["LUNG_SPOT", "AIR_LEAK", "OTHER"],
+        "lung_left": ["LUNG_SPOT", "AIR_LEAK", "OTHER"],
+        "pleura": ["PLEURAL_FLUID", "AIR_LEAK", "OTHER"],
+        "heart": ["BIG_HEART", "OTHER"],
+    }
+    state.regions = {
+        r: s.model_copy(update={"queried_concepts": queried[r]}) for r, s in state.regions.items()
+    }
+    return state
+
+
+# ---------------------------------------------------------------------------
+# lexicon rendering
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("concept", "assertion", "side", "zone", "text"),
+    [
+        (
+            "LUNG_SPOT",
+            A.PRESENT_DEFINITE,
+            Side.RIGHT,
+            Zone.UPPER,
+            "There is right lung spot in the upper zone.",
+        ),
+        ("LUNG_SPOT", A.PRESENT_PROBABLE, Side.BILATERAL, Zone.NA, "Probable bilateral lung spot."),
+        ("LUNG_SPOT", A.INDETERMINATE, Side.LEFT, Zone.DIFFUSE, "Possible left lung spot."),
+        ("BIG_HEART", A.PRESENT_DEFINITE, Side.NA, Zone.NA, "There is big heart."),
+        ("PLEURAL_FLUID", A.PRESENT_DEFINITE, Side.MIDLINE, Zone.NA, "There is pleural fluid."),
+    ],
+)
+def test_findings_are_rendered_with_the_lexicon(
+    vocab: Vocabulary, concept: str, assertion: Assertion, side: Side, zone: Zone, text: str
+) -> None:
+    region = {"LUNG_SPOT": "lung_right", "BIG_HEART": "heart", "PLEURAL_FLUID": "pleura"}[concept]
+    state = state_with(ASSESSED, [entry("e", concept, assertion, region, side, zone=zone)])
+
+    (sentence,) = plan_report(state, vocab)
+    assert (sentence.text, sentence.kind, sentence.entry_ids) == (text, SentenceKind.FINDING, ["e"])
+
+
+@pytest.mark.parametrize(
+    ("assertion", "text"),
+    [
+        (A.PRESENT_DEFINITE, "There is right small calcified granuloma."),
+        (A.INDETERMINATE, "Possible right small calcified granuloma."),
+    ],
+)
+def test_other_is_rendered_with_its_text(
+    vocab: Vocabulary, assertion: Assertion, text: str
+) -> None:
+    other = entry(
+        "o", "OTHER", assertion, "lung_right", Side.RIGHT, other_text="small calcified granuloma"
+    )
+
+    assert _texts(state_with(ASSESSED, [other]), vocab) == [text]
+
+
+# ---------------------------------------------------------------------------
+# writer rules
+# ---------------------------------------------------------------------------
+
+
+def test_merged_entry_is_written_instead_of_its_sources(vocab: Vocabulary) -> None:
+    right = entry("r", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    left = entry("l", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_left", Side.LEFT)
+    merged = entry(
+        "m",
+        "LUNG_SPOT",
+        A.PRESENT_DEFINITE,
+        "lung_right",
+        Side.BILATERAL,
+        call_id=None,
+        derived_from=["r", "l"],
+    )
+    (sentence,) = plan_report(state_with(ASSESSED, [right, left, merged]), vocab)
+
+    assert (sentence.text, sentence.entry_ids) == ("There is bilateral lung spot.", ["m"])
+
+
+def test_same_concept_and_side_from_several_regions_is_written_once(vocab: Vocabulary) -> None:
+    lung = entry("l1", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    pleura = entry("p1", "AIR_LEAK", A.PRESENT_PROBABLE, "pleura", Side.RIGHT)
+    (sentence,) = plan_report(state_with(ASSESSED, [lung, pleura]), vocab)
+
+    assert sentence.entry_ids == ["l1", "p1"]
+    assert sentence.text == "Probable right air leak."  # the less certain of the two
+
+
+def test_limitation_sentence_for_every_not_assessed_region(vocab: Vocabulary) -> None:
+    state = state_with(
+        {**ASSESSED, "heart": RegionStatus.NOT_ASSESSED, "pleura": RegionStatus.NOT_ASSESSED}
+    )
+    limitations = [s for s in plan_report(state, vocab) if s.kind is SentenceKind.LIMITATION]
+
+    assert [(s.region, s.text, s.entry_ids) for s in limitations] == [
+        ("pleura", "The pleural spaces are not adequately assessed.", []),
+        ("heart", "The heart is not adequately assessed.", []),
+    ]
+
+
+@pytest.mark.integrity
+def test_normal_study_states_each_pertinent_negative_once(vocab: Vocabulary) -> None:
+    sentences = plan_report(_normal(), vocab)
+
+    assert [(s.text, s.kind, s.entry_ids) for s in sentences] == [
+        ("No air leak.", SentenceKind.NEGATIVE, ["n1", "n2", "n3"]),  # three askers, once
+        ("No pleural fluid.", SentenceKind.NEGATIVE, ["n4"]),
+        ("No big heart.", SentenceKind.NEGATIVE, ["n5"]),
+    ]
+
+
+@pytest.mark.integrity
+def test_r5_never_writes_no_finding(vocab: Vocabulary) -> None:
+    for state in [_normal(), state_with(ASSESSED)]:
+        text = " ".join(_texts(state, vocab)).lower()
+        assert "no finding" not in text and "no acute" not in text
+
+
+def test_negative_blocked_by_a_finding_elsewhere(vocab: Vocabulary) -> None:
+    state = _normal()
+    state.evidence = [*state.evidence, entry("x", "AIR_LEAK", A.INDETERMINATE, "pleura", Side.LEFT)]
+
+    texts = _texts(state, vocab)
+    assert "No air leak." not in texts and "Possible left air leak." in texts
+
+
+def test_canonical_order_findings_negatives_limitations(vocab: Vocabulary) -> None:
+    state = _normal()
+    state.evidence = [
+        *state.evidence,
+        entry("x", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_left", Side.LEFT),
+    ]
+    state.regions = {
+        **state.regions,
+        "heart": state.regions["heart"].model_copy(update={"status": RegionStatus.NOT_ASSESSED}),
+    }
+
+    kinds = [s.kind for s in plan_report(state, vocab)]
+    assert kinds == sorted(
+        kinds, key=[SentenceKind.FINDING, SentenceKind.NEGATIVE, SentenceKind.LIMITATION].index
+    )
+
+
+# ---------------------------------------------------------------------------
+# the runner: TextLLM writer, template fallback, report versions
+# ---------------------------------------------------------------------------
+
+
+def _write(
+    vocab: Vocabulary, graph: Graph, state: State, script: list
+) -> tuple[Ran, ScriptedTextLLM]:
+    llm = ScriptedTextLLM({TextLLMRole.REPORT_WRITER: script})
+    node = node_of(graph, "generate")
+    return run_node(vocab, graph, node, state, make_backends(text_llm=llm)), llm
+
+
+def test_writer_reply_becomes_the_report(vocab: Vocabulary, graph: Graph) -> None:
+    state = _normal()
+    planned = plan_report(state, vocab)
+    ran, llm = _write(vocab, graph, state, [sentences_reply(list(reversed(planned)))])
+
+    report = ran.state.report
+    assert report is not None and report.version == 1
+    assert [s.text for s in report.sentences] == [s.text for s in reversed(planned)]  # its order
+    assert report.text == " ".join(s.text for s in reversed(planned))
+    assert ran.state.report_versions == [report]
+    (request,) = llm.calls(TextLLMRole.REPORT_WRITER)
+    assert request.template_id == "report_writer_v1"
+    assert {e.entry_id for e in request.evidence} == {"n1", "n2", "n3", "n4", "n5"}
+    assert ran.failures == []
+
+
+def test_writer_sees_only_what_section_5_1_allows(vocab: Vocabulary, graph: Graph) -> None:
+    state = _normal()
+    state.evidence = [
+        *state.evidence,
+        entry("np", "LUNG_SPOT", A.ABSENT, "lung_right", Side.RIGHT),
+    ]  # not pertinent
+    state.regions = {
+        **state.regions,
+        "heart": state.regions["heart"].model_copy(update={"status": RegionStatus.NOT_ASSESSED}),
+    }
+    _, llm = _write(vocab, graph, state, [{"sentences": []}])
+    (request,) = llm.calls(TextLLMRole.REPORT_WRITER)
+
+    assert "np" not in {e.entry_id for e in request.evidence}
+    assert request.not_assessed_regions == ["heart"]
+
+
+def test_unparsable_writer_reply_falls_back_to_the_template(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    state = _normal()
+    ran, _ = _write(vocab, graph, state, [UNPARSABLE])
+
+    assert ran.state.report is not None
+    assert [s.text for s in ran.state.report.sentences] == _texts(state, vocab)
+    assert ran.codes == ["forced_template"]
+
+
+def test_template_writer_writes_the_plan_without_calls(vocab: Vocabulary) -> None:
+    state = _normal()
+    written = TemplateWriter(vocab).write(state)
+
+    assert written.report is not None
+    assert [s.text for s in written.report.sentences] == _texts(state, vocab)
+    assert written.report_versions == [written.report]
+    assert state.report is None  # input unchanged

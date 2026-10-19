@@ -1,0 +1,303 @@
+"""End-to-end studies through execute() with the standard runners on scripted backends
+(spec §14 M3; decisions 0007, 0010).
+
+The graph is the 0009 backbone plus one RECORD before the verifier (the §4.4 backbone
+records after reading; the bilateral merge needs it), checked with validate(). Concepts of
+the validator fixture vocabulary stand in for clinical ones: AIR_LEAK (asked by both lungs
+and the pleura, a pertinent negative) for pneumothorax, LUNG_SPOT (both lungs, not
+pertinent) for edema.
+
+For every study the M3 criteria hold: every region assessed or not_assessed, each
+not_assessed region has its limitation sentence, every sentence traced, no unsupported
+negative, no "no finding".
+"""
+
+import json
+from typing import Any
+
+import pytest
+
+from chestxpg.backends.types import TextLLMRole
+from chestxpg.enums import Arm, RegionStatus, Split
+from chestxpg.executor import StudyInput, execute
+from chestxpg.executor.runners import standard_runners
+from chestxpg.graph import Graph
+from chestxpg.state import SentenceKind, State, StudyNormal, SupportSource, stateable_negatives
+from chestxpg.validation import validate
+from chestxpg.vocab import Vocabulary, load_vocabulary
+from tests.conftest import FIXTURES_DIR
+from tests.fakes.backends import ScriptedController, ScriptedGuidance, make_backends
+from tests.fakes.models import (
+    UNPARSABLE,
+    ScriptedClassifier,
+    ScriptedTextLLM,
+    ScriptedVLM,
+    plan_writer,
+)
+from tests.fakes.tracer import InMemoryTracer
+
+pytestmark = pytest.mark.integrity
+# 7b: removed in "test(executor): enable end-to-end study scenarios"
+PENDING = pytest.mark.xfail(strict=True, reason="runners not implemented yet")
+
+VOCAB = load_vocabulary(FIXTURES_DIR / "vocab" / "validator.yaml")
+TEMPLATES = frozenset(
+    (FIXTURES_DIR / "graphs" / "templates.txt").read_text(encoding="utf-8").split()
+)
+
+
+def _graph(cap: int | None = None) -> Graph:
+    data: dict[str, Any] = json.loads(
+        (FIXTURES_DIR / "graphs" / "valid" / "backbone.json").read_text(encoding="utf-8")
+    )
+    data["nodes"].append({"id": "record", "type": "RECORD"})
+    for edge in data["edges"]:
+        if (edge["source"], edge["target"]) == ("decide_heart", "verify"):
+            edge["target"] = "record"
+    data["edges"].append({"source": "record", "target": "verify", "relation": "NEXT"})
+    if cap is not None:
+        data["budget"]["max_calls"] = cap
+    return Graph.model_validate(data)
+
+
+def test_the_end_to_end_graph_is_valid() -> None:
+    result = validate(_graph(), VOCAB, TEMPLATES, require_vocabulary_hash=True)
+    assert result.ok, [(f.check.value, f.message) for f in result.failed]
+
+
+# ---------------------------------------------------------------------------
+# scripted studies
+# ---------------------------------------------------------------------------
+
+QUALITY = {
+    "projection": "PA",
+    "rotation": "none",
+    "inspiration": "adequate",
+    "penetration": "adequate",
+    "flags": [],
+}
+
+
+def f(
+    region: str,
+    concept: str,
+    assertion: str = "present_definite",
+    side: str = "n/a",
+    zone: str = "n/a",
+) -> dict:
+    return {
+        "region": region,
+        "concept": concept,
+        "assertion": assertion,
+        "side": side,
+        "zone": zone,
+        "severity": "n/a",
+    }
+
+
+def yn(region: str, concept: str, answer: str = "absent") -> dict:
+    return {"region": region, "concept": concept, "answer": answer}
+
+
+NORMAL: dict[str, Any] = {
+    "lung_right": {"findings": [], "yes_no": [yn("lung_right", "AIR_LEAK")]},
+    "lung_left": {"findings": [], "yes_no": [yn("lung_left", "AIR_LEAK")]},
+    "pleura": {"findings": [], "yes_no": [yn("pleura", "PLEURAL_FLUID"), yn("pleura", "AIR_LEAK")]},
+    "heart": {"findings": [], "yes_no": [yn("heart", "BIG_HEART")]},
+}
+
+
+class Study:
+    """One study: per region a reply (or a list, one per call incl. the strict retry)."""
+
+    def __init__(self, cap: int | None = None, zoom: list | None = None, **reads: Any) -> None:
+        scripts: dict[str, list] = {"quality_v1": [QUALITY]}
+        for region, read in {**NORMAL, **reads}.items():
+            calls = read if isinstance(read, list) else [read]
+            scripts[f"assess_region:{region}"] = calls[:1]
+            scripts[f"assess_region:{region}:strict"] = calls[1:] or calls[:1]
+        if zoom is not None:
+            scripts["zoom:AIR_LEAK"] = zoom
+        self.vlm = ScriptedVLM(scripts)
+        self.text_llm = ScriptedTextLLM({TextLLMRole.REPORT_WRITER: [plan_writer(VOCAB)]})
+        self.tracer = InMemoryTracer()
+        self.state: State = execute(
+            _graph(cap),
+            StudyInput(study_id="study", split=Split.DEV, arm=Arm.D, image_ref="img"),
+            vocabulary=VOCAB,
+            backends=make_backends(
+                ScriptedGuidance(["Suggested action: none"]),
+                ScriptedController(["proceed"]),
+                vlm=self.vlm,
+                text_llm=self.text_llm,
+                classifier=ScriptedClassifier(),
+            ),
+            tracer=self.tracer,
+            runners=standard_runners(VOCAB),
+        )
+        assert_m3(self.state)
+
+    @property
+    def texts(self) -> list[str]:
+        assert self.state.report is not None
+        return [s.text for s in self.state.report.sentences]
+
+    @property
+    def codes(self) -> list[str]:
+        return [x.code.value for x in self.state.failures]
+
+    def sentence(self, text: str) -> Any:
+        assert self.state.report is not None
+        (found,) = [s for s in self.state.report.sentences if s.text == text]
+        return found
+
+
+def assert_m3(state: State, vocab: Vocabulary = VOCAB) -> None:
+    """§14 M3: coverage, limitation sentences, traceability, negative provenance, R5."""
+    report = state.report
+    assert report is not None
+    for region in vocab.region_ids():
+        assert state.regions[region].status in (RegionStatus.ASSESSED, RegionStatus.NOT_ASSESSED)
+    limitations = {s.region: s.text for s in report.sentences if s.kind is SentenceKind.LIMITATION}
+    for region, rs in state.regions.items():
+        if rs.status is RegionStatus.NOT_ASSESSED:
+            assert limitations.get(region) == vocab.limitation_sentence(region), region
+    ids = {e.entry_id for e in state.evidence}
+    for sentence in report.sentences:
+        if sentence.kind is SentenceKind.LIMITATION:
+            assert state.regions[sentence.region or ""].status is RegionStatus.NOT_ASSESSED
+        else:
+            assert sentence.entry_ids and set(sentence.entry_ids) <= ids, sentence
+    stateable = {n.concept: set(n.entry_ids) for n in stateable_negatives(state, vocab)}
+    for sentence in report.sentences:
+        if sentence.kind is SentenceKind.NEGATIVE:
+            (concept,) = {e.concept for e in state.evidence if e.entry_id in sentence.entry_ids}
+            assert concept in stateable and set(sentence.entry_ids) <= stateable[concept]
+    assert "no finding" not in report.text.lower()
+
+
+NEGATIVES = ["No air leak.", "No pleural fluid.", "No big heart."]
+
+
+@PENDING
+def test_normal_study() -> None:
+    study = Study()
+
+    assert study.texts == NEGATIVES
+    assert study.state.derived.study_normal is StudyNormal.TRUE
+    assert study.codes == []
+
+
+@PENDING
+def test_right_pneumothorax_written_once_from_lung_and_pleura() -> None:
+    study = Study(
+        lung_right={
+            "findings": [f("lung_right", "AIR_LEAK", side="right")],
+            "yes_no": [yn("lung_right", "AIR_LEAK", "present_definite")],
+        },
+        pleura={
+            "findings": [f("pleura", "AIR_LEAK", side="right")],
+            "yes_no": [yn("pleura", "PLEURAL_FLUID"), yn("pleura", "AIR_LEAK", "present_definite")],
+        },
+    )
+
+    assert study.texts == ["There is right air leak.", "No pleural fluid.", "No big heart."]
+    cited = study.sentence("There is right air leak.").entry_ids
+    assert {e.region for e in study.state.evidence if e.entry_id in cited} == {
+        "lung_right",
+        "pleura",
+    }
+    assert study.state.derived.study_normal is StudyNormal.FALSE
+
+
+@PENDING
+def test_bilateral_finding_is_merged() -> None:
+    study = Study(
+        lung_right={
+            "findings": [f("lung_right", "LUNG_SPOT", side="right")],
+            "yes_no": [yn("lung_right", "AIR_LEAK")],
+        },
+        lung_left={
+            "findings": [f("lung_left", "LUNG_SPOT", side="left")],
+            "yes_no": [yn("lung_left", "AIR_LEAK")],
+        },
+    )
+
+    assert study.texts == ["There is bilateral lung spot.", *NEGATIVES]
+    (merged_id,) = study.sentence("There is bilateral lung spot.").entry_ids
+    merged = next(e for e in study.state.evidence if e.entry_id == merged_id)
+    assert len(merged.derived_from) == 2
+
+
+@PENDING
+def test_region_parse_failure_gives_a_limitation_sentence() -> None:
+    study = Study(heart=[UNPARSABLE, UNPARSABLE])
+
+    assert study.state.regions["heart"].status is RegionStatus.NOT_ASSESSED
+    assert study.texts == [
+        "No air leak.",
+        "No pleural fluid.",
+        "The heart is not adequately assessed.",
+    ]
+    assert study.state.derived.study_normal is StudyNormal.UNDETERMINED
+    assert study.codes == ["parse_fail"]
+
+
+@PENDING
+def test_empty_reply_with_yes_no_questions_is_refused() -> None:
+    empty: dict[str, Any] = {"findings": [], "yes_no": []}
+    study = Study(pleura=[empty, empty])
+
+    assert study.state.regions["pleura"].status is RegionStatus.NOT_ASSESSED
+    assert "The pleural spaces are not adequately assessed." in study.texts
+    assert "No air leak." not in study.texts  # the pleura also asks it, unanswered
+    assert study.codes == ["refused"]
+
+
+@PENDING
+def test_out_of_schema_concepts() -> None:
+    study = Study(
+        lung_left={
+            "findings": [
+                f("lung_left", "free air", side="left"),  # synonym
+                f("lung_left", "small calcified granuloma", side="left"),  # OTHER
+                f("lung_left", "a 30% density", side="left"),
+            ],  # dropped
+            "yes_no": [yn("lung_left", "AIR_LEAK", "present_definite")],
+        }
+    )
+
+    assert "There is left air leak." in study.texts
+    assert "There is left small calcified granuloma." in study.texts
+    assert study.codes == ["concept_unmapped"]
+
+
+@PENDING
+def test_zoom_support_on_an_indeterminate_entry() -> None:
+    study = Study(
+        lung_right={
+            "findings": [f("lung_right", "AIR_LEAK", "indeterminate", side="right")],
+            "yes_no": [yn("lung_right", "AIR_LEAK", "indeterminate")],
+        },
+        zoom=[{"assertion": "present_definite", "side": "right"}],
+    )
+
+    assert "zoom_lung_right" in [s.node_id for s in study.state.path]
+    supported = [
+        e for e in study.state.evidence if e.concept == "AIR_LEAK" and e.region == "lung_right"
+    ]
+    assert supported and all(
+        any(s.source is SupportSource.VLM_CROP for s in e.support) for e in supported
+    )
+    assert "Possible right air leak." in study.texts  # V1: a disagreeing read hedges
+    assert "No air leak." not in study.texts
+
+
+@PENDING
+def test_budget_exhaustion_uses_the_forced_template() -> None:
+    """Exhaustion needs a cap below the B5 worst case, so this graph would not pass B5."""
+    study = Study(cap=6)
+
+    assert study.codes == ["forced_template"]
+    assert study.texts == NEGATIVES
+    assert "final" not in [s.node_id for s in study.state.path]

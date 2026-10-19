@@ -1,0 +1,212 @@
+"""FINAL_CHECK runner, variants F1-F4 (spec §5.5; R3; decision 0010 answers 3 and 4)."""
+
+import pytest
+
+from chestxpg.backends.types import TextLLMRole
+from chestxpg.enums import Assertion, RegionStatus, Side
+from chestxpg.executor.runners import plan_report
+from chestxpg.graph import FinalCheckNode, Graph, NodeType
+from chestxpg.state import Report, ReportSentence, SentenceKind, State
+from chestxpg.vocab import Vocabulary
+from tests.fakes.backends import make_backends
+from tests.fakes.models import ScriptedTextLLM, plan_writer, sentences_reply
+from tests.unit.executor.runners.conftest import Ran, entry, run_node, state_with
+from tests.unit.executor.runners.test_writer import _normal
+
+# 7b: removed in the commit that implements the final check variants
+pytestmark = pytest.mark.xfail(strict=True, reason="not implemented yet: the final check variants")
+
+A = Assertion
+F = SentenceKind.FINDING
+WORST = {"F1": 3, "F2": 1, "F3": 3, "F4": 5}  # decision 0009 cost table
+ALL_ASSESSED = {r: RegionStatus.ASSESSED for r in ["lung_right", "lung_left", "pleura", "heart"]}
+
+
+def _report(*sentences: ReportSentence, version: int = 1) -> Report:
+    return Report(
+        text=" ".join(s.text for s in sentences), version=version, sentences=list(sentences)
+    )
+
+
+def _with_report(state: State, *sentences: ReportSentence) -> State:
+    state.report = _report(*sentences)
+    state.report_versions = [state.report]
+    return state
+
+
+def _check(
+    vocab: Vocabulary,
+    graph: Graph,
+    state: State,
+    variant: str = "F1_full",
+    *,
+    writer: list | None = None,
+    contradictions: list | None = None,
+) -> tuple[Ran, ScriptedTextLLM]:
+    llm = ScriptedTextLLM(
+        {
+            TextLLMRole.REPORT_WRITER: writer or [plan_writer(vocab)],  # writes the plan
+            TextLLMRole.FINAL_CHECK: [{"contradictions": contradictions or []}],
+        }
+    )
+    node = FinalCheckNode(id="final", type=NodeType.FINAL_CHECK, variant=variant)
+    ran = run_node(vocab, graph, node, state, make_backends(text_llm=llm))
+    assert len(ran.ctx.calls) <= WORST[variant[:2]]  # within the B5 worst case
+    return ran, llm
+
+
+def _texts(ran: Ran) -> list[str]:
+    assert ran.state.report is not None
+    return [s.text for s in ran.state.report.sentences]
+
+
+def test_clean_report_passes_every_check(vocab: Vocabulary, graph: Graph) -> None:
+    state = _normal()
+    state = _with_report(state, *plan_report(state, vocab))
+    ran, llm = _check(vocab, graph, state)
+
+    assert ran.failures == []
+    assert ran.state.report == state.report
+    result = ran.state.report.final_check  # type: ignore[union-attr]
+    assert (
+        result.coverage,
+        result.traceability,
+        result.contradiction,
+        result.laterality,
+        result.negative_provenance,
+    ) == (True, True, True, True, True)
+    assert len(llm.calls(TextLLMRole.FINAL_CHECK)) == 1
+    assert llm.calls(TextLLMRole.REPORT_WRITER) == []
+
+
+@pytest.mark.integrity
+def test_unsupported_negative_is_removed_and_logged(vocab: Vocabulary, graph: Graph) -> None:
+    """R3: a negative must trace to the absent entries of every asker."""
+    state = _normal()
+    planned = plan_report(state, vocab)
+    bogus = ReportSentence(text="No lung spot.", entry_ids=["n1"], kind=SentenceKind.NEGATIVE)
+    ran, _ = _check(vocab, graph, _with_report(state, *planned, bogus))
+
+    assert "No lung spot." not in _texts(ran)
+    assert ran.codes == ["unsupported_negative"]
+    assert ran.state.report.final_check.negative_provenance is False  # type: ignore[union-attr]
+
+
+def test_missing_limitation_sentence_is_added(vocab: Vocabulary, graph: Graph) -> None:
+    state = _normal()
+    state.regions = {
+        **state.regions,
+        "heart": state.regions["heart"].model_copy(update={"status": RegionStatus.NOT_ASSESSED}),
+    }
+    findings_only = [s for s in plan_report(state, vocab) if s.kind is not SentenceKind.LIMITATION]
+    ran, _ = _check(vocab, graph, _with_report(state, *findings_only))
+
+    limitation = ran.state.report.sentences[-1]  # type: ignore[union-attr]
+    assert (limitation.kind, limitation.region, limitation.text) == (
+        SentenceKind.LIMITATION,
+        "heart",
+        "The heart is not adequately assessed.",
+    )
+    assert ran.failures == []
+
+
+def _untraced_state(vocab: Vocabulary) -> tuple[State, ReportSentence]:
+    state = state_with(
+        ALL_ASSESSED, [entry("s", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)]
+    )
+    bad = ReportSentence(text="There is a large right lung spot.", entry_ids=["s"], kind=F)
+    return _with_report(state, bad), bad
+
+
+def test_untraced_sentence_is_regenerated(vocab: Vocabulary, graph: Graph) -> None:
+    state, _ = _untraced_state(vocab)
+    ran, llm = _check(vocab, graph, state)
+
+    assert _texts(ran) == ["There is right lung spot."]
+    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1
+    assert ran.state.report.version == 2  # type: ignore[union-attr]
+    assert [r.version for r in ran.state.report_versions] == [1, 2]
+    assert ran.failures == []
+
+
+@pytest.mark.parametrize(
+    ("variant", "regenerations"),
+    [("F1_full", 1), ("F3_no_laterality", 1), ("F4_two_regenerations", 2)],
+)
+def test_still_untraced_after_the_variants_limit_uses_the_template(
+    vocab: Vocabulary, graph: Graph, variant: str, regenerations: int
+) -> None:
+    state, bad = _untraced_state(vocab)
+    ran, llm = _check(vocab, graph, state, variant, writer=[sentences_reply([bad])])
+
+    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == regenerations
+    assert _texts(ran) == ["There is right lung spot."]  # the code template
+    assert ran.codes == ["forced_template"]
+
+
+def test_f2_removes_failing_sentences_without_regenerating(vocab: Vocabulary, graph: Graph) -> None:
+    state, _ = _untraced_state(vocab)
+    ran, llm = _check(vocab, graph, state, "F2_flag_only")
+
+    assert llm.calls(TextLLMRole.REPORT_WRITER) == []
+    assert _texts(ran) == []
+    assert ran.state.report.final_check.traceability is False  # type: ignore[union-attr]
+
+
+def test_f3_has_no_laterality_check(vocab: Vocabulary, graph: Graph) -> None:
+    state = _normal()
+    ran, _ = _check(
+        vocab, graph, _with_report(state, *plan_report(state, vocab)), "F3_no_laterality"
+    )
+
+    assert ran.state.report.final_check.laterality is None  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    "sentences",
+    [
+        # (b) the same concept written right and bilateral
+        [
+            ReportSentence(text="There is right lung spot.", entry_ids=["r"], kind=F),
+            ReportSentence(text="There is bilateral lung spot.", entry_ids=["m"], kind=F),
+        ],
+    ],
+)
+def test_contradiction_rule_triggers_a_regeneration(
+    vocab: Vocabulary, graph: Graph, sentences: list[ReportSentence]
+) -> None:
+    right = entry("r", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    left = entry("l", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_left", Side.LEFT)
+    merged = entry(
+        "m",
+        "LUNG_SPOT",
+        A.PRESENT_DEFINITE,
+        "lung_right",
+        Side.BILATERAL,
+        call_id=None,
+        derived_from=["r", "l"],
+    )
+    state = state_with(ALL_ASSESSED, [right, left, merged])
+    ran, llm = _check(vocab, graph, _with_report(state, *sentences))
+
+    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1
+    assert _texts(ran) == ["There is bilateral lung spot."]
+
+
+def test_llm_contradiction_that_regeneration_cannot_clear(vocab: Vocabulary, graph: Graph) -> None:
+    """Answer 4: an identical regeneration ends the loop; the report is kept and the flag
+    is logged as contradiction_unresolved, not forced_template."""
+    state = _normal()
+    state = _with_report(state, *plan_report(state, vocab))
+    ran, llm = _check(
+        vocab,
+        graph,
+        state,
+        "F4_two_regenerations",
+        contradictions=[{"sentences": [0], "reason": "suspicious"}],
+    )
+
+    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1  # stopped at the identical version
+    assert _texts(ran) == [s.text for s in state.report.sentences]  # type: ignore[union-attr]
+    assert ran.codes == ["contradiction_unresolved"]
+    assert ran.state.report.final_check.contradiction is False  # type: ignore[union-attr]

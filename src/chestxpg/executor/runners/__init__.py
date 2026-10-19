@@ -1,0 +1,8 @@
+"""Standard node runners (module 7b; decision 0010). Node behaviour behind the executor's
+`NodeRunner` contract; every model call goes through `NodeContext` and stub/fake backends."""
+
+from chestxpg.executor.runners._config import ClassifierLabel, RunnerConfig
+from chestxpg.executor.runners._factory import standard_runners
+from chestxpg.executor.runners._writer import TemplateWriter, plan_report
+
+__all__ = ["ClassifierLabel", "RunnerConfig", "TemplateWriter", "plan_report", "standard_runners"]

@@ -1,16 +1,27 @@
 """Graph invariants I1-I4 and structural checks B1-B9 (spec §3.4).
 
-Also exports the draft relation vocabulary, optional node types and per-node worst-case
-call costs (decision 0009), which the executor reads too (decision 0007).
+Also exports the draft relation vocabulary, optional node types, per-node worst-case call
+costs and the input -> crop-side map (decision 0009), and the B8 text linter (`lint_text`,
+`lint_terms`), which the executor reads too (decisions 0007, 0010).
 """
 
 from chestxpg.validation._budget import node_calls as worst_case_node_calls
-from chestxpg.validation._rules import NEXT, OPTION, OPTIONAL_TYPES, RELATIONS, TRIGGERS
+from chestxpg.validation._lint import _terms as lint_terms
+from chestxpg.validation._lint import lint_text
+from chestxpg.validation._rules import (
+    INPUT_CROP_SIDES,
+    NEXT,
+    OPTION,
+    OPTIONAL_TYPES,
+    RELATIONS,
+    TRIGGERS,
+)
 from chestxpg.validation.freeze import GraphValidationError, validate_and_freeze
 from chestxpg.validation.result import CheckFailure, CheckId, SkippedCheck, ValidationResult
 from chestxpg.validation.validator import validate, validate_file
 
 __all__ = [
+    "INPUT_CROP_SIDES",
     "NEXT",
     "OPTION",
     "OPTIONAL_TYPES",
@@ -21,6 +32,8 @@ __all__ = [
     "GraphValidationError",
     "SkippedCheck",
     "ValidationResult",
+    "lint_terms",
+    "lint_text",
     "validate",
     "validate_and_freeze",
     "validate_file",

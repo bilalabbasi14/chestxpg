@@ -1,0 +1,215 @@
+# 0007 — Executor core: control loop, DECIDE two-step, budget reserve, failure handling
+
+- **Date:** 2026-10-19
+- **Status:** draft
+- **Spec:** §3.1, §3.2, §3.4 "Runtime counterpart", §4.2, §4.3, §5.1, §5.2, §9.2, §9.3, §12.3; §20 #7; decisions 0001–0006, 0008, 0009
+- Decided by: Ali · Reviewed by: (pending)
+
+## Context
+Module 7a implements `execute()` as the control loop only. Node behaviour (ASSESS_REGION
+parsing, verifier, writer, final check) is 7b; here runners are injected and tests use
+scripted fakes. The spec leaves open how the reserve for guaranteed steps is computed,
+what happens when several triggers hold, how a timeout is detected without real models,
+and which phrases make guidance advice "assert a finding". The Phase 0 interface had no
+way to pass runners, no place to log a `FailureCode`, and no access to the 0009 cost
+table outside `validation`.
+
+## Decision
+**Interface** (`chestxpg.executor`; Phase 0 names kept, additions only):
+- `execute(graph, study, *, vocabulary, backends, tracer, runners=None, config=None) -> State`.
+  `runners=None` raises `NotImplementedError` (real runners are 7b).
+- `NodeRunners(factories: Mapping[NodeType, RunnerFactory], forced_template: ForcedTemplate)`.
+  The executor runs START, END and DECIDE itself; every other node type in the graph
+  needs a factory, else `GraphNotRunnableError` before any call.
+- `RunnerFactory = Callable[[NodeContext], NodeRunner]`; `NodeRunner.run(state) ->
+  (State, Outcome)` is unchanged (§4.2). A factory is called once per node visit.
+- `NodeContext` gives a runner its node, graph, vocabulary, backends, study, step and
+  `calls_remaining()`. The runner reports **every** model call (incl. parse retries) with
+  `log_call(...)` and node-level §5.2 failures (e.g. `concept_unmapped`) with
+  `report_failure(code, detail)`. The executor counts, traces and charges them.
+- `ForcedTemplate.write(state) -> State`: the §5.2 code template report (no calls; 7b).
+- `ExecutorConfig(run_id="run", time_limit_s=None, clock=time.monotonic)`.
+- Errors: `GraphNotRunnableError(ValueError)` (refused before any call),
+  `ExecutorError(RuntimeError)` and `ExecutorTimeout(ExecutorError)` (system failures).
+- The Phase 0 types moved to `executor/interface.py` (to avoid an import cycle);
+  `executor.executor` and `chestxpg.executor` still export them.
+- **State (additive):** `State.failures: list[FailureRecord(step, node_id, code, detail)]`.
+  `PathStep` carries only an `Outcome` and the tracer has no failure record, so §5.2
+  "Logged as" codes live in the state and reach the per-study log through `final_state`.
+- **Executor-owned state fields:** `path`, `budget` and `failures` are set by the
+  executor after every node and overwrite whatever a runner returned.
+
+**Amendment to decision 0002 (dependency direction).** `executor` imports `validation`,
+which now also exports `NEXT`, `TRIGGERS`, `OPTION`, `RELATIONS`, `OPTIONAL_TYPES` and
+`worst_case_node_calls` (the 0009 B5 cost table). One cost table serves B5 and the
+reserve. No cycle: `validation` does not import `executor`.
+
+**Fakes** live in `tests/fakes/` (scripted guidance and controller, scripted runners, a
+forced-template fake, an in-memory tracer), not in `src/`: the Phase 0 `Stub*` classes
+stay plain protocol stubs, and test behaviour stays out of the package.
+
+**Run setup.**
+- Refuse a graph whose `budget.max_calls` or `budget.reserved_for_guaranteed` is a
+  placeholder (decisions 0008, 0009), a missing runner, or an edge condition that does not
+  parse (`GraphNotRunnableError`, nothing traced).
+- Initial state: study fields (`run` iff arm F, decision 0003), `graph_id`, the graph's
+  `vocabulary_version`, and **every coverage-list region `pending`** before any condition
+  is evaluated (decision 0006).
+
+**Transitions (relations per 0009).**
+- A non-DECIDE node goes to the target of the **first TRIGGERS edge in file order** whose
+  condition holds, whose target may be entered (revisit cap) and that fits the budget;
+  otherwise to its single `NEXT` target (**Q2**). Only one trigger fires: the walk is one
+  path, and the other true triggers are not run on this visit.
+- Conditions are evaluated with `conditions.evaluate(..., budget=graph.budget)`. A
+  `ConditionError` is a system failure, never `false` (decision 0006).
+- **Revisit cap:** a node may be entered `1 + max_revisits_per_node` times. An optional
+  action is admissible only if its target can be entered **and** the DECIDE node can be
+  entered again (so the loop back can return). Entering a mandatory node past the cap is
+  an `ExecutorError`.
+- At END the executor stores `derive_study_normal(state, vocab=...)` in `state.derived`
+  (decision 0005).
+
+**DECIDE (§4.3 PG two-step).**
+- **Continuation and options (Q6a):** `proceed` follows the DECIDE node's one out-edge to a
+  non-optional node (in 0009's graphs it is an `OPTION` edge). The optional actions are its
+  `OPTION` edges to ZOOM, SECOND_READ or PROBE. Action IDs are target node IDs.
+- **Admissible** = optional actions whose condition holds, that pass the revisit rule and
+  fit the non-reserved budget, plus `proceed`.
+- Only `proceed` → no model calls. Otherwise exactly one guidance call and one controller
+  call:
+  - guidance sees the state summary (§5.1), the last 3 path steps (w = 3) and the 2-hop
+    outgoing subgraph's edge text grouped by hop, without relation labels (h = 2);
+  - the controller sees the summary, the (possibly empty) advice, the non-reserved
+    budget and the admissible set, never the graph.
+- **Suggested action:** the last line `Suggested action: <id|none>`; `none` → no suggestion.
+- **Adherence** = chosen == suggested; `None` without a suggestion.
+- **Guidance failure** (the call raises) → empty advice, `guidance_fail`; the call still
+  counts and is traced with status `error`.
+- **Advice asserting a finding** → discarded, `advice_discarded`; the controller gets empty
+  advice; the raw advice is still in the decision log (`discarded = true`, no suggestion).
+  A sentence asserts a finding when it holds an active concept's display name or synonym
+  **and** an assertion phrase, or "no <term>" (**Q4**, draft list below).
+- **Invalid choice** → `proceed`, `invalid_choice`. A controller that raises is treated the
+  same (the call counts, status `error`).
+- **Per-decision log** for every DECIDE visit, including `proceed`-only ones (then no
+  guidance hash and empty advice).
+
+**Budget (§3.1, §5.2, §9.3).**
+- **Every model call counts:** runner calls (incl. parse retries), guidance and
+  controller calls, failed calls included. `state.budget.calls_used` and tokens come
+  from the executor's ledger.
+- **Reserve (Q1):** for a node, the worst-case calls (0009 table) of the
+  invariant-guaranteed nodes still ahead, from that node (inclusive) to END, maximised over
+  simple paths. Guaranteed nodes are those I1–I4 require on every path: ASSESS_REGION,
+  VERIFY_EVIDENCE, GENERATE_REPORT, FINAL_CHECK (QUALITY_CHECK is not protected, §3.2).
+  The reserve is recomputed at every step and recorded in `state.budget.calls_reserved`.
+  The graph's static `reserved_for_guaranteed` must be an integer (no placeholder) but is
+  not used for admissibility (Q6f).
+- **Admissibility at the reserve (`budget_floor`):** an optional action fits if its worst
+  case (+ 2 DECIDE calls for an advised action) ≤ calls remaining − reserve from the
+  continuation. A refused action whose condition held is logged as `budget_floor`; the same
+  rule applies to triggered checks.
+- **Exhaustion:** before a node runs, if its worst case exceeds the calls remaining, or a
+  runner returns `budget_exhausted`: before the report, `forced_template.write()` writes
+  the report and `forced_template` is logged; after the report, the run stops with it.
+
+**§5.2, row by row.**
+
+| Row | Code path | Logged as |
+|---|---|---|
+| Unparsable output | Runner retries once (7b) and returns `parse_fail`; for ASSESS_REGION the executor applies `mark_not_assessed` (covers' question sets) | `parse_fail` |
+| Concept outside the schema | Runner does synonym → OTHER → drop (7b) and calls `ctx.report_failure` | `concept_unmapped` |
+| Refusal / empty | Runner returns `refused`; handled like unparsable | `refused` |
+| Inadmissible controller choice | `proceed` | `invalid_choice` |
+| Guidance fails / advice asserts findings | Controller runs with empty advice | `guidance_fail` / `advice_discarded` |
+| Budget at the reserve | Optional action inadmissible | `budget_floor` |
+| Budget exhausted before report | Forced template report | `forced_template` |
+| Executor error / timeout | Any exception in an attempt (incl. `ConditionError`, `ExecutorError`, a runner exception, outcome `error`, timeout) → rerun the study once from a fresh state; if that also fails, an empty report | `system_fail` |
+
+- After two failed attempts the state is the last attempt's, with an empty report
+  (`text=""`), no `study_normal`, and one `system_fail` record per attempt.
+- A study **recovered** by the rerun keeps its report and gets one `system_fail` record
+  ("…; rerun"), so failure rates count it. A study failed for good is recognised by the
+  empty report.
+- Calls of a failed attempt were made, so they are traced and counted in the per-study
+  totals (§9.3 realised calls).
+
+**Q3. Empty reply = `refused` (agreed with Bilal on PR #4; implemented in 7b).** A
+structurally empty `region_findings_v2` reply (no findings, no yes/no answers) from a node
+that covers at least one region with yes/no questions is a refusal: the runner retries
+once and then returns `refused`. From a node whose regions have no yes/no questions,
+an empty reply is a valid "nothing found".
+
+**Q5. Timeout.** Cooperative: `ExecutorConfig.time_limit_s` with an injectable `clock`,
+checked after every node. Exceeding it raises `ExecutorTimeout` → `system_fail` path. A
+model call that hangs cannot be interrupted this way; a hard timeout (thread or process)
+around backend calls is Phase 2.
+
+**Q6. Spec text vs decisions 0001–0009.**
+- **a.** §4.3 "admissible = out-edges with true condition … + `proceed`" vs 0009, where
+  the mandatory continuation out of a DECIDE node is itself an `OPTION` edge: `proceed` is
+  that continuation; only edges to optional nodes are actions (above).
+- **b.** §4.3 pseudo-code returns `s.report`; `execute` returns the final `State`
+  (decision 0003).
+- **c.** §4.3 calls `s.summary()`; the executor builds the `StateSummary` (decision 0002).
+- **d.** §4.3 arm B passes tool descriptions instead of a subgraph; `GuidanceContext`
+  supports it, but 7a sends the subgraph only (arm B is not run yet).
+- **e.** §3.1 `"reserved_for_guaranteed": <computed>` vs decisions 0008/0009, which require
+  an integer: the field must be an integer, the executor computes the reserve itself.
+- **f.** §5.2 "Unparsable output: then … the region `not_assessed`" is applied by the
+  executor for ASSESS_REGION; for other node types a parse failure is logged only.
+- No other conflicts found.
+
+**Q7. The writer negative rule (decision 0005 Consequences) is a 7b requirement:** the
+unsided negative "No {display}." only if every region whose yes/no list includes the
+concept answered `absent` and no entry for it anywhere is `present_*` or `indeterminate`;
+once per concept; otherwise no negative.
+
+**DRAFT markers introduced.**
+
+| Marker | Location | Assumption |
+|---|---|---|
+| `spec§3.1` | `executor/_graph.py` `GUARANTEED_TYPES` | the reserve protects ASSESS_REGION, VERIFY_EVIDENCE, GENERATE_REPORT, FINAL_CHECK |
+| `spec§4.3` | `executor/_graph.py` `subgraph_hops` | edge text "`<source> -> <target>: <guidance> <pitfalls>`", outgoing hops only |
+| `spec§4.3` | `executor/_decide.py` template IDs | `guidance_v1`, `controller_v1` |
+| `spec§4.3` | `executor/_decide.py` `ASSERTION_PHRASES` | draft assertion-phrase list for the advice post-check |
+
+**Tests.** `tests/unit/executor/` (fakes in `tests/fakes/`), on the 0009 backbone fixture:
+START→END path against the graph's edges; DECIDE with one and with several admissible
+actions; invalid choice; guidance failure; discarded advice; reserve values per node;
+options and triggers refused at the reserve; forced template; revisit cap; every §5.2 row
+by a scripted fault (integrity); `ConditionError`; one rerun then `system_fail`; timeout;
+placeholder refusal; regions initialised before the first condition; graph and vocabulary
+not mutated. Fourteen deliberately broken versions of the loop each fail at least one test.
+
+## Alternatives considered
+- **Copying the 0009 cost table into the executor** — two tables could drift; B5 and the
+  reserve must agree.
+- **Static reserve from the graph field** — it cannot follow the path actually taken; the
+  spec writes it as computed.
+- **Firing every true trigger** — the walk is one path, and each triggered node has its
+  own successors; sequential firing would invent a sub-walk the graph does not describe.
+- **Configurable fakes in `src/backends/stubs.py`** — puts test behaviour in the package.
+- **Failure codes in `PathStep.action` or a tracer extension** — overloads a field, or
+  changes the tracing module's protocol; an additive state field reaches the per-study
+  log unchanged.
+- **Thread-based timeout now** — no real model calls to interrupt; adds concurrency to a
+  deterministic loop.
+
+## Consequences
+- **7b (node runners):** implement runners for every non-executor node type against
+  `NodeContext`:
+  - **ASSESS_REGION:** request with the region question sets and
+    `region_output_schema(covers, crop_side=...)` (input → crop side per 0009 Q3); one
+    stricter retry; item-by-item parsing with synonym lookup → OTHER → drop (decision 0004
+    amendment); `record_region_answer(..., vocab=, crop_side=)`; `concept_unmapped` via
+    `report_failure`; the empty-reply rule (Q3).
+  - **RECORD:** `merge_bilateral`.
+  - **Writer:** the negative rule (Q7) and the forced-template writer (`ForcedTemplate`).
+  - Copy the graph input (e.g. `crop:left`) into `EvidenceEntry.input`; with 0009 Q3 that
+    lets a later decision merge pleural-side crop entries (open question in 0005).
+- **Phase 2:** JSONL tracer; hard timeout around backend calls; arm B tool descriptions.
+- **Pre-registration:** freeze the assertion-phrase list and template IDs; drop the markers
+  and set this record to final.
+- **P0:** integer call cap and `reserved_for_guaranteed` in every graph.

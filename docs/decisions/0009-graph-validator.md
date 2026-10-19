@@ -1,0 +1,279 @@
+# 0009 — Graph validator: invariants I1–I4, structural checks B1–B9
+
+- **Date:** 2026-10-19
+- **Status:** draft
+- **Spec:** §3.2, §3.3, §3.4, §4.4, §5.4–5.5, §6 step 1, §7.3, §7.4, §9.3, §14 M3; §20 #10, #22; decisions 0002, 0003, 0006, 0008
+- Decided by: Bilal · Reviewed by: (pending)
+
+## Context
+§3.4 lists the invariants and structural checks every graph must pass before the gate, and
+M3 asks for one hand-made violating graph per invariant and per B9. The spec leaves open
+many details:
+- the relation vocabulary (it names only `TRIGGERS`) and the variant IDs (only
+  `V1_independent_support` is spelled out);
+- the per-node call costs for B5 and how cycles count;
+- the mapping from node inputs to crops;
+- the content of the linter (the §7.4 DEV-overlap rule needs data this repo does not hold);
+- which check fails when two of them overlap.
+
+Decision 0008 also left freezing without validation, because `graph` cannot import
+`validation`.
+
+## Decision
+**Interface** (`chestxpg.validation`; the Phase 0 signature is kept, additions only):
+
+| Name | Purpose |
+|---|---|
+| `validate(graph, vocabulary, template_ids, *, require_vocabulary_hash=False, dev_texts=None) -> ValidationResult` | Runs every check and collects all failures (never stops at the first), sorted by check |
+| `validate_file(path, …)` | Load errors → B1, except a GENERATE_REPORT `input` → I3 (see Q6b) |
+| `validate_and_freeze(registry, graph_id, vocabulary, template_ids) -> RegistryEntry` | Freezes only on a clean result (see below) |
+| `GraphValidationError(ValueError)` | Carries the full `result` |
+| `ValidationResult.skipped: list[SkippedCheck(check, reason)]` | Checks that could not run |
+| `ValidationResult.ok` | True only if nothing failed **and** nothing was skipped |
+
+- `CheckFailure.location` is `node:<id>`, `edge:<source>-><target>`, or `None` for the
+  whole graph.
+- The result types moved to `validation/result.py`; `validator.py` re-exports them.
+
+**Approach.** An own iterative DFS (`_paths.py`), not networkx. networkx has no type stubs,
+so it would have needed a new dev dependency or ignores, and §3.4 asks for explicit path
+enumeration on graphs of about 10–25 nodes.
+- **Simple paths are enough.** Path checks use simple START→END paths (no node twice). For
+  "every path passes X", any walk contains a simple path using a subset of its nodes.
+- **Ordering is safe.** The order checks (I2, I4) cannot be broken by cycles, because B4
+  rejects cycles through mandatory nodes.
+
+**Skipping.** When the topology has no usable START→END path, I1 (path part), I2, I4 and
+B5 (path count) are reported in `skipped` with a reason. They are never reported as passed.
+This happens when:
+- there is not exactly one START and one END;
+- a node ID is duplicated;
+- an edge endpoint is missing;
+- no START→END path exists.
+
+A placeholder call cap is still a B5 failure.
+
+**Checks.**
+
+| Check | What it enforces |
+|---|---|
+| I1 | `coverage_list` equals the vocabulary's region set (order not meaningful, §3.2); edges into ASSESS_REGION are unconditional; every region is assessed on every path |
+| I2 | Every path reaches GENERATE_REPORT, with VERIFY_EVIDENCE after the path's last ASSESS_REGION before it (Q6a) |
+| I3 | An explicit check that fires if the GENERATE_REPORT schema ever gains `input`; `validate_file` reports a report `input` in a file as I3 (Q6b) |
+| I4 | Every FINAL_CHECK variant is F1–F4; every path from GENERATE_REPORT to END passes one |
+| B1 | Relations and their rules, operations, inputs, ZOOM crops, PROBE k ∈ {3, 5} (§7.3 E6), verifier variants; a file that does not load (invalid JSON, unknown type or field) |
+| B2 | One START and one END, unique node IDs, endpoints exist, every node reachable from START and reaching END |
+| B3 | ZOOM, SECOND_READ and PROBE only on edges leaving ASSESS_REGION or DECIDE |
+| B4 | `max_revisits_per_node` ≤ 1; no cycle when `allow_cycles` is false; cycle rule below |
+| B5 | Worst-case walk ≤ `budget.max_calls`; a placeholder cap is a failure; the reserve is not part of B5 |
+| B6 | Every condition parses with `conditions.parse`; its `e.source_node` literals are node IDs of the graph |
+| B7 | `prompt_template` is in the library; `output_schema` matches the convention; `vocabulary.region_output_schema(covers, crop_side=…)` accepts the node |
+| B8 | Draft linter (Q5) |
+| B9 | Active concepts in conditions, ZOOM/PROBE parameters and edge text (Q6h); the vocabulary hash (Q4) |
+
+Implementation notes:
+- **B6:** `e.source_node` literals are read from the condition's syntax tree with
+  `ast.parse`, which builds the tree and evaluates nothing, so the conditions interface did
+  not change.
+- **B4 reading of "cycles only through optional nodes":** every node on a cycle is optional,
+  DECIDE or RECORD, with any number of each, and every cycle contains at least one optional
+  node. So DECIDE → PROBE → DECIDE and DECIDE → ZOOM → RECORD → DECIDE are allowed (the
+  natural "re-read, record, decide again" loop is not ruled out before the seed graph is
+  designed). DECIDE → RECORD → DECIDE and any loop back into ASSESS_REGION are not. Each
+  case has a fixture.
+
+**`validate_and_freeze`** (closes the gap in decision 0008):
+1. Loads through `registry.get()`, which verifies the file hash.
+2. Validates with `require_vocabulary_hash=True`.
+3. Calls `registry.freeze()` only if `result.ok`. Otherwise it raises
+   `GraphValidationError` and the status stays `draft`.
+
+`validation` imports `graph`; `graph` still never imports `validation`.
+
+**Answers to the open questions** (as approved):
+
+**Q1. Relations.**
+
+| Relation | Meaning | Rule |
+|---|---|---|
+| `NEXT` | Unconditional successor | Must have no condition |
+| `TRIGGERS` | Deterministic check that fires when its condition holds (§4.3) | Needs a condition; must leave ASSESS_REGION |
+| `OPTION` | Admissible action out of a DECIDE node (§4.3 "advised") | Must leave DECIDE; may have a condition |
+
+Operations: `vlm_query` only.
+
+**Q2. Worst-case call costs per node visit** (B5):
+
+| Node | Calls |
+|---|---|
+| START, END, RECORD | 0 |
+| QUALITY_CHECK | 1 |
+| ASSESS_REGION | the node's own `max_calls` (1 + 1 parse retry in §3.1) |
+| DECIDE | 2 |
+| ZOOM | 1 |
+| SECOND_READ | 1 |
+| PROBE | k |
+| VERIFY_EVIDENCE | 1 |
+| GENERATE_REPORT | 1 |
+| FINAL_CHECK | F2 = 1, F1 = F3 = 3, F4 = 5 |
+
+- **Final-check costs:** a regeneration re-runs the writer **and** the check
+  (GENERATE_REPORT 1 + FINAL_CHECK 1). So F1 = F3 = 1 + 1×2 and F4 = 1 + 2×2. An unknown
+  variant counts as the most expensive.
+- **Cycles:** the worst case is the most expensive START→END walk with each node visited
+  at most `1 + max_revisits_per_node` times, found by exhaustive DFS.
+- **Walk limit:** more than 100,000 explored walks fails B5 instead of guessing.
+- **These are worst-case upper bounds,** not the realised calls used for budget matching
+  (§9.3).
+
+**Q3. Input → crop side.**
+- `full_image` → no crop; `crop:right` → right; `crop:left` → left (patient side).
+- Any other input, or ZOOM crop, is B1.
+- Zone crops wait for zone templates.
+- Decision 0003 open item 1 (graph vs evidence input naming) stays open.
+
+**Q4. Vocabulary hash.** `require_vocabulary_hash` defaults to `False`.
+
+| Case | Result |
+|---|---|
+| `vocabulary_sha256` is `None`, not required (draft graph before M2b) | Passes B9 |
+| `None`, required (always the case in `validate_and_freeze`) | B9 failure |
+| A recorded hash that differs from the vocabulary file | B9 failure (always compared) |
+| A vocabulary built without file bytes, graph has a hash | B9 failure: "cannot verify" |
+
+**Q5. B8 draft linter** (`_lint.py`; the full linter is M7):
+- **Scope:** edge `guidance` and `pitfalls`, at most one failure per rule per field.
+- **Identifiers removed first:** all-caps tokens and tokens containing `_` are removed
+  before matching, so B8 never fires on IDs (B9's job). Digits inside identifiers (`V1`)
+  are not numbers.
+- **Rules:**
+  1. Numeric priors: numbers, percentages, spelled-out frequencies.
+  2. Study-ID patterns: an ID word followed by a number, 6+ digit runs, 8+ character hex
+     hashes.
+  3. Presence/prevalence wording.
+  4. Co-occurrence: two *different* active concepts in one sentence plus a connector word.
+  5. Display names and synonyms of concepts that are neither active nor OTHER. A term that
+     is also an active term is allowed (e.g. "widened mediastinum" in the real vocabulary).
+  6. When `dev_texts` is given, any shared run of 8 tokens with a DEV report.
+- **Not enforced:** the §7.4 allowed-template whitelist (the refiner's E5, M7).
+- **Spec text passes:** a test checks that the §3.1 example's guidance and pitfalls pass
+  B8 unchanged.
+
+**Q6.**
+- **a.** A path without GENERATE_REPORT fails I2; a path from the report to END without a
+  whitelisted FINAL_CHECK fails I4.
+- **b.** I3 cannot fire inside `validate()`, because the schema rejects a report `input`
+  at load time. `validate_file` reports it as I3 at that node, strips the field and
+  validates the rest of the graph. If something else also stops the file loading, it
+  reports I3 and B1.
+- **c.** Overlaps resolved so each fixture breaks exactly one check:
+  - FINAL_CHECK variants are I4 only; VERIFY_EVIDENCE variants are B1.
+  - A condition naming a non-active concept (`concept_not_active` from the parser) is B9;
+    every other parse error is B6.
+- **d.** Variant IDs match `^V[1-3](_[a-z0-9_]+)?$` (VERIFY_EVIDENCE) and
+  `^F[1-4](_[a-z0-9_]+)?$` (FINAL_CHECK). The leading code decides the whitelist and the
+  cost.
+- **e.** Skipped checks are listed in `skipped`, not passed (tested).
+- **f.** The coverage list is compared with the vocabulary regions as a set.
+- **g.** B7 convention:
+  - `prompt_template ∈ template_ids`;
+  - `output_schema == "region_findings_v2:" + "+".join(covers)`;
+  - `region_output_schema(covers, crop_side=…)` must succeed.
+- **h.** Concept IDs in edge text:
+  - an all-caps token that is a vocabulary concept but not active → B9;
+  - an all-caps token with an underscore that is not a vocabulary concept, node type,
+    relation, variant code or node ID → B9 ("unknown concept");
+  - other all-caps tokens (ZOOM, DECIDE, V1, …) are ignored.
+
+  `OTHER` is allowed, as in conditions (decision 0006).
+- **i.** Additions to the vocab module (Ali's), in their own commit
+  `feat(vocab): expose concept synonyms for the edge-text linter`:
+  - `Concept.synonyms: list[str] = []`, read from the file;
+  - `Vocabulary.concept_ids()`, every concept ID in file order. The linter needs inactive
+    concepts' terms, and only `active_concept_ids()` existed; added with your approval
+    during the linter commit.
+  - **Behaviour change:** `Vocabulary.concept()` now returns a copy, so a caller cannot
+    change the vocabulary through the returned `synonyms` list.
+- **j.** This record carries the "Decided by / Reviewed by" line; other records are
+  unchanged.
+
+**Fixtures and tests.**
+- **Fixture vocabulary:** `tests/fixtures/vocab/validator.yaml`. It has four regions; the
+  pleura-like region allows right, left and bilateral, so a side split is valid. It has one
+  concept of each inactive status, with synonyms.
+- **Template library:** `tests/fixtures/graphs/templates.txt`.
+- **Fixture builder:** `tests/fixtures/graphs/build_fixtures.py` generates every graph
+  fixture below (all except `valid/spec_3_1_example.json`, the verbatim §3.1 copy).
+  - **Reviewable:** it writes the backbone once. Each other fixture is one named function,
+    "backbone + one change", whose docstring says what it breaks; † marks the §4.4
+    rejected-change rows. Review the builder, not the 12,000 lines of JSON.
+  - **No hand-copied hashes:** the vocabulary hash is computed from `validator.yaml` at build
+    time.
+  - **Regenerate** after editing the builder or the vocabulary:
+    `uv run python tests/fixtures/graphs/build_fixtures.py`.
+  - **Drift check** (integrity, `test_fixture_builder.py`): the builder is run into a temp
+    directory and the output must be byte-identical to the committed fixtures, with the same
+    file set. A stale or hand-edited fixture fails the test; a second test checks that every
+    invalid fixture's builder function is documented.
+- **Valid graphs** (`tests/fixtures/graphs/valid/`): 8 graphs: the backbone, the six §4.4
+  allowed changes, and the DECIDE → ZOOM → RECORD → DECIDE loop (B4). Each validates clean
+  with and without the hash requirement.
+- **Invalid graphs** (`tests/fixtures/graphs/invalid/<check>_<case>.json`): 41 fixtures,
+  each breaking exactly one check, including every §4.4 rejected change.
+- **Meta-test** (integrity): every `CheckId` has a fixture, and each fixture fails its named
+  check and no other.
+- **§3.1 example:** against the real vocabulary it fails exactly {B2, B5}, with I1, I2 and
+  I4 skipped.
+
+**DRAFT markers introduced** (all in `validation/_rules.py`):
+
+| Marker | Assumption |
+|---|---|
+| `spec§3.4 B1` | Relations `NEXT` / `TRIGGERS` / `OPTION` and their rules |
+| `spec§3.4 B1` | Operations: `vlm_query` only |
+| `spec§3.2` | Input names `full_image`, `crop:right`, `crop:left` and their crop sides |
+| `spec§20#22` | Variant ID patterns V1–V3 and F1–F4, with an optional suffix |
+| `spec§3.4 B4` | Cycle rule: cycle nodes are optional, DECIDE or RECORD (any mix); every cycle has an optional node |
+| `spec§3.2` | B7 output-schema ID convention `region_findings_v2:<covers joined by +>` |
+| `spec§3.4 B5` | Per-node worst-case call costs and the final-check regeneration cost |
+| `spec§7.4` | Numeric-prior patterns |
+| `spec§7.4` | Study-ID patterns |
+| `spec§7.4` | Presence/prevalence phrases |
+| `spec§7.4` | Co-occurrence connectors |
+| `spec§7.4` | DEV overlap of 8 tokens |
+
+## Alternatives considered
+- **networkx for paths and cycles** — no type stubs (would need `types-networkx` or
+  ignores); the graphs are small enough for an own DFS.
+- **Report path invariants as failed when START/END are missing** — every B2 fixture would
+  also fail I1, I2 and I4, so no fixture could break exactly one check. Skipping states
+  "not evaluated" instead.
+- **Final check cost of one call per regeneration** (F1 = 2, F4 = 3) — undercounts, since
+  a regeneration re-runs both the writer and the check; B5 must be an upper bound.
+- **A bare all-caps regex for concept IDs in edge text** — would flag ordinary
+  identifiers (ZOOM, DECIDE, TRIGGERS, V1).
+- **Reading inactive concepts from the vocabulary's private data** — breaks module
+  boundaries; an explicit `concept_ids()` was added instead.
+- **Enforcing the §7.4 allowed-template whitelist in B8** — the §3.1 example's own edge
+  text does not follow it literally; it is the refiner's grammar (E5).
+
+## Consequences
+- **Pre-registration (§20 #10, #22):** freeze the relation set, variant whitelist and
+  linter lists, drop their markers and set this record to final.
+- **P0:** set the integer call cap; until then B5 fails every graph with a placeholder cap,
+  and `freeze()` refuses it.
+- **M3 template library:**
+  - must contain a template for every (covers, input) the grammar allows (E9, E10, E12)
+    under the B7 convention, or the convention changes here;
+  - ZOOM/PROBE templates follow decision 0003 item 7.
+- **M7:**
+  - full linter: the allowed-template whitelist, a radiology lexicon beyond the
+    vocabulary's terms, the DEV overlap fed with real DEV texts;
+  - the refiner runs `validate()` on every candidate (§7.1) and stores failing check IDs in
+    rejection memory.
+- **Seed graph (Phase 2):** must pass `validate_and_freeze` with the frozen vocabulary.
+  Its `coverage_list`, inputs, templates and output-schema IDs follow the conventions above.
+- **Decision 0003 open item 1** (input naming) remains open; the Q3 mapping applies to graph
+  inputs only.
+- **Ali (vocab owner):** review `Concept.synonyms`, `Vocabulary.concept_ids()` and the
+  copying `concept()`.

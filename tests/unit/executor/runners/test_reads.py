@@ -12,11 +12,6 @@ from tests.fakes.backends import make_backends
 from tests.fakes.models import UNPARSABLE, ScriptedClassifier, ScriptedVLM
 from tests.unit.executor.runners.conftest import entry, node_of, run_node, state_with
 
-# 7b: removed in the commit that implements the record, zoom, probe and second-read runners
-pytestmark = pytest.mark.xfail(
-    strict=True, reason="not implemented yet: the record, zoom, probe and second-read runners"
-)
-
 A = Assertion
 ASSESSED = {r: RegionStatus.ASSESSED for r in ["lung_right", "lung_left", "pleura", "heart"]}
 

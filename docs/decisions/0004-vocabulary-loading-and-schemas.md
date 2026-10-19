@@ -144,7 +144,7 @@ R7 (`side_never_guessed`; its text covers verifier conflicts, which already reso
 
 Implemented in `vocab/_generate.py` (`_with_unspecified`) as an override marked
 `# DRAFT(vocab v0.2): …`. The vocabulary lists are not changed (`docs/spec/` is read-only).
-**To be agreed with the reviewer (Bilal) before merge.**
+Agreed with the reviewer (Bilal), 2026-10-19.
 
 **Consequences.**
 - **Vocab v0.2:** add `n/a` to the side and zone lists where they apply, then remove the

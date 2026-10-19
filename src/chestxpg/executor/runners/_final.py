@@ -284,6 +284,7 @@ class _Checks:
         sides = {e.side for e in cited if e.side is not Side.NA}
         return len(sides) <= 1 and all(e.assertion is not Assertion.ABSENT for e in cited)
 
+    # DRAFT(spec§5.5): in-pipeline contradiction rules (a)-(c) (decision 0010 answer 4).
     def _contradictions(self) -> set[int]:
         """(a) a concept stated present and absent; (b) one concept written both one-sided
         and bilateral; (c) a negative for a concept with a present_*/indeterminate entry."""

@@ -10,7 +10,10 @@ from chestxpg.backends.types import DecodingParams
 @dataclass(frozen=True)
 class ClassifierLabel:
     """One classifier label's concept and fixed threshold (§9.2 "fixed per-label
-    thresholds"). The label -> concept table is spec §20 #39 (open)."""
+    thresholds")."""
+
+    # DRAFT(spec§20#39): the label -> concept table and thresholds are open; tests use a
+    # fixture table.
 
     concept: str
     threshold: float

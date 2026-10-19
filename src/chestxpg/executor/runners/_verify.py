@@ -55,6 +55,8 @@ class VerifyRunner:
         new.conflicts = [*new.conflicts, *self._llm_review(new, variant)]
         return new, Outcome.OK
 
+    # DRAFT(spec§5.4): the verifier's one LLM call is an advisory review; its flags never
+    # change an entry (decision 0010 answer 2).
     def _llm_review(self, state: State, variant: str) -> list[Conflict]:
         """Answer 2: advisory flags only, recorded as `llm_flag` conflicts."""
         ctx = self.ctx
@@ -112,6 +114,8 @@ class _Work:
 
     # -- quality flags (§5.3; answer 5) --------------------------------------------------
 
+    # DRAFT(spec§5.3): quality flags name affected coverage regions; present_* there ->
+    # indeterminate, absent stays absent but is not writable (decision 0010 answer 5).
     def quality_flags(self) -> None:
         flagged = set(self.state.quality.flags)
         for entry_id, entry in list(self.entries.items()):

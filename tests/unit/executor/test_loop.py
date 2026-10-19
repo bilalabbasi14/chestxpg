@@ -3,7 +3,7 @@
 
 import pytest
 
-from chestxpg.enums import Arm, Outcome, RegionStatus, Split
+from chestxpg.enums import Arm, Assertion, Outcome, RegionStatus, Side, Split
 from chestxpg.executor import ExecutorConfig, GraphNotRunnableError, StudyInput, execute
 from chestxpg.graph import NodeType, graph_sha256
 from chestxpg.vocab import Vocabulary
@@ -16,6 +16,7 @@ from tests.unit.executor.conftest import (
     STUDY,
     Run,
     edge_of,
+    entry,
     graph_data,
     make_graph,
 )
@@ -98,7 +99,8 @@ def test_trigger_does_not_fire_when_its_condition_is_false(vocab: Vocabulary) ->
     assert "zoom_lung_right" not in Run(vocab).path
 
 
-def test_only_the_first_true_trigger_in_edge_order_fires(vocab: Vocabulary) -> None:
+def _two_triggers(second_condition: str = "count(e.concept=='AIR_LEAK') >= 0") -> dict:
+    """The backbone with a second triggered ZOOM after the right lung."""
     data = graph_data()
     data["nodes"].append(
         {"id": "zoom_two", "type": "ZOOM", "crop": "crop:right", "concept": "AIR_LEAK"}
@@ -108,15 +110,59 @@ def test_only_the_first_true_trigger_in_edge_order_fires(vocab: Vocabulary) -> N
             "source": "assess_lung_right",
             "target": "zoom_two",
             "relation": "TRIGGERS",
-            "condition": "count(e.concept=='AIR_LEAK') >= 0",
+            "condition": second_condition,
         },
         {"source": "zoom_two", "target": "decide_lung_right", "relation": "NEXT"},
     ]
+    return data
+
+
+@pytest.mark.integrity
+def test_every_true_trigger_fires_in_edge_order(vocab: Vocabulary) -> None:
+    """§4.3: TRIGGERS edges fire deterministically when their condition holds (all of them),
+    as side trips; the walk then continues at the ASSESS_REGION node's NEXT target."""
+    runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
+    run = Run(vocab, make_graph(_two_triggers()), runners=runners)
+
+    assert run.path[2:6] == [
+        "assess_lung_right",
+        "zoom_lung_right",
+        "zoom_two",
+        "decide_lung_right",
+    ]
+
+
+def test_trigger_conditions_are_read_once_after_the_region_read(vocab: Vocabulary) -> None:
+    """The second trigger needs evidence only the first ZOOM adds: it does not fire."""
+    second = "any(e.concept=='AIR_LEAK' and e.assertion=='present_definite')"
+    confirmed = entry("zoomed", "AIR_LEAK", Assertion.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    runners = ScriptedRunners(
+        {
+            "assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])],
+            "zoom_lung_right": [Visit(evidence=[confirmed])],
+        }
+    )
+    run = Run(vocab, make_graph(_two_triggers(second)), runners=runners)
+
+    assert "zoom_lung_right" in run.path
+    assert "zoom_two" not in run.path
+
+
+@pytest.mark.integrity
+def test_later_trigger_refused_at_the_reserve_is_logged(vocab: Vocabulary) -> None:
+    """cap 14: after assess_lung_right 2 calls are used and the reserve from
+    decide_lung_right is 11. The first ZOOM fits (14 - 2 - 11 = 1); after it,
+    14 - 3 - 11 = 0 is too little for the second."""
+    data = _two_triggers()
+    data["budget"]["max_calls"] = 14
     runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
     run = Run(vocab, make_graph(data), runners=runners)
 
-    assert "zoom_lung_right" in run.path  # first in edge order, also true
+    assert "zoom_lung_right" in run.path
     assert "zoom_two" not in run.path
+    (floor,) = [f for f in run.state.failures if f.code.value == "budget_floor"]
+    assert floor.node_id == "assess_lung_right"
+    assert "zoom_two" in floor.detail
 
 
 # ---------------------------------------------------------------------------

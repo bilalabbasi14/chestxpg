@@ -73,7 +73,7 @@ class GraphView:
         return self.nodes[node_id].type in OPTIONAL_TYPES
 
     def triggers(self, node_id: str) -> list[Edge]:
-        """TRIGGERS edges out of `node_id`, in file order (Q2: first true one fires)."""
+        """TRIGGERS edges out of `node_id`, in file order (Q2: every true one fires)."""
         return [e for e in self.out[node_id] if e.relation == TRIGGERS]
 
     def next_target(self, node_id: str) -> str:
@@ -84,24 +84,13 @@ class GraphView:
         return nexts[0].target
 
     def options(self, decide_id: str) -> list[Edge]:
-        """A DECIDE node's optional actions: OPTION edges to optional nodes, file order."""
-        return [
-            e for e in self.out[decide_id] if e.relation == OPTION and self.is_optional(e.target)
-        ]
+        """A DECIDE node's advised optional actions: its OPTION edges, in file order (B1:
+        they lead only to optional nodes)."""
+        return [e for e in self.out[decide_id] if e.relation == OPTION]
 
     def continuation(self, decide_id: str) -> str:
-        """Where `proceed` goes: the one out-edge of a DECIDE node to a non-optional node
-        (0009 writes it as OPTION or NEXT; decision 0007 Q6)."""
-        targets = [
-            e.target
-            for e in self.out[decide_id]
-            if e.relation in (NEXT, OPTION) and not self.is_optional(e.target)
-        ]
-        if len(targets) != 1:
-            raise ExecutorError(
-                f"DECIDE {decide_id} needs exactly one continuation, has {len(targets)}"
-            )
-        return targets[0]
+        """Where `proceed` goes: the DECIDE node's one NEXT edge (decision 0009 amendment)."""
+        return self.next_target(decide_id)
 
     def subgraph_hops(self, node_id: str, hops: int = 2) -> list[list[str]]:
         """Edge text of the local subgraph, grouped by hop from `node_id`, without relation

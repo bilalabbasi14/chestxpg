@@ -116,3 +116,37 @@ else `true`. `OTHER` entries count.
 - Vocabulary v0.2: revise `NO_FINDING.rule` wording (S2).
 - If the verifier variants (§20 #22) need other pairing rules (e.g. a zoom read plus a
   region read on one side), revisit S4 here.
+
+## Amendments
+
+### 2026-10-19 — Unanswered pertinent-negative questions
+**Problem.** Yes/no answers need not be complete (decision 0004), and a reply with no
+findings and no yes/no answers still marks the region `assessed`. With every region read
+that way, `derive_study_normal` returned `true`: a study called normal with every negative
+question unanswered — a quiet form of the hollow-coverage threat (spec §16).
+
+**Decision.**
+- `unanswered_pertinent_negatives(state, vocab) -> dict[str, list[str]]`: per assessed
+  region, the pertinent-negative concepts it queried but recorded no entry for (any
+  assertion, findings list or yes/no). For tracing as a per-region process measure, and
+  as a D5 input.
+- `derive_study_normal(state, *, vocab=None)`: given `vocab`, any unanswered
+  pertinent-negative question gives `undetermined` instead of `true`. A known finding
+  still gives `false` (S2). This extends D5 beyond §4.5 rule 4; the executor must pass
+  `vocab`. Without it the function keeps the rule as before.
+
+**Open for the executor.** §5.2 treats an empty reply as a refusal. A structurally empty
+reply is the correct answer for a normal region without yes/no questions (airway, bones,
+devices) but not for a region that has them. Proposed, not decided: an empty reply from a
+region with yes/no questions counts as `refused`.
+
+### 2026-10-19 — Same-side duplicates (notes for the writer and verifier, 7b)
+S4 leaves two same-side `present_*` entries of one concept unmerged, and then no bilateral
+entry forms for that concept either. The real vocabulary already produces this:
+PNEUMOTHORAX is asked by lung_right, lung_left and pleura, so a right pneumothorax read in
+lung_right and in pleura gives two right entries, and an `absent` answer in both gives two
+writable negatives. The writer must not state one finding (or one negative) twice; the
+verifier handles disagreeing duplicates as conflicts (§5.4). For ZOOM, PROBE and
+SECOND_READ, consider attaching the result as `support` on the existing entry
+(`support[].source` already has `vlm_crop`, `probe`, `classifier`, §4.1) instead of a new
+entry.

@@ -18,7 +18,13 @@ from chestxpg.enums import (
     Side,
     Zone,
 )
-from chestxpg.state.models import EvidenceEntry, RegionState, State, StudyNormal
+from chestxpg.state.models import (
+    OTHER_CONCEPT_ID,
+    EvidenceEntry,
+    RegionState,
+    State,
+    StudyNormal,
+)
 from chestxpg.vocab import QuestionSet, Vocabulary
 
 
@@ -203,12 +209,76 @@ def mark_not_assessed(
     return new
 
 
+# present_* assertions, most certain first: a merge takes the less certain of the two (S1).
+PRESENT_ASSERTIONS = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE)
+
+# Severity placeholder (spec §4.1: "n/a until a scale is approved", D13).
+SEVERITY_NA = "n/a"
+
+
 def merge_bilateral(state: State) -> State:
-    raise NotImplementedError
+    """R6 (spec §4.5 rule 5): one bilateral entry for a concept recorded present_* on the
+    right and on the left; both source entries stay in the evidence.
+
+    Pairs are found by side, never by region name: exactly one right and one left
+    present_* entry, and no bilateral entry for the concept yet (S4); otherwise the
+    entries are left for the verifier. `OTHER` is never merged (free text is not one
+    concept). Running it again adds nothing.
+    """
+    merged: list[EvidenceEntry] = []
+    for concept in dict.fromkeys(e.concept for e in state.evidence):
+        if concept == OTHER_CONCEPT_ID:
+            continue
+        entries = [e for e in state.evidence if e.concept == concept]
+        if any(e.side is Side.BILATERAL for e in entries):
+            continue
+        present = [e for e in entries if e.assertion in PRESENT_ASSERTIONS]
+        rights = [e for e in present if e.side is Side.RIGHT]
+        lefts = [e for e in present if e.side is Side.LEFT]
+        if len(rights) == 1 and len(lefts) == 1:
+            merged.append(_bilateral_entry(rights[0], lefts[0]))
+
+    new = state.model_copy(deep=True)
+    new.evidence = [*new.evidence, *merged]
+    return new
+
+
+def _shared_or_joined(right: str, left: str) -> str:
+    return right if right == left else f"{right}+{left}"
+
+
+def _bilateral_entry(right: EvidenceEntry, left: EvidenceEntry) -> EvidenceEntry:
+    """The merged entry (S3). Its `region` is the right-side source's region and must
+    never be used for attribution: attribution goes through `derived_from` to the source
+    entries (spec §7.2, D10). Its zone is `n/a` when the sides disagree, even where the
+    concept's zone list has no `n/a`: those lists constrain VLM output, and a derived
+    entry is not VLM output."""
+    assertion = max(right.assertion, left.assertion, key=PRESENT_ASSERTIONS.index)
+    return EvidenceEntry(
+        entry_id=f"merge:{right.entry_id}+{left.entry_id}",
+        concept=right.concept,
+        assertion=assertion,
+        side=Side.BILATERAL,
+        zone=right.zone if right.zone == left.zone else Zone.NA,
+        severity=right.severity if right.severity == left.severity else SEVERITY_NA,
+        region=right.region,
+        source_node=_shared_or_joined(right.source_node, left.source_node),
+        input=_shared_or_joined(right.input, left.input),
+        derived_from=[right.entry_id, left.entry_id],
+        support=[*right.support, *left.support],
+    )
 
 
 def derive_study_normal(state: State) -> StudyNormal:
-    raise NotImplementedError
+    """D5 (spec §4.5 rule 4). `false` if any entry is present_* or indeterminate, even
+    with a region not_assessed or pending (S2: a known finding already makes the study
+    not normal); else `undetermined` if any region is not_assessed or still pending (S6);
+    else `true`."""
+    if any(e.assertion is not Assertion.ABSENT for e in state.evidence):
+        return StudyNormal.FALSE
+    if any(r.status is not RegionStatus.ASSESSED for r in state.regions.values()):
+        return StudyNormal.UNDETERMINED
+    return StudyNormal.TRUE
 
 
 def writable_negatives(state: State, vocab: Vocabulary) -> list[EvidenceEntry]:

@@ -1,0 +1,66 @@
+"""Typed view of the parts of a vocabulary file the loader uses (structure of vocab_v0.1.yaml).
+
+Fields the loader does not use (synonyms, sources, notes, lexicon, ...) are ignored.
+Fields whose absence is a named vocabulary problem are optional here and checked in
+`_checks`, so that they are reported with their own code.
+"""
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _FileModel(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+
+class FileRegion(_FileModel):
+    sides_allowed: list[str]
+    asks: list[str]
+    limitation_sentence: str | None = None
+
+
+class FileApplicable(_FileModel):
+    """A concept's `side` or `zone` block."""
+
+    applicable: bool
+    values: list[str] = Field(default_factory=list)
+
+
+class FilePertinentNegative(_FileModel):
+    value: bool
+
+
+class FileOtherConstraints(_FileModel):
+    assertions: list[str]
+
+
+class FileConcept(_FileModel):
+    id: str
+    status: str
+    kind: str
+    display: str | None = None
+    owner_region: str | None = None
+    secondary_regions: list[str] = Field(default_factory=list)
+    assertions: list[str] | None = None
+    side: FileApplicable | None = None
+    zone: FileApplicable | None = None
+    pertinent_negative: FilePertinentNegative | None = None
+    chexpert_label: str | None = None
+    constraints: FileOtherConstraints | None = None
+
+
+class FileHardRule(_FileModel):
+    id: str
+
+
+class FileEvaluatorMapping(_FileModel):
+    all_labels: list[str] | None = None
+    gate_labels: list[str] | None = None
+    inverse_map: dict[str, list[str]] | None = None
+
+
+class FileVocabulary(_FileModel):
+    enums: dict[str, list[str]]
+    hard_rules: list[FileHardRule]
+    regions: dict[str, FileRegion]
+    concepts: list[FileConcept]
+    evaluator_mappings: dict[str, FileEvaluatorMapping]

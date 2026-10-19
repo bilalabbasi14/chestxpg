@@ -4,9 +4,14 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from chestxpg.enums import ConceptKind, ConceptStatus, Side
+from chestxpg.vocab import _checks
+from chestxpg.vocab._file import FileConcept
+from chestxpg.vocab._yaml import DuplicateKeyError, load_unique
+from chestxpg.vocab.errors import VocabularyError, VocabularyProblem
 
 
 class _VocabModel(BaseModel):
@@ -41,24 +46,32 @@ class MergedQuestionSet(_VocabModel):
 
 
 class Vocabulary:
-    """A loaded, validated vocabulary. Build it with `load_vocabulary`."""
+    """A loaded, validated vocabulary. Build it with `load_vocabulary`.
+
+    The constructor validates `data` and raises `VocabularyError` listing every problem.
+    """
 
     def __init__(self, data: Mapping[str, Any], source_bytes: bytes | None = None) -> None:
         self._data = data
         self._source_bytes = source_bytes  # file bytes the hash is computed over
+        self._file = _checks.parse(data)
+        self._concepts = {c.id: _to_concept(c) for c in self._file.concepts}
 
     @property
     def sha256(self) -> str:
         raise NotImplementedError
 
     def region_ids(self) -> list[str]:
-        raise NotImplementedError
+        """Region IDs in file order."""
+        return list(self._file.regions)
 
     def concept(self, concept_id: str) -> Concept:
-        raise NotImplementedError
+        """Any concept, whatever its status. Raises `KeyError` for an unknown ID."""
+        return self._concepts[concept_id]
 
     def active_concept_ids(self) -> list[str]:
-        raise NotImplementedError
+        """Active concept IDs in file order."""
+        return [c.id for c in self._file.concepts if c.status == ConceptStatus.ACTIVE]
 
     def question_set(self, region: str) -> QuestionSet:
         raise NotImplementedError
@@ -80,5 +93,28 @@ class Vocabulary:
         raise NotImplementedError
 
 
+def _to_concept(c: FileConcept) -> Concept:
+    return Concept(
+        id=c.id,
+        status=ConceptStatus(c.status),
+        kind=ConceptKind(c.kind),
+        display=c.display,
+        owner_region=c.owner_region,
+        secondary_regions=list(c.secondary_regions),
+        pertinent_negative=c.pertinent_negative.value if c.pertinent_negative else False,
+        chexpert_label=c.chexpert_label,
+    )
+
+
 def load_vocabulary(path: Path) -> Vocabulary:
-    raise NotImplementedError
+    """Load and validate a vocabulary file; the hash is over its raw bytes (decision 0003)."""
+    source = path.read_bytes()
+    try:
+        data = load_unique(source)
+    except DuplicateKeyError as e:
+        raise VocabularyError([VocabularyProblem("duplicate_key", str(e))]) from None
+    except yaml.YAMLError as e:
+        raise VocabularyError([VocabularyProblem("yaml_invalid", str(e))]) from None
+    if not isinstance(data, Mapping):
+        raise VocabularyError([VocabularyProblem("yaml_invalid", "top level is not a mapping")])
+    return Vocabulary(data, source_bytes=source)

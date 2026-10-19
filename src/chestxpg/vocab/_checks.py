@@ -179,6 +179,12 @@ def _check_active_concepts(vocab: FileVocabulary) -> Iterable[VocabularyProblem]
             )
         if not c.assertions:
             yield _problem("active_field_missing", f"active concept {c.id} has no assertions")
+        elif all(a == Assertion.ABSENT.value for a in c.assertions):
+            # findings entries never take `absent` (decision 0004): nothing would be left
+            yield _problem(
+                "assertions_absent_only",
+                f"active concept {c.id} has no assertion other than absent",
+            )
         for name, block in [("side", c.side), ("zone", c.zone)]:
             if _missing_values(block):
                 yield _problem(

@@ -252,3 +252,10 @@ def test_inactive_concepts_are_looked_up_with_status(
 def test_unknown_concept_raises_key_error(vocab: Vocabulary) -> None:
     with pytest.raises(KeyError):
         vocab.concept("NOPE")
+
+
+def test_active_concept_with_only_absent_is_rejected() -> None:
+    data = _data()
+    _concept(data, "BETA")["assertions"] = ["absent"]
+
+    assert _rejected_codes(data) == {"assertions_absent_only"}

@@ -13,6 +13,9 @@ from chestxpg.vocab._file import FileConcept, FileVocabulary
 
 JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 
+# Side crops are named by patient side (spec §3.2 "Crop geometry and laterality").
+CROP_SIDES = frozenset({Side.RIGHT, Side.LEFT})
+
 
 def other_concept(vocab: FileVocabulary) -> FileConcept:
     """The single concept with status `other` (validation guarantees exactly one)."""
@@ -79,6 +82,8 @@ def region_output_schema(
     """
     regions = check_covers(vocab, covers)
     if crop_side is not None:
+        if crop_side not in CROP_SIDES:
+            raise ValueError(f"crop side must be right or left (patient side), not {crop_side}")
         for region in regions:
             if crop_side.value not in vocab.regions[region].sides_allowed:
                 raise ValueError(

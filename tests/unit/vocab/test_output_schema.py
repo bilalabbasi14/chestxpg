@@ -387,3 +387,12 @@ def test_side_crop_leaving_a_concept_without_side_is_rejected(vocab: Vocabulary)
     # DELTA's sides are [left, bilateral]; a right crop of region_mixed leaves it none.
     with pytest.raises(ValueError, match="DELTA"):
         vocab.region_output_schema(["region_mixed"], crop_side=Side.RIGHT)
+
+
+@pytest.mark.parametrize(
+    ("region", "side"),
+    [("region_none", Side.NA), ("region_mixed", Side.BILATERAL), ("region_mixed", Side.MIDLINE)],
+)
+def test_crop_side_must_be_right_or_left(vocab: Vocabulary, region: str, side: Side) -> None:
+    with pytest.raises(ValueError, match="right or left"):
+        vocab.region_output_schema([region], crop_side=side)

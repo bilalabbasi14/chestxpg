@@ -16,7 +16,6 @@ from chestxpg.backends import (
     StubTextLLM,
     StubVLM,
 )
-from chestxpg.executor import execute
 from chestxpg.tracing import JsonlTracer, JsonlWriter
 from chestxpg.viz import render
 
@@ -24,8 +23,6 @@ X: Any = object()
 PATH = Path("unused")
 
 STUBS: dict[str, Callable[[], object]] = {
-    # executor
-    "executor.execute": lambda: execute(X, X, vocabulary=X, backends=X, tracer=X),
     # backends
     "backends.StubVLM.query": lambda: StubVLM().query(X),
     "backends.StubGuidanceLLM.generate": lambda: StubGuidanceLLM().generate(X),

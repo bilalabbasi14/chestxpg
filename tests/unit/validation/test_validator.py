@@ -268,3 +268,46 @@ def test_dev_text_overlap_of_eight_tokens_fails_b8(
 
     assert C.B8 in failed_checks(_validate(backbone_data(), vocab, templates, dev_texts=eight))
     assert C.B8 not in failed_checks(_validate(backbone_data(), vocab, templates, dev_texts=seven))
+
+
+# ---------------------------------------------------------------------------
+# I3 via validate_file; path checks with no START->END path
+# ---------------------------------------------------------------------------
+
+
+def test_report_input_plus_other_load_error_reports_i3_and_b1(
+    tmp_path: Any, vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    data = backbone_data()
+    find_node(data, "generate")["input"] = "full_image"  # I3
+    find_node(data, "quality")["colour"] = "red"  # unknown field elsewhere: B1
+    path = tmp_path / "g.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert failed_checks(validate_file(path, vocab, templates)) == {C.I3, C.B1}
+
+
+def test_report_input_alone_still_validates_the_rest_of_the_graph(
+    tmp_path: Any, vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    data = backbone_data()
+    find_node(data, "generate")["input"] = "full_image"  # I3
+    find_node(data, "final")["variant"] = "F5_no_provenance"  # I4, found after stripping
+    path = tmp_path / "g.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    result = validate_file(path, vocab, templates)
+    assert failed_checks(result) == {C.I3, C.I4}
+    assert any(f.location == "node:generate" for f in result.failed if f.check is C.I3)
+
+
+def test_path_checks_are_skipped_when_no_start_to_end_path_exists(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    data = backbone_data()
+    data["edges"] = [e for e in data["edges"] if e["target"] != "end"]
+
+    result = _validate(data, vocab, templates)
+    assert C.B2 in failed_checks(result)
+    assert {s.check for s in result.skipped} >= {C.I1, C.I2, C.I4}
+    assert not result.ok

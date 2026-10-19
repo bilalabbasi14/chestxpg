@@ -7,13 +7,14 @@ edge) are reported as skipped when that precondition fails, never as passed.
 
 from collections.abc import Sequence, Set
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 
 from chestxpg.graph.errors import GraphFileError
-from chestxpg.graph.io import load_graph
-from chestxpg.graph.models import Graph
-from chestxpg.validation import _structure
+from chestxpg.graph.io import load_graph, read_strict_json
+from chestxpg.graph.models import Graph, NodeType
+from chestxpg.validation import _invariants, _structure
 from chestxpg.validation._paths import Topology
 from chestxpg.validation.result import (
     CheckFailure,
@@ -51,6 +52,19 @@ def validate(
     failed: list[CheckFailure] = []
     skipped: list[SkippedCheck] = []
 
+    failed += _invariants.check_i1_static(graph, topo, vocabulary)
+    failed += _invariants.check_i3(graph)
+    failed += _invariants.check_i4_variants(graph)
+    path_checks = (CheckId.I1, CheckId.I2, CheckId.I4)
+    if not topo.well_formed:
+        reason = "needs one START, one END, unique node IDs and no dangling edge (B2)"
+        skipped += [SkippedCheck(check=c, reason=reason) for c in path_checks]
+    elif not any(True for _ in topo.simple_paths()):
+        reason = "no START->END path (B2)"
+        skipped += [SkippedCheck(check=c, reason=reason) for c in path_checks]
+    else:
+        failed += _invariants.path_checks(topo, vocabulary)
+
     failed += _structure.check_b1(graph, topo)
     failed += _structure.check_b2(graph, topo)
     failed += _structure.check_b3(graph, topo)
@@ -74,18 +88,53 @@ def validate_file(
     require_vocabulary_hash: bool = False,
     dev_texts: Sequence[str] | None = None,
 ) -> ValidationResult:
-    """Load and validate a graph file. A file that does not load (invalid JSON, unknown node
-    type or field, ...) fails B1 ("valid JSON; identifiers from fixed vocabularies")."""
+    """Load and validate a graph file.
+
+    A file that does not load (invalid JSON, unknown node type or field, ...) fails B1
+    ("valid JSON; identifiers from fixed vocabularies"). The one exception is an `input` on
+    a GENERATE_REPORT node, which the schema rejects at load time: that is I3 (the writer
+    given the image). It is reported as I3, and the rest of the graph is still validated.
+    """
+    options: dict[str, Any] = {
+        "require_vocabulary_hash": require_vocabulary_hash,
+        "dev_texts": dev_texts,
+    }
     try:
-        graph = load_graph(path)
-    except (GraphFileError, ValidationError) as e:
-        return ValidationResult(
-            failed=[CheckFailure(check=CheckId.B1, message=f"graph file does not load: {e}")]
-        )
-    return validate(
-        graph,
-        vocabulary,
-        template_ids,
-        require_vocabulary_hash=require_vocabulary_hash,
-        dev_texts=dev_texts,
-    )
+        return validate(load_graph(path), vocabulary, template_ids, **options)
+    except GraphFileError as e:
+        load_error = e
+    i3, stripped = _strip_report_inputs(path) if load_error.code == "unknown_field" else ([], None)
+    if stripped is None:  # something besides a report input keeps the file from loading
+        b1 = CheckFailure(check=CheckId.B1, message=f"graph file does not load: {load_error}")
+        return ValidationResult(failed=[*i3, b1])
+    rest = validate(stripped, vocabulary, template_ids, **options)
+    return ValidationResult(failed=[*i3, *rest.failed], skipped=rest.skipped)
+
+
+def _strip_report_inputs(path: Path) -> tuple[list[CheckFailure], Graph | None]:
+    """I3 failures for GENERATE_REPORT nodes with an `input`, and the graph without those
+    fields if it then loads (else None, and the load error is B1)."""
+    data = read_strict_json(path, GraphFileError)
+    nodes = data.get("nodes") if isinstance(data, dict) else None
+    if not isinstance(nodes, list):
+        return [], None
+    i3: list[CheckFailure] = []
+    for node in nodes:
+        if (
+            isinstance(node, dict)
+            and node.get("type") == NodeType.GENERATE_REPORT
+            and "input" in node
+        ):
+            i3.append(
+                CheckFailure(
+                    check=CheckId.I3,
+                    message=f"GENERATE_REPORT given input {node['input']!r}; it reads the "
+                    "evidence record only",
+                    location=f"node:{node.get('id')}",
+                )
+            )
+            del node["input"]
+    try:
+        return i3, Graph.model_validate(data)
+    except ValidationError:
+        return i3, None

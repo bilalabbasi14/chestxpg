@@ -107,7 +107,7 @@ class NodeContext:
 
     def new_call_id(self) -> str:
         """A fresh, deterministic call ID for the next model call."""
-        raise NotImplementedError
+        return self._new_call_id()
 
     def log_call(
         self,
@@ -121,15 +121,25 @@ class NodeContext:
         status: Outcome = Outcome.OK,
     ) -> None:
         """Report one model call; it counts against the budget and is traced."""
-        raise NotImplementedError
+        self.calls.append(
+            CallLog(
+                call_id=call_id,
+                template_id=template_id,
+                input_hash=input_hash,
+                raw_output=raw_output,
+                parsed_output=parsed_output,
+                meta=meta,
+                status=status,
+            )
+        )
 
     def report_failure(self, code: FailureCode, detail: str = "") -> None:
         """Record a §5.2 failure handled inside the node (e.g. `concept_unmapped`)."""
-        raise NotImplementedError
+        self.failures.append((code, detail))
 
     def calls_remaining(self) -> int:
         """Calls left under the cap before this node runs (`max_calls - calls_used`)."""
-        raise NotImplementedError
+        return self._calls_remaining
 
 
 RunnerFactory = Callable[[NodeContext], NodeRunner]

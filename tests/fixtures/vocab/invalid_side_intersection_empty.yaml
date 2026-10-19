@@ -1,0 +1,171 @@
+# Fixture vocabulary for unit tests: INVALID (EPSILON (side n/a) is asked in region_none, whose sides_allowed is [midline]).
+# Derived from valid_minimal.yaml by one edit. Expected problem: side_intersection_empty.
+
+metadata:
+  vocabulary_id: fixture-vocab
+  version: 0.0.1-fixture
+  frozen: false
+
+enums:
+  side: [right, left, bilateral, midline, n/a]
+  zone: [upper, middle, lower, diffuse, n/a]
+  assertion: [present_definite, present_probable, indeterminate, absent]
+  region_status: [pending, assessed, not_assessed]
+  concept_query_status: [queried, not_queried, not_assessed]
+  report_state: [stated_present, stated_probable, stated_indeterminate, stated_absent, not_mentioned]
+  concept_status: [active, mapping_only, excluded, derived, candidate, other]
+  concept_kind: [finding, device, derived, other]
+
+hard_rules:
+  - id: R1_rule_one
+    rule: "Rule one."
+  - id: R2_rule_two
+    rule: "Rule two."
+  - id: R3_rule_three
+    rule: "Rule three."
+  - id: R4_rule_four
+    rule: "Rule four."
+  - id: R5_rule_five
+    rule: "Rule five."
+  - id: R6_rule_six
+    rule: "Rule six."
+  - id: R7_rule_seven
+    rule: "Rule seven."
+
+regions:
+  region_right:
+    display: "right region"
+    sides_allowed: [right]
+    asks: [ALPHA, BETA, GAMMA]
+    limitation_sentence: "The right region is not adequately assessed."
+  region_left:
+    display: "left region"
+    sides_allowed: [left]
+    asks: [ALPHA, BETA, GAMMA]
+    limitation_sentence: "The left region is not adequately assessed."
+  region_mixed:
+    display: "mixed region"
+    sides_allowed: [right, left, bilateral]
+    asks: [GAMMA, DELTA]
+    limitation_sentence: "The mixed region is not adequately assessed."
+  region_none:
+    display: "region without side"
+    sides_allowed: [midline]
+    asks: [EPSILON]
+    limitation_sentence: "The region without side is not adequately assessed."
+
+concepts:
+  - id: ALPHA
+    status: active
+    kind: finding
+    display: "alpha"
+    owner_region: region_right
+    secondary_regions: [region_left]
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral]}
+    zone: {applicable: true, values: [upper, lower]}
+    pertinent_negative: {value: true}
+    chexpert_label: "Label A"
+
+  - id: BETA
+    status: active
+    kind: finding
+    display: "beta"
+    owner_region: region_right
+    secondary_regions: [region_left]
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral]}
+    zone: {applicable: false}
+    pertinent_negative: {value: false}
+    chexpert_label: "Label B"
+
+  - id: GAMMA
+    status: active
+    kind: finding
+    display: "gamma"
+    owner_region: region_mixed
+    secondary_regions: [region_right, region_left]
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral]}
+    zone: {applicable: true, values: [upper, n/a]}
+    pertinent_negative: {value: true}
+    chexpert_label: "Label C"
+
+  - id: DELTA
+    status: active
+    kind: device
+    display: "delta"
+    owner_region: region_mixed
+    secondary_regions: []
+    assertions: [present_definite, present_probable, absent]
+    side: {applicable: true, values: [left, bilateral]}
+    zone: {applicable: false}
+    pertinent_negative: {value: false}
+    chexpert_label: "Label D"
+
+  - id: EPSILON
+    status: active
+    kind: finding
+    display: "epsilon"
+    owner_region: region_none
+    secondary_regions: []
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: false}
+    zone: {applicable: false}
+    pertinent_negative: {value: true}
+    chexpert_label: "Label A"
+
+  - id: ZETA
+    status: mapping_only
+    kind: finding
+    display: null
+    owner_region: region_mixed
+    chexpert_label: "Label E"
+
+  - id: ETA
+    status: excluded
+    kind: finding
+    display: null
+    owner_region: null
+    chexpert_label: "Label F"
+
+  - id: THETA
+    status: derived
+    kind: derived
+    display: null
+    owner_region: null
+    chexpert_label: "Label G"
+
+  - id: IOTA
+    status: candidate
+    kind: finding
+    display: "iota"
+    owner_region: region_right
+    secondary_regions: [region_left]
+    side: {applicable: true, values: [bilateral]}
+    chexpert_label: null
+
+  - id: OTHER
+    status: other
+    kind: other
+    constraints:
+      max_tokens: 8
+      region_required: true
+      side_optional: true
+      assertions: [present_definite, present_probable, indeterminate]
+    chexpert_label: null
+
+evaluator_mappings:
+  chexbert:
+    role: gate_evaluator
+    all_labels: ["Label A", "Label B", "Label C", "Label D", "Label E", "Label F", "Label G"]
+    gate_labels: ["Label A", "Label B", "Label C", "Label D", "Label E"]
+    inverse_map:
+      "Label A": [ALPHA, EPSILON]
+      "Label B": [BETA]
+      "Label C": [GAMMA]
+      "Label D": [DELTA]
+      "Label E": []
+  other_evaluator:
+    role: secondary_robustness
+    mapping: none_required

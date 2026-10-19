@@ -28,6 +28,7 @@ VALID_GRAPHS = [
     "no_quality_check",
     "verifier_v2",
     "final_check_f2",
+    "decide_zoom_record_loop",  # B4: cycle through DECIDE and RECORD with an optional node
 ]
 
 

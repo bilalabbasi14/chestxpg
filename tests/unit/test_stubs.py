@@ -22,20 +22,11 @@ from chestxpg.graph import GraphRegistry, load_graph, save_graph
 from chestxpg.tracing import JsonlTracer, JsonlWriter
 from chestxpg.validation import ValidationResult, validate
 from chestxpg.viz import render
-from chestxpg.vocab import Vocabulary, load_vocabulary
 
 X: Any = object()
 PATH = Path("unused")
 
 STUBS: dict[str, Callable[[], object]] = {
-    # vocab
-    "vocab.load_vocabulary": lambda: load_vocabulary(PATH),
-    "vocab.Vocabulary.sha256": lambda: Vocabulary({}).sha256,
-    "vocab.Vocabulary.region_ids": lambda: Vocabulary({}).region_ids(),
-    "vocab.Vocabulary.concept": lambda: Vocabulary({}).concept("C"),
-    "vocab.Vocabulary.active_concept_ids": lambda: Vocabulary({}).active_concept_ids(),
-    "vocab.Vocabulary.question_set": lambda: Vocabulary({}).question_set("r"),
-    "vocab.Vocabulary.region_output_schema": lambda: Vocabulary({}).region_output_schema(["r"]),
     # graph
     "graph.load_graph": lambda: load_graph(PATH),
     "graph.save_graph": lambda: save_graph(X, PATH),

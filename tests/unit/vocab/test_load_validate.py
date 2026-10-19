@@ -1,6 +1,7 @@
 """Loading and validation of vocabulary files (spec §4.5, §12.3; decision 0004)."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -94,6 +95,108 @@ def test_non_mapping_or_malformed_yaml_is_rejected(tmp_path: Path, text: str) ->
 @pytest.mark.integrity
 def test_valid_fixture_loads() -> None:
     load_vocabulary(VALID_MINIMAL)
+
+
+# ---------------------------------------------------------------------------
+# checks without their own fixture file: mutations of the valid mapping
+# ---------------------------------------------------------------------------
+
+
+def _data() -> dict[str, Any]:
+    data: dict[str, Any] = yaml.safe_load(VALID_MINIMAL.read_text(encoding="utf-8"))
+    return data
+
+
+def _concept(data: dict[str, Any], concept_id: str) -> dict[str, Any]:
+    (concept,) = [c for c in data["concepts"] if c["id"] == concept_id]
+    return concept
+
+
+def _rejected_codes(data: dict[str, Any]) -> set[str]:
+    with pytest.raises(VocabularyError) as exc:
+        Vocabulary(data)
+    return _codes(exc.value)
+
+
+@pytest.mark.parametrize("section", ["enums", "hard_rules", "regions", "concepts"])
+def test_missing_section_is_structure_invalid(section: str) -> None:
+    data = _data()
+    del data[section]
+
+    assert _rejected_codes(data) == {"structure_invalid"}
+
+
+def test_wrongly_typed_field_is_structure_invalid() -> None:
+    data = _data()
+    data["regions"]["region_none"]["asks"] = "EPSILON"
+
+    assert _rejected_codes(data) == {"structure_invalid"}
+
+
+def test_missing_label_evaluator_is_structure_invalid() -> None:
+    data = _data()
+    del data["evaluator_mappings"]["chexbert"]
+
+    assert _rejected_codes(data) == {"structure_invalid"}
+
+
+@pytest.mark.integrity
+def test_duplicated_hard_rule_is_rejected() -> None:
+    data = _data()
+    data["hard_rules"].append({"id": "R2_again", "rule": "Rule two again."})
+
+    assert _rejected_codes(data) == {"hard_rules_duplicate"}
+
+
+@pytest.mark.integrity
+def test_second_other_concept_is_rejected() -> None:
+    data = _data()
+    data["concepts"].append({**_concept(data, "OTHER"), "id": "OTHER_TWO"})
+
+    assert _rejected_codes(data) == {"other_duplicate"}
+
+
+@pytest.mark.integrity
+def test_other_without_constraints_is_rejected() -> None:
+    data = _data()
+    del _concept(data, "OTHER")["constraints"]
+
+    assert _rejected_codes(data) == {"other_constraints_missing"}
+
+
+@pytest.mark.parametrize("field", ["assertions", "side", "zone"])
+def test_active_concept_missing_generation_field_is_rejected(field: str) -> None:
+    data = _data()
+    del _concept(data, "BETA")[field]
+
+    assert _rejected_codes(data) == {"active_field_missing"}
+
+
+def test_applicable_without_values_is_rejected() -> None:
+    data = _data()
+    _concept(data, "ALPHA")["zone"] = {"applicable": True}
+
+    assert _rejected_codes(data) == {"active_field_missing"}
+
+
+@pytest.mark.parametrize(
+    ("concept_id", "field", "value"),
+    [("ETA", "status", "retired"), ("ETA", "kind", "symptom"), ("ALPHA", "assertions", ["maybe"])],
+)
+def test_status_kind_and_assertion_values_must_be_enum_members(
+    concept_id: str, field: str, value: object
+) -> None:
+    data = _data()
+    _concept(data, concept_id)[field] = value
+
+    assert _rejected_codes(data) == {"value_not_in_enum"}
+
+
+def test_region_side_must_be_enum_member() -> None:
+    data = _data()
+    data["regions"]["region_mixed"]["sides_allowed"] = ["right", "left", "bilateral", "dorsal"]
+
+    assert _rejected_codes(data) == {"value_not_in_enum"}
 
 
 # ---------------------------------------------------------------------------

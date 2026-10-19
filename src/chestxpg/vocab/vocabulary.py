@@ -8,7 +8,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from chestxpg.enums import ConceptKind, ConceptStatus, Side
+from chestxpg.enums import Assertion, ConceptKind, ConceptStatus, Side
 from chestxpg.vocab import _checks, _generate
 from chestxpg.vocab._file import FileConcept
 from chestxpg.vocab._yaml import DuplicateKeyError, load_unique
@@ -47,6 +47,16 @@ class MergedQuestionSet(_VocabModel):
     regions: list[str]
     finding_concepts: list[str]  # union of the regions' findings lists, no duplicates
     yes_no_concepts: list[str]  # union of the regions' yes/no concepts, no duplicates
+
+
+class Lexicon(_VocabModel):
+    """The report writer's fixed phrases (spec §4.5 "Lexicon", D14). Placeholders:
+    {side_adj}, {display}, {zone_phr}, {zone}, {other_text}, {subtype_display}."""
+
+    assertion_phrases: dict[Assertion, str]
+    zone_phrase: str
+    device_present: str | None = None
+    other_present: str
 
 
 class Vocabulary:
@@ -134,6 +144,34 @@ class Vocabulary:
         does not ask, or a crop side the region does not allow.
         """
         return _generate.allowed_sides(self._file, region, concept, crop_side)
+
+    def lexicon(self) -> Lexicon:
+        """The writer lexicon. Raises `VocabularyError` (`lexicon_missing`) if the file has
+        none; when present it was validated on load."""
+        lexicon = self._file.lexicon
+        if lexicon is None:
+            raise VocabularyError(
+                [VocabularyProblem("lexicon_missing", "the vocabulary file has no lexicon")]
+            )
+        return Lexicon(
+            assertion_phrases={Assertion(k): v for k, v in lexicon.assertion_phrases.items()},
+            zone_phrase=lexicon.zone_phrase,
+            device_present=lexicon.device_present,
+            other_present=lexicon.other_present,
+        )
+
+    def limitation_sentence(self, region: str) -> str:
+        """The region's fixed limitation sentence (D4). Raises `KeyError` for an unknown
+        region; validation guarantees every region has one."""
+        sentence = self._file.regions[region].limitation_sentence
+        assert sentence is not None  # validated
+        return sentence
+
+    def other_max_tokens(self) -> int:
+        """Token limit of OTHER's free text (constraints.max_tokens; a runtime check)."""
+        (other,) = [c for c in self._file.concepts if c.status == ConceptStatus.OTHER]
+        assert other.constraints is not None  # validated
+        return other.constraints.max_tokens
 
     def inverse_map(self, evaluator: str) -> dict[str, list[str]]:
         """Evaluator label -> concept IDs (spec §7.2), as listed in the file.

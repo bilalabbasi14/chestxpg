@@ -137,7 +137,9 @@ def test_budget_exhausted_after_the_report_keeps_it(vocab: Vocabulary) -> None:
 
 
 def _parse_fail(vocab: Vocabulary) -> Run:
-    return Run(vocab, runners=_fluid(calls=2, outcome=Outcome.PARSE_FAIL))
+    """Unparsable after the node's one retry: 2 calls, outcome parse_fail."""
+    runners = ScriptedRunners({"assess_pleura": [Visit(calls=2, outcome=Outcome.PARSE_FAIL)]})
+    return Run(vocab, runners=runners)
 
 
 def _concept_unmapped(vocab: Vocabulary) -> Run:
@@ -146,7 +148,8 @@ def _concept_unmapped(vocab: Vocabulary) -> Run:
 
 
 def _refused(vocab: Vocabulary) -> Run:
-    return Run(vocab, runners=_fluid(outcome=Outcome.REFUSED))
+    runners = ScriptedRunners({"assess_pleura": [Visit(outcome=Outcome.REFUSED)]})
+    return Run(vocab, runners=runners)
 
 
 def _invalid_choice(vocab: Vocabulary) -> Run:

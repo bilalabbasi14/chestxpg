@@ -6,8 +6,25 @@ from dataclasses import dataclass
 from chestxpg.conditions import Condition, ConditionError, parse
 from chestxpg.executor.interface import ExecutorError, GraphNotRunnableError
 from chestxpg.graph.models import Edge, Graph, Node, NodeType
-from chestxpg.validation import NEXT, OPTION, OPTIONAL_TYPES, TRIGGERS
+from chestxpg.validation import (
+    NEXT,
+    OPTION,
+    OPTIONAL_TYPES,
+    TRIGGERS,
+    worst_case_node_calls,
+)
 from chestxpg.vocab.vocabulary import Vocabulary
+
+# DRAFT(spec§3.1): the invariant-guaranteed steps the reserve protects: the nodes I1-I4
+# require on every path (§3.2 "Protected by"). QUALITY_CHECK and optional nodes are not.
+GUARANTEED_TYPES = frozenset(
+    {
+        NodeType.ASSESS_REGION,
+        NodeType.VERIFY_EVIDENCE,
+        NodeType.GENERATE_REPORT,
+        NodeType.FINAL_CHECK,
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -18,6 +35,8 @@ class GraphView:
     conditions: dict[tuple[str, str], Condition]
     start: str
     max_visits: int
+    cost: dict[str, int]  # worst-case calls per visit (decision 0009 table)
+    reserve: dict[str, int]  # guaranteed calls from this node (inclusive) to END
 
     @classmethod
     def build(cls, graph: Graph, vocabulary: Vocabulary) -> "GraphView":
@@ -38,6 +57,7 @@ class GraphView:
                     raise GraphNotRunnableError(
                         f"edge {edge.source}->{edge.target}: condition does not parse: {e}"
                     ) from e
+        cost = {node_id: worst_case_node_calls(node) for node_id, node in nodes.items()}
         return cls(
             graph=graph,
             nodes=nodes,
@@ -45,6 +65,8 @@ class GraphView:
             conditions=conditions,
             start=starts[0],
             max_visits=1 + graph.cycle_policy.max_revisits_per_node,
+            cost=cost,
+            reserve=_reserves(nodes, out, cost),
         )
 
     def is_optional(self, node_id: str) -> bool:
@@ -103,3 +125,20 @@ class GraphView:
             grouped.append(texts)
             frontier = nxt
         return grouped
+
+
+def _reserves(
+    nodes: dict[str, Node], out: dict[str, list[Edge]], cost: dict[str, int]
+) -> dict[str, int]:
+    """Q1: for each node, the worst case (most expensive simple path to END) of the calls of
+    the invariant-guaranteed nodes from that node on, itself included. Graphs are small
+    (~10-25 nodes) and cycles run only through optional, DECIDE and RECORD nodes (B4)."""
+
+    def best(node_id: str, visiting: frozenset[str]) -> int:
+        own = cost[node_id] if nodes[node_id].type in GUARANTEED_TYPES else 0
+        ahead = [
+            best(e.target, visiting | {node_id}) for e in out[node_id] if e.target not in visiting
+        ]
+        return own + max(ahead, default=0)
+
+    return {node_id: best(node_id, frozenset()) for node_id in nodes}

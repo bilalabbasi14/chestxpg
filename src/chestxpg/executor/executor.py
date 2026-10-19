@@ -1,5 +1,6 @@
 """Executor control loop (spec §4.2-4.3, §5.2; decision 0007)."""
 
+from chestxpg.enums import FailureCode
 from chestxpg.executor._attempt import Attempt
 from chestxpg.executor._graph import GraphView
 from chestxpg.executor._trace import TraceContext
@@ -12,7 +13,7 @@ from chestxpg.executor.interface import (
     StudyInput,
 )
 from chestxpg.graph.models import Graph, NodeType
-from chestxpg.state.models import State
+from chestxpg.state.models import FailureRecord, Report, State
 from chestxpg.tracing.writers import Tracer
 from chestxpg.vocab.vocabulary import Vocabulary
 
@@ -20,6 +21,9 @@ __all__ = ["Backends", "NodeRunner", "StudyInput", "execute"]
 
 # Node types the control loop runs itself; every other type needs a runner factory.
 EXECUTOR_NODE_TYPES = frozenset({NodeType.START, NodeType.END, NodeType.DECIDE})
+
+# §5.2 "Executor error / timeout: rerun once".
+MAX_ATTEMPTS = 2
 
 
 def execute(
@@ -49,15 +53,38 @@ def execute(
     trace = TraceContext(
         tracer=tracer, run_id=config.run_id, graph=graph, vocabulary=vocabulary, study=study
     )
-    state = Attempt(
-        view=view,
-        study=study,
-        vocabulary=vocabulary,
-        backends=backends,
-        runners=runners,
-        trace=trace,
-        attempt=1,
-    ).run()
+    errors: list[str] = []
+    state: State | None = None
+    for number in range(1, MAX_ATTEMPTS + 1):
+        attempt = Attempt(
+            view=view,
+            study=study,
+            vocabulary=vocabulary,
+            backends=backends,
+            runners=runners,
+            trace=trace,
+            attempt=number,
+            config=config,
+        )
+        try:
+            state = attempt.run()
+            break
+        except Exception as e:  # §5.2 executor error / timeout, incl. ConditionError (0006)
+            errors.append(f"attempt {number}: {type(e).__name__}: {e}")
+            state = attempt.state
+    else:
+        assert state is not None
+        state = _empty_report(state, errors)
+        trace.log_study(state)
+        return state
+    assert state is not None
+    if errors:  # recovered by the rerun: still logged as system_fail (decision 0007)
+        state.failures = [
+            FailureRecord(
+                step=0, node_id=None, code=FailureCode.SYSTEM_FAIL, detail=f"{errors[0]}; rerun"
+            ),
+            *state.failures,
+        ]
     trace.log_study(state)
     return state
 
@@ -77,3 +104,20 @@ def _runnable(graph: Graph, vocabulary: Vocabulary, runners: NodeRunners) -> Gra
     if missing:
         raise GraphNotRunnableError(f"no runner for node types {missing}")
     return GraphView.build(graph, vocabulary)
+
+
+def _empty_report(state: State, errors: list[str]) -> State:
+    """§5.2: after the rerun also failed, an empty report with `system_fail`. The last
+    attempt's path and evidence stay for the logs; nothing is written from them."""
+    new = state.model_copy(deep=True)
+    new.report = Report(text="", version=1)
+    new.derived.study_normal = None
+    step = len(new.path)
+    new.failures = [
+        *new.failures,
+        *(
+            FailureRecord(step=step, node_id=None, code=FailureCode.SYSTEM_FAIL, detail=error)
+            for error in errors
+        ),
+    ]
+    return new

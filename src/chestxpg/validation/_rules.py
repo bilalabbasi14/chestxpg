@@ -42,8 +42,10 @@ PROBE_K = frozenset({3, 5})
 OPTIONAL_TYPES = frozenset({NodeType.ZOOM, NodeType.SECOND_READ, NodeType.PROBE})
 # B3: optional nodes only on edges leaving these.
 OPTIONAL_PREDECESSOR_TYPES = frozenset({NodeType.ASSESS_REGION, NodeType.DECIDE})
-# DRAFT(spec§3.4 B4): "cycles only through optional nodes" read as: a cycle may contain only
-# optional nodes plus DECIDE (the loop's anchor) or RECORD, and must contain an optional node.
+# DRAFT(spec§3.4 B4): "cycles only through optional nodes" read as: every node on a cycle is
+# optional, DECIDE or RECORD (any number of each, so DECIDE -> ZOOM -> RECORD -> DECIDE is
+# allowed), and every cycle contains at least one optional node (DECIDE -> RECORD -> DECIDE
+# is not).
 CYCLE_ANCHOR_TYPES = frozenset({NodeType.DECIDE, NodeType.RECORD})
 MAX_REVISITS_PER_NODE = 1
 

@@ -254,3 +254,71 @@ def test_unsided_entry_joins_the_sided_sentence_of_its_concept(vocab: Vocabulary
     (sentence,) = plan_report(state_with(ASSESSED, [unsided, sided]), vocab)
 
     assert (sentence.text, sentence.entry_ids) == ("There is right air leak.", ["s", "u"])
+
+
+# ---------------------------------------------------------------------------
+# when an unsided entry joins a sided sentence (decision 0010)
+# ---------------------------------------------------------------------------
+
+
+def _plan(*entries) -> list[tuple[str, list[str]]]:
+    from chestxpg.vocab import load_vocabulary
+    from tests.unit.executor.runners.conftest import VOCAB_PATH
+
+    vocab = load_vocabulary(VOCAB_PATH)
+    return [(s.text, s.entry_ids) for s in plan_report(state_with(ASSESSED, list(entries)), vocab)]
+
+
+@pytest.mark.integrity
+def test_less_certain_unsided_entry_joins_and_the_sided_assertion_is_stated() -> None:
+    sided = entry("s", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    unsided = entry("u", "AIR_LEAK", A.INDETERMINATE, "pleura", Side.NA)
+
+    assert _plan(sided, unsided) == [("There is right air leak.", ["s", "u"])]
+
+
+@pytest.mark.integrity
+def test_more_certain_unsided_entry_is_written_separately() -> None:
+    """The sentence never states more certainty than its sided read supports."""
+    sided = entry("s", "AIR_LEAK", A.INDETERMINATE, "lung_right", Side.RIGHT)
+    unsided = entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA)
+
+    assert _plan(sided, unsided) == [
+        ("Possible right air leak.", ["s"]),
+        ("There is air leak.", ["u"]),
+    ]
+
+
+@pytest.mark.integrity
+def test_unsided_entry_with_a_right_and_a_left_sentence_is_written_separately() -> None:
+    right = entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    left = entry("l", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_left", Side.LEFT)
+    unsided = entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA)
+
+    assert _plan(right, left, unsided) == [
+        ("There is right air leak.", ["r"]),
+        ("There is left air leak.", ["l"]),
+        ("There is air leak.", ["u"]),
+    ]
+
+
+def test_unsided_entry_joins_a_single_bilateral_sentence() -> None:
+    merged = entry(
+        "m",
+        "LUNG_SPOT",
+        A.PRESENT_PROBABLE,
+        "lung_right",
+        Side.BILATERAL,
+        call_id=None,
+        derived_from=["x", "y"],
+    )
+    unsided = entry("u", "LUNG_SPOT", A.INDETERMINATE, "lung_left", Side.NA)
+
+    assert _plan(merged, unsided) == [("Probable bilateral lung spot.", ["m", "u"])]
+
+
+def test_unsided_entries_on_their_own_take_the_less_certain_assertion() -> None:
+    a = entry("a", "BIG_HEART", A.PRESENT_DEFINITE, "heart", Side.NA)
+    b = entry("b", "BIG_HEART", A.PRESENT_PROBABLE, "heart", Side.NA)
+
+    assert _plan(a, b) == [("Probable big heart.", ["a", "b"])]

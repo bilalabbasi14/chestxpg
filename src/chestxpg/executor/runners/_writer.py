@@ -89,10 +89,31 @@ def render_negative(vocabulary: Vocabulary, concept: str) -> str:
     return _clean(vocabulary.lexicon().assertion_phrases[Assertion.ABSENT].format(display=display))
 
 
+def stated_assertion(entries: Sequence[EvidenceEntry]) -> Assertion:
+    """The assertion a finding sentence states: the least certain of its entries."""
+    return max((e.assertion for e in entries), key=FINDING_ASSERTIONS.index)
+
+
+def may_join(unsided: EvidenceEntry, sided: Sequence[EvidenceEntry]) -> bool:
+    """An unsided entry may join a sided sentence only if it is the same or less certain
+    than the assertion that sentence states (so joining never raises the certainty)."""
+    return FINDING_ASSERTIONS.index(unsided.assertion) >= FINDING_ASSERTIONS.index(
+        stated_assertion(sided)
+    )
+
+
 def finding_groups(state: State) -> dict[GroupKey, list[EvidenceEntry]]:
-    """Writable findings grouped by (concept, OTHER text, side). An entry with side n/a
-    joins a sided group of the same concept if there is one (DRAFT(spec§4.5): an unsided
-    yes/no "present" and a sided finding are one statement)."""
+    """Writable findings grouped by (concept, OTHER text, side).
+
+    The unsided-joins-sided rule (DRAFT(spec§4.5); decision 0010): an entry with side n/a
+    (e.g. a full-image pleura yes/no "present") joins the sided sentence of the same
+    concept and OTHER text only if
+    - exactly ONE sided sentence of that concept exists (right and left, or several sides:
+      no join), and
+    - it is the same or less certain than that sentence's stated assertion.
+    The joined sentence is rendered from its sided entries alone; the unsided entry is
+    cited but never changes the text. Otherwise the unsided entry gets its own sentence
+    (side n/a; with other unsided entries of the concept, the least certain is stated)."""
     sources = {i for e in state.evidence for i in e.derived_from}
     findings = [
         e for e in state.evidence if e.assertion in FINDING_ASSERTIONS and e.entry_id not in sources
@@ -101,19 +122,26 @@ def finding_groups(state: State) -> dict[GroupKey, list[EvidenceEntry]]:
     for e in findings:
         if e.side is not Side.NA:
             groups.setdefault((e.concept, e.other_text, e.side), []).append(e)
+    sided_keys = list(groups)
     for e in findings:
-        if e.side is Side.NA:
-            sided = [k for k in groups if k[:2] == (e.concept, e.other_text)]
-            key = sided[0] if sided else (e.concept, e.other_text, Side.NA)
-            groups.setdefault(key, []).append(e)
+        if e.side is not Side.NA:
+            continue
+        same = [k for k in sided_keys if k[:2] == (e.concept, e.other_text)]
+        if len(same) == 1 and may_join(e, groups[same[0]]):
+            groups[same[0]].append(e)
+        else:
+            groups.setdefault((e.concept, e.other_text, Side.NA), []).append(e)
     order = {e.entry_id: i for i, e in enumerate(state.evidence)}
     return dict(sorted(groups.items(), key=lambda kv: min(order[e.entry_id] for e in kv[1])))
 
 
 def group_sentence(vocabulary: Vocabulary, key: GroupKey, entries: Sequence[EvidenceEntry]) -> str:
+    """Render a finding sentence. A sided sentence renders from its sided entries alone
+    (joined unsided entries are cited, not rendered)."""
     concept, other_text, side = key
-    assertion = max((e.assertion for e in entries), key=FINDING_ASSERTIONS.index)
-    zones = {e.zone for e in entries}
+    shown = [e for e in entries if e.side is not Side.NA] or list(entries)
+    assertion = stated_assertion(shown)
+    zones = {e.zone for e in shown}
     zone = zones.pop() if len(zones) == 1 else Zone.NA
     return render_finding(vocabulary, concept, assertion, side, zone, other_text)
 

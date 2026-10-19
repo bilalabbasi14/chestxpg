@@ -21,6 +21,7 @@ from chestxpg.executor.runners._writer import (
     TemplateWriter,
     call_writer,
     group_sentence,
+    may_join,
     not_assessed,
     render_negative,
     with_report,
@@ -250,7 +251,30 @@ class _Checks:
         ):
             return False
         (concept, other_text), side = next(iter(keys)), (sides.pop() if sides else Side.NA)
+        unsided = [e for e in cited if e.side is Side.NA]
+        if side is not Side.NA and unsided:
+            # a joined sentence (decision 0010): each unsided entry is the same or less
+            # certain than the sided entries' stated assertion, and no other sided sentence
+            # of this concept exists in the report
+            sided = [e for e in cited if e.side is not Side.NA]
+            if not all(may_join(u, sided) for u in unsided):
+                return False
+            if self._other_sided(s, concept, other_text):
+                return False
         return s.text == group_sentence(self.vocab, (concept, other_text, side), cited)
+
+    def _other_sided(self, s: ReportSentence, concept: str, other_text: str | None) -> bool:
+        """Another finding sentence of the concept with a side."""
+        for t in self.sentences:
+            if t is s or t.kind is not SentenceKind.FINDING:
+                continue
+            cited = self._cited(t) or []
+            if any(
+                (e.concept, e.other_text) == (concept, other_text) and e.side is not Side.NA
+                for e in cited
+            ):
+                return True
+        return False
 
     def _lateral(self, s: ReportSentence) -> bool:
         """Laterality/certainty: a finding's cited entries agree on side and polarity."""

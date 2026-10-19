@@ -40,14 +40,17 @@ def execute(
 
     Returns the final State, which holds the report. The §4.3 pseudo-code returns only the
     report; the per-study log (§12.3) needs the final state. `runners` supplies node
-    behaviour (7b; tests inject fakes); `config` the run ID and time limit.
+    behaviour; None means `standard_runners(vocabulary)` (decision 0010). `config` sets
+    the run ID and time limit.
 
     Raises `GraphNotRunnableError` before any call for a graph that cannot run: a
     placeholder budget (decisions 0008, 0009), a missing runner, a condition that does not
     parse. Neither `graph` nor `vocabulary` is changed.
     """
     if runners is None:
-        raise NotImplementedError("real node runners are module 7b; pass `runners`")
+        from chestxpg.executor.runners import standard_runners  # imports this package
+
+        runners = standard_runners(vocabulary)
     config = config or ExecutorConfig()
     view = _runnable(graph, vocabulary, runners)
     trace = TraceContext(

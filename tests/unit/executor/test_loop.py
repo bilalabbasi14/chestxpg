@@ -238,11 +238,15 @@ def test_missing_runner_for_a_node_type_is_refused(vocab: Vocabulary) -> None:
         )
 
 
-def test_execute_without_runners_needs_7b(vocab: Vocabulary) -> None:
-    with pytest.raises(NotImplementedError, match="7b"):
-        execute(
-            make_graph(), STUDY, vocabulary=vocab, backends=make_backends(), tracer=InMemoryTracer()
-        )
+def test_execute_defaults_to_the_standard_runners(vocab: Vocabulary) -> None:
+    """Decision 0010: without `runners`, execute() uses standard_runners(); here they call
+    the Phase 0 stub VLM, which raises, so both attempts end in system_fail."""
+    state = execute(
+        make_graph(), STUDY, vocabulary=vocab, backends=make_backends(), tracer=InMemoryTracer()
+    )
+
+    assert [f.code.value for f in state.failures] == ["system_fail", "system_fail"]
+    assert "NotImplementedError" in state.failures[-1].detail
 
 
 @pytest.mark.integrity

@@ -37,9 +37,6 @@ from tests.fakes.models import (
 from tests.fakes.tracer import InMemoryTracer
 
 pytestmark = pytest.mark.integrity
-# 7b: removed in "test(executor): enable end-to-end study scenarios", which makes the
-# standard runners execute()'s default
-PENDING = pytest.mark.xfail(strict=True, reason="execute() has no default runners yet")
 
 VOCAB = load_vocabulary(FIXTURES_DIR / "vocab" / "validator.yaml")
 TEMPLATES = frozenset(
@@ -186,7 +183,6 @@ def assert_m3(state: State, vocab: Vocabulary = VOCAB) -> None:
 NEGATIVES = ["No air leak.", "No pleural fluid.", "No big heart."]
 
 
-@PENDING
 def test_normal_study() -> None:
     study = Study()
 
@@ -195,7 +191,6 @@ def test_normal_study() -> None:
     assert study.codes == []
 
 
-@PENDING
 def test_right_pneumothorax_written_once_from_lung_and_pleura() -> None:
     study = Study(
         lung_right={
@@ -217,7 +212,6 @@ def test_right_pneumothorax_written_once_from_lung_and_pleura() -> None:
     assert study.state.derived.study_normal is StudyNormal.FALSE
 
 
-@PENDING
 def test_bilateral_finding_is_merged() -> None:
     study = Study(
         lung_right={
@@ -236,7 +230,6 @@ def test_bilateral_finding_is_merged() -> None:
     assert len(merged.derived_from) == 2
 
 
-@PENDING
 def test_region_parse_failure_gives_a_limitation_sentence() -> None:
     study = Study(heart=[UNPARSABLE, UNPARSABLE])
 
@@ -250,7 +243,6 @@ def test_region_parse_failure_gives_a_limitation_sentence() -> None:
     assert study.codes == ["parse_fail"]
 
 
-@PENDING
 def test_empty_reply_with_yes_no_questions_is_refused() -> None:
     empty: dict[str, Any] = {"findings": [], "yes_no": []}
     study = Study(pleura=[empty, empty])
@@ -261,7 +253,6 @@ def test_empty_reply_with_yes_no_questions_is_refused() -> None:
     assert study.codes == ["refused"]
 
 
-@PENDING
 def test_out_of_schema_concepts() -> None:
     study = Study(
         lung_left={
@@ -279,7 +270,6 @@ def test_out_of_schema_concepts() -> None:
     assert study.codes == ["concept_unmapped"]
 
 
-@PENDING
 def test_zoom_support_on_an_indeterminate_entry() -> None:
     study = Study(
         lung_right={

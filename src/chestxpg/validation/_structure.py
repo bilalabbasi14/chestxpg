@@ -1,0 +1,393 @@
+"""Structural checks B1-B4, B6, B7, B9 (spec §3.4 B; decision 0009)."""
+
+import ast
+import re
+from collections.abc import Set
+
+from chestxpg.conditions import ConditionError, parse
+from chestxpg.enums import ConceptStatus
+from chestxpg.graph.models import (
+    AssessRegionNode,
+    Edge,
+    Graph,
+    NodeType,
+    ProbeNode,
+    VerifyEvidenceNode,
+    ZoomNode,
+)
+from chestxpg.validation import _rules as r
+from chestxpg.validation._paths import Topology
+from chestxpg.validation.result import CheckFailure, CheckId, edge_location, node_location
+from chestxpg.vocab.errors import VocabularyError
+from chestxpg.vocab.vocabulary import Vocabulary
+
+C = CheckId
+
+# An all-caps token standing alone in edge text (B9 scans these for concept IDs).
+_CAPS_TOKEN = re.compile(r"(?<![A-Za-z0-9_])[A-Z][A-Z0-9_]*(?![A-Za-z0-9_])")
+# Concepts a condition or edge text may name: active ones, and OTHER (decision 0006).
+_NAMEABLE_STATUSES = frozenset({ConceptStatus.ACTIVE, ConceptStatus.OTHER})
+
+
+def _edge_loc(edge: Edge) -> str:
+    return edge_location(edge.source, edge.target)
+
+
+# -- B1 ------------------------------------------------------------------------------
+
+
+def check_b1(graph: Graph, topo: Topology) -> list[CheckFailure]:
+    """Identifiers from fixed sets: relations (with their rules), operations, inputs, crops,
+    probe k and verifier variants. Node types are fixed by the schema; template IDs are B7;
+    final-check variants are I4."""
+    out: list[CheckFailure] = []
+    for edge in graph.edges:
+        loc = _edge_loc(edge)
+        if edge.relation not in r.RELATIONS:
+            out.append(
+                CheckFailure(
+                    check=C.B1, message=f"unknown relation {edge.relation!r}", location=loc
+                )
+            )
+            continue
+        source = topo.nodes.get(edge.source)
+        if edge.relation == r.NEXT and edge.condition is not None:
+            out.append(
+                CheckFailure(check=C.B1, message="NEXT edges are unconditional", location=loc)
+            )
+        if edge.relation == r.TRIGGERS:
+            if edge.condition is None:
+                out.append(
+                    CheckFailure(check=C.B1, message="TRIGGERS needs a condition", location=loc)
+                )
+            if source is not None and source.type is not NodeType.ASSESS_REGION:
+                out.append(
+                    CheckFailure(
+                        check=C.B1,
+                        message="TRIGGERS must leave an ASSESS_REGION node",
+                        location=loc,
+                    )
+                )
+        if edge.relation == r.OPTION and source is not None and source.type is not NodeType.DECIDE:
+            out.append(
+                CheckFailure(check=C.B1, message="OPTION must leave a DECIDE node", location=loc)
+            )
+
+    for node in graph.nodes:
+        loc = node_location(node.id)
+        if isinstance(node, AssessRegionNode):
+            if node.operation not in r.OPERATIONS:
+                out.append(
+                    CheckFailure(
+                        check=C.B1, message=f"unknown operation {node.operation!r}", location=loc
+                    )
+                )
+            if node.input not in r.INPUT_CROP_SIDES:
+                out.append(
+                    CheckFailure(check=C.B1, message=f"unknown input {node.input!r}", location=loc)
+                )
+        elif isinstance(node, ZoomNode) and node.crop not in r.CROP_NAMES:
+            out.append(
+                CheckFailure(check=C.B1, message=f"unknown crop {node.crop!r}", location=loc)
+            )
+        elif isinstance(node, ProbeNode) and node.k not in r.PROBE_K:
+            out.append(
+                CheckFailure(
+                    check=C.B1, message=f"probe k={node.k} not in {sorted(r.PROBE_K)}", location=loc
+                )
+            )
+        elif isinstance(node, VerifyEvidenceNode) and not r.VERIFY_VARIANT.fullmatch(node.variant):
+            out.append(
+                CheckFailure(
+                    check=C.B1, message=f"unknown verifier variant {node.variant!r}", location=loc
+                )
+            )
+    return out
+
+
+# -- B2 ------------------------------------------------------------------------------
+
+
+def check_b2(graph: Graph, topo: Topology) -> list[CheckFailure]:
+    """Endpoints exist, one START and one END, every node reachable from START and reaching END."""
+    out: list[CheckFailure] = []
+    for node_id in topo.duplicate_ids:
+        out.append(
+            CheckFailure(
+                check=C.B2,
+                message=f"node ID {node_id!r} used twice",
+                location=node_location(node_id),
+            )
+        )
+    for kind, found in (("START", topo.starts), ("END", topo.ends)):
+        if len(found) != 1:
+            out.append(
+                CheckFailure(check=C.B2, message=f"expected one {kind} node, found {len(found)}")
+            )
+    for index, missing in topo.dangling:
+        out.append(
+            CheckFailure(
+                check=C.B2,
+                message=f"edge endpoint {missing!r} does not exist",
+                location=_edge_loc(graph.edges[index]),
+            )
+        )
+    if len(topo.starts) == 1 and len(topo.ends) == 1:
+        from_start = topo.reachable(topo.start)
+        to_end = topo.reachable(topo.end, reverse=True)
+        for node_id in topo.nodes:
+            if node_id not in from_start:
+                out.append(
+                    CheckFailure(
+                        check=C.B2,
+                        message="not reachable from START",
+                        location=node_location(node_id),
+                    )
+                )
+            elif node_id not in to_end:
+                out.append(
+                    CheckFailure(
+                        check=C.B2, message="has no path to END", location=node_location(node_id)
+                    )
+                )
+    return out
+
+
+# -- B3 ------------------------------------------------------------------------------
+
+
+def check_b3(graph: Graph, topo: Topology) -> list[CheckFailure]:
+    """Optional nodes (ZOOM, SECOND_READ, PROBE) only on edges leaving ASSESS_REGION or DECIDE."""
+    out: list[CheckFailure] = []
+    for edge in graph.edges:
+        source, target = topo.nodes.get(edge.source), topo.nodes.get(edge.target)
+        if source is None or target is None or target.type not in r.OPTIONAL_TYPES:
+            continue
+        if source.type not in r.OPTIONAL_PREDECESSOR_TYPES:
+            out.append(
+                CheckFailure(
+                    check=C.B3,
+                    message=f"{target.type.value} reached from {source.type.value}; optional nodes "
+                    "only follow ASSESS_REGION or DECIDE",
+                    location=_edge_loc(edge),
+                )
+            )
+    return out
+
+
+# -- B4 ------------------------------------------------------------------------------
+
+
+def check_b4(graph: Graph, topo: Topology) -> list[CheckFailure]:
+    """Cycles only through optional nodes (anchored at DECIDE/RECORD); revisits <= 1."""
+    out: list[CheckFailure] = []
+    policy = graph.cycle_policy
+    if policy.max_revisits_per_node > r.MAX_REVISITS_PER_NODE:
+        out.append(
+            CheckFailure(
+                check=C.B4,
+                message=f"max_revisits_per_node={policy.max_revisits_per_node} exceeds "
+                f"{r.MAX_REVISITS_PER_NODE}",
+            )
+        )
+    groups = topo.cyclic_groups()
+    if groups and not policy.allow_cycles:
+        out.append(
+            CheckFailure(check=C.B4, message=f"cycle(s) {_names(groups)} but allow_cycles is false")
+        )
+        return out
+    allowed = r.OPTIONAL_TYPES | r.CYCLE_ANCHOR_TYPES
+    for group in groups:
+        bad = sorted(n for n in group if topo.nodes[n].type not in allowed)
+        if bad:
+            out.append(
+                CheckFailure(
+                    check=C.B4, message=f"cycle {sorted(group)} passes through non-optional {bad}"
+                )
+            )
+    non_optional = {n for n, node in topo.nodes.items() if node.type not in r.OPTIONAL_TYPES}
+    for group in topo.cyclic_groups(non_optional):
+        if group <= {n for n in non_optional if topo.nodes[n].type in r.CYCLE_ANCHOR_TYPES}:
+            out.append(
+                CheckFailure(check=C.B4, message=f"cycle {sorted(group)} contains no optional node")
+            )
+    return out
+
+
+def _names(groups: list[set[str]]) -> list[list[str]]:
+    return [sorted(g) for g in groups]
+
+
+# -- B6 and B9 (conditions) -----------------------------------------------------------
+
+
+def check_conditions(graph: Graph, topo: Topology, vocabulary: Vocabulary) -> list[CheckFailure]:
+    """B6: every condition parses and its e.source_node literals are node IDs of this graph.
+    B9: a condition naming a non-active concept (reported by the parser as
+    `concept_not_active`)."""
+    out: list[CheckFailure] = []
+    for edge in graph.edges:
+        if edge.condition is None:
+            continue
+        loc = _edge_loc(edge)
+        try:
+            parse(edge.condition, vocabulary)
+        except ConditionError as e:
+            check = C.B9 if e.code == "concept_not_active" else C.B6
+            out.append(CheckFailure(check=check, message=f"condition: {e}", location=loc))
+            continue
+        for literal in _source_node_literals(edge.condition):
+            if literal not in topo.nodes:
+                out.append(
+                    CheckFailure(
+                        check=C.B6,
+                        message=f"e.source_node {literal!r} is not a node of this graph",
+                        location=loc,
+                    )
+                )
+    return out
+
+
+def _source_node_literals(condition: str) -> list[str]:
+    """String literals compared with `e.source_node` in an already-parsed condition.
+
+    Reads Python's syntax tree of the text only (no evaluation); `parse` has already
+    accepted the text, so the shape is known.
+    """
+    literals: list[str] = []
+    for node in ast.walk(ast.parse(condition, mode="eval")):
+        if not (
+            isinstance(node, ast.Compare)
+            and isinstance(node.left, ast.Attribute)
+            and node.left.attr == "source_node"
+        ):
+            continue
+        for right in node.comparators:
+            values = right.elts if isinstance(right, ast.List) else [right]
+            literals += [
+                v.value for v in values if isinstance(v, ast.Constant) and isinstance(v.value, str)
+            ]
+    return literals
+
+
+# -- B7 ------------------------------------------------------------------------------
+
+
+def check_b7(graph: Graph, vocabulary: Vocabulary, template_ids: Set[str]) -> list[CheckFailure]:
+    """Every ASSESS_REGION (covers, input) has a template, the schema ID matches its covers,
+    and the vocabulary can generate its output schema (incl. the side-crop variant)."""
+    out: list[CheckFailure] = []
+    for node in graph.nodes:
+        if not isinstance(node, AssessRegionNode):
+            continue
+        loc = node_location(node.id)
+        if node.prompt_template not in template_ids:
+            out.append(
+                CheckFailure(
+                    check=C.B7,
+                    message=f"template {node.prompt_template!r} not in the library",
+                    location=loc,
+                )
+            )
+        expected = r.OUTPUT_SCHEMA_PREFIX + r.COVERS_SEPARATOR.join(node.covers)
+        if node.output_schema != expected:
+            out.append(
+                CheckFailure(
+                    check=C.B7,
+                    message=f"output_schema {node.output_schema!r}, expected {expected!r}",
+                    location=loc,
+                )
+            )
+        if node.input not in r.INPUT_CROP_SIDES:
+            continue  # unknown input: reported by B1
+        try:
+            vocabulary.region_output_schema(node.covers, crop_side=r.INPUT_CROP_SIDES[node.input])
+        except (KeyError, ValueError) as e:
+            out.append(
+                CheckFailure(
+                    check=C.B7,
+                    message=f"no output schema for covers {node.covers} with input "
+                    f"{node.input!r}: {e}",
+                    location=loc,
+                )
+            )
+    return out
+
+
+# -- B9 ------------------------------------------------------------------------------
+
+
+def check_b9(
+    graph: Graph, topo: Topology, vocabulary: Vocabulary, *, require_vocabulary_hash: bool
+) -> list[CheckFailure]:
+    """Active concepts in ZOOM/PROBE parameters and edge text; the vocabulary hash.
+    (Concepts in conditions: `check_conditions`.)"""
+    out: list[CheckFailure] = []
+    for node in graph.nodes:
+        if isinstance(node, ZoomNode | ProbeNode):
+            status = _status(vocabulary, node.concept)
+            if status is not ConceptStatus.ACTIVE:
+                out.append(
+                    CheckFailure(
+                        check=C.B9,
+                        message=f"{node.type.value} concept {node.concept!r} is "
+                        f"{'unknown' if status is None else status.value}, not active",
+                        location=node_location(node.id),
+                    )
+                )
+
+    identifiers = {t.value for t in NodeType} | r.RELATIONS | r.VARIANT_CODES | set(topo.nodes)
+    for edge in graph.edges:
+        for text in (edge.guidance, edge.pitfalls):
+            for token in _CAPS_TOKEN.findall(text or ""):
+                problem = _text_token_problem(token, vocabulary, identifiers)
+                if problem:
+                    out.append(CheckFailure(check=C.B9, message=problem, location=_edge_loc(edge)))
+
+    out += _vocabulary_hash(graph, vocabulary, require=require_vocabulary_hash)
+    return out
+
+
+def _text_token_problem(token: str, vocabulary: Vocabulary, identifiers: set[str]) -> str | None:
+    """Decision 0009 (Q6h): a vocabulary concept ID that is not active, or an all-caps token
+    with an underscore that names no concept or graph identifier; other caps tokens pass."""
+    status = _status(vocabulary, token)
+    if status is not None:
+        if status in _NAMEABLE_STATUSES:
+            return None
+        return f"edge text names {token!r}, which is {status.value}, not active"
+    if "_" in token and token not in identifiers:
+        return f"edge text names unknown concept {token!r}"
+    return None
+
+
+def _status(vocabulary: Vocabulary, concept_id: str) -> ConceptStatus | None:
+    try:
+        return vocabulary.concept(concept_id).status
+    except KeyError:
+        return None
+
+
+def _vocabulary_hash(graph: Graph, vocabulary: Vocabulary, *, require: bool) -> list[CheckFailure]:
+    recorded = graph.vocabulary_sha256
+    if recorded is None:
+        if require:
+            return [CheckFailure(check=C.B9, message="vocabulary_sha256 is not recorded")]
+        return []
+    try:
+        actual = vocabulary.sha256
+    except VocabularyError:
+        return [
+            CheckFailure(
+                check=C.B9,
+                message="cannot verify vocabulary_sha256: vocabulary not loaded from a file",
+            )
+        ]
+    if recorded != actual:
+        return [
+            CheckFailure(
+                check=C.B9,
+                message=f"vocabulary_sha256 {recorded[:12]}... != vocabulary file {actual[:12]}...",
+            )
+        ]
+    return []

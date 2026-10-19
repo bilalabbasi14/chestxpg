@@ -1,0 +1,259 @@
+"""Transition loop: state init, NEXT / TRIGGERS, revisit caps, refusal, purity, tracing
+(spec §4.2-4.3, §12.3; decisions 0006, 0007, 0009)."""
+
+import pytest
+
+from chestxpg.enums import Arm, Outcome, RegionStatus, Split
+from chestxpg.executor import ExecutorConfig, GraphNotRunnableError, StudyInput, execute
+from chestxpg.graph import NodeType, graph_sha256
+from chestxpg.vocab import Vocabulary
+from tests.fakes.backends import make_backends
+from tests.fakes.runners import RUNNER_TYPES, ScriptedRunners, Visit
+from tests.fakes.tracer import InMemoryTracer
+from tests.unit.executor.conftest import (
+    AIR_LEAK_RIGHT,
+    BACKBONE_PATH,
+    STUDY,
+    Run,
+    edge_of,
+    graph_data,
+    make_graph,
+)
+
+# ---------------------------------------------------------------------------
+# START -> END
+# ---------------------------------------------------------------------------
+
+
+def test_backbone_runs_start_to_end_and_path_matches_the_graph(vocab: Vocabulary) -> None:
+    run = Run(vocab)
+
+    assert run.path == BACKBONE_PATH
+    edges = {(e.source, e.target) for e in run.graph.edges}
+    for a, b in zip(run.path, run.path[1:], strict=False):
+        assert (a, b) in edges
+    assert [s.step for s in run.state.path] == list(range(len(BACKBONE_PATH)))
+    assert all(s.outcome is Outcome.OK for s in run.state.path)
+    assert run.state.report is not None and run.state.report.text == "fake report"
+    assert run.state.failures == []
+
+
+def test_state_initialised_from_study_and_graph(vocab: Vocabulary) -> None:
+    run = Run(vocab)
+    first = run.runners.seen_states[0]  # state handed to the first runner (quality)
+
+    assert list(first.regions) == ["lung_right", "lung_left", "pleura", "heart"]  # coverage list
+    assert {r.status for r in first.regions.values()} == {RegionStatus.PENDING}
+    assert (first.study_id, first.split, first.arm, first.run) == (
+        "study-1",
+        Split.DEV,
+        Arm.D,
+        None,
+    )
+    assert first.graph_id == run.graph.graph_id
+    assert first.image_ref == "img-1"
+
+
+def test_arm_f_run_number_carried_into_state(vocab: Vocabulary) -> None:
+    study = StudyInput(study_id="s", split=Split.DEV, arm=Arm.F, run=2, image_ref="i")
+    runners = ScriptedRunners()
+    state = execute(
+        make_graph(),
+        study,
+        vocabulary=vocab,
+        backends=make_backends(),
+        tracer=InMemoryTracer(),
+        runners=runners.registry(),
+    )
+
+    assert (state.arm, state.run) == (Arm.F, 2)
+
+
+@pytest.mark.integrity
+def test_all_regions_initialised_before_the_first_condition(vocab: Vocabulary) -> None:
+    """Decision 0006: region_status() of a region missing from state is an error."""
+    data = graph_data()
+    edge_of(data, "assess_lung_right", "zoom_lung_right")["condition"] = (
+        "region_status('heart')=='pending'"
+    )
+    run = Run(vocab, make_graph(data))
+
+    assert "zoom_lung_right" in run.path  # evaluated true on the first condition
+    assert run.state.failures == []
+
+
+# ---------------------------------------------------------------------------
+# TRIGGERS
+# ---------------------------------------------------------------------------
+
+
+def test_trigger_fires_when_its_condition_holds(vocab: Vocabulary) -> None:
+    runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
+    run = Run(vocab, runners=runners)
+
+    assert run.path[2:5] == ["assess_lung_right", "zoom_lung_right", "decide_lung_right"]
+
+
+def test_trigger_does_not_fire_when_its_condition_is_false(vocab: Vocabulary) -> None:
+    assert "zoom_lung_right" not in Run(vocab).path
+
+
+def test_only_the_first_true_trigger_in_edge_order_fires(vocab: Vocabulary) -> None:
+    data = graph_data()
+    data["nodes"].append(
+        {"id": "zoom_two", "type": "ZOOM", "crop": "crop:right", "concept": "AIR_LEAK"}
+    )
+    data["edges"] += [
+        {
+            "source": "assess_lung_right",
+            "target": "zoom_two",
+            "relation": "TRIGGERS",
+            "condition": "count(e.concept=='AIR_LEAK') >= 0",
+        },
+        {"source": "zoom_two", "target": "decide_lung_right", "relation": "NEXT"},
+    ]
+    runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
+    run = Run(vocab, make_graph(data), runners=runners)
+
+    assert "zoom_lung_right" in run.path  # first in edge order, also true
+    assert "zoom_two" not in run.path
+
+
+# ---------------------------------------------------------------------------
+# revisit cap
+# ---------------------------------------------------------------------------
+
+
+def _probe_loop(vocab: Vocabulary, max_revisits: int) -> Run:
+    from tests.fakes.backends import ScriptedController
+    from tests.unit.executor.conftest import PLEURAL_FLUID
+
+    data = graph_data()
+    data["cycle_policy"]["max_revisits_per_node"] = max_revisits
+    runners = ScriptedRunners({"assess_pleura": [Visit(evidence=[PLEURAL_FLUID])]})
+    return Run(
+        vocab, make_graph(data), runners=runners, controller=ScriptedController(["probe_pleura"])
+    )
+
+
+def test_revisit_cap_bounds_the_probe_loop(vocab: Vocabulary) -> None:
+    run = _probe_loop(vocab, max_revisits=1)
+
+    assert run.path.count("probe_pleura") == 1
+    assert run.path.count("decide_pleura") == 2  # 1 visit + 1 revisit
+    assert run.path[-1] == "end"
+
+
+def test_no_revisits_means_the_loop_is_never_entered(vocab: Vocabulary) -> None:
+    run = _probe_loop(vocab, max_revisits=0)
+
+    assert "probe_pleura" not in run.path
+    assert run.path.count("decide_pleura") == 1
+
+
+# ---------------------------------------------------------------------------
+# refusal, purity
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integrity
+@pytest.mark.parametrize("field", ["max_calls", "reserved_for_guaranteed"])
+def test_placeholder_budget_is_refused_before_any_call(vocab: Vocabulary, field: str) -> None:
+    data = graph_data()
+    data["budget"][field] = "<set from P0>"
+    runners = ScriptedRunners()
+    tracer = InMemoryTracer()
+
+    with pytest.raises(GraphNotRunnableError, match="placeholder"):
+        execute(
+            make_graph(data),
+            STUDY,
+            vocabulary=vocab,
+            backends=make_backends(),
+            tracer=tracer,
+            runners=runners.registry(),
+        )
+    assert runners.visits == []
+    assert (tracer.calls, tracer.decisions, tracer.studies) == ([], [], [])
+
+
+def test_missing_runner_for_a_node_type_is_refused(vocab: Vocabulary) -> None:
+    runners = ScriptedRunners()
+    registry = runners.registry([t for t in RUNNER_TYPES if t is not NodeType.PROBE])
+
+    with pytest.raises(GraphNotRunnableError, match="PROBE"):
+        execute(
+            make_graph(),
+            STUDY,
+            vocabulary=vocab,
+            backends=make_backends(),
+            tracer=InMemoryTracer(),
+            runners=registry,
+        )
+
+
+def test_execute_without_runners_needs_7b(vocab: Vocabulary) -> None:
+    with pytest.raises(NotImplementedError, match="7b"):
+        execute(
+            make_graph(), STUDY, vocabulary=vocab, backends=make_backends(), tracer=InMemoryTracer()
+        )
+
+
+@pytest.mark.integrity
+def test_graph_and_vocabulary_are_never_mutated(vocab: Vocabulary) -> None:
+    graph = make_graph()
+    before_graph = graph.model_dump(mode="json")
+    before_vocab = (
+        vocab.sha256,
+        [vocab.concept(c) for c in vocab.concept_ids()],
+        [vocab.question_set(r) for r in vocab.region_ids()],
+    )
+    runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
+
+    Run(vocab, graph, runners=runners)
+
+    assert graph.model_dump(mode="json") == before_graph
+    assert (
+        vocab.sha256,
+        [vocab.concept(c) for c in vocab.concept_ids()],
+        [vocab.question_set(r) for r in vocab.region_ids()],
+    ) == before_vocab
+
+
+# ---------------------------------------------------------------------------
+# tracing (§12.3)
+# ---------------------------------------------------------------------------
+
+
+def test_every_call_is_traced_and_counted(vocab: Vocabulary) -> None:
+    run = Run(vocab, config=ExecutorConfig(run_id="run-7"))
+    steps = {s.node_id: s.step for s in run.state.path}
+
+    assert len(run.tracer.calls) == run.state.budget.calls_used == 8
+    for record in run.tracer.calls:
+        assert record.run_id == "run-7"
+        assert record.graph_hash == graph_sha256(run.graph)
+        assert record.vocabulary_hash == vocab.sha256
+        assert record.study_hash == "study-1"
+        assert record.step == steps[record.node_id]
+    assert len({r.call_id for r in run.tracer.calls}) == 8
+    assert run.state.budget.tokens_in == 8 * 10
+    assert run.state.budget.tokens_out == 8 * 5
+
+
+def test_one_study_record_with_totals(vocab: Vocabulary) -> None:
+    run = Run(vocab)
+    (study,) = run.tracer.studies
+
+    assert study.final_state == run.state
+    assert study.path == run.state.path
+    assert study.totals.calls == 8
+    assert study.report_versions == [run.state.report]
+
+
+def test_path_step_carries_the_nodes_last_call_id(vocab: Vocabulary) -> None:
+    run = Run(vocab)
+    by_node = {r.node_id: r.call_id for r in run.tracer.calls}
+
+    for step in run.state.path:
+        assert step.call_id == by_node.get(step.node_id)

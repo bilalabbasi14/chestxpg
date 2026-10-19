@@ -1,25 +1,38 @@
-"""Restricted condition language (spec §3.3). No LLM evaluates conditions."""
+"""Restricted condition language (spec §3.3). No LLM evaluates conditions (§4.3).
 
-from pydantic import BaseModel, ConfigDict
+Conditions are parsed into the language's own tree (`_parser`) and interpreted
+(`_interpreter`); no Python code is ever executed. Grammar and draft predicate set:
+`_grammar` and decision 0006.
+"""
 
+from pydantic import BaseModel, ConfigDict, PrivateAttr
+
+from chestxpg.conditions import _nodes
+from chestxpg.conditions._parser import parse_tree
 from chestxpg.graph.models import Budget
 from chestxpg.state.models import State
 from chestxpg.vocab.vocabulary import Vocabulary
 
 
 class Condition(BaseModel):
-    """A parsed edge condition. Phase 0 keeps only the source text; the AST comes later."""
+    """A parsed edge condition: the source text plus its checked tree.
+
+    Only `parse` sets the tree; a `Condition` built directly cannot be evaluated.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     source: str
+    _tree: _nodes.Node | None = PrivateAttr(default=None)
 
 
 def parse(text: str, vocabulary: Vocabulary) -> Condition:
-    """Parse `text`; concept literals must be IDs in the vocabulary (spec §3.3, B6, B9)."""
-    # DRAFT(spec§20#10): the predicate set is open; parse accepts whatever set is fixed at
-    # the seed-graph stage.
-    raise NotImplementedError
+    """Parse and check `text` (spec §3.3, B6, B9). Raises `ConditionError` naming the problem:
+    unknown function, field, operator or syntax; a concept that is not active (OTHER is
+    allowed); a region not in the vocabulary; an invalid enum value; a type error."""
+    condition = Condition(source=text)
+    condition._tree = parse_tree(text, vocabulary)
+    return condition
 
 
 def evaluate(condition: Condition, state: State, *, budget: Budget) -> bool:

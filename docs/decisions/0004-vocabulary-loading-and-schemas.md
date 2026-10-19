@@ -1,0 +1,125 @@
+# 0004 — Vocabulary loading, validation and schema generation
+
+- **Date:** 2026-10-19
+- **Status:** draft
+- **Spec:** §3.2, §3.4 B9, §4.1, §4.5, §7.2, §12.3 "Vocabulary tooling", §12.4; vocab `hard_rules`; D3, D12, D13
+
+## Context
+§12.3 asks for a loader that validates the vocabulary, generates per-region question sets
+and JSON schemas, and computes the vocabulary hash. The spec does not fix the shape of the
+`region_findings_v2` output, how merged regions and side crops combine question sets and
+schemas, where `absent` may appear in a VLM answer, or the full list of validation checks.
+The Phase 0 interface (decision 0002) could not express the merged-region union, the
+side-crop variant or the inverse map, so additive methods were needed.
+
+## Decision
+**Additive interface** (`chestxpg.vocab`; Phase 0 signatures unchanged):
+- `Vocabulary.merged_question_set(covers) -> MergedQuestionSet(regions, finding_concepts, yes_no_concepts)`.
+- `Vocabulary.region_output_schema(covers, *, crop_side: Side | None = None)`.
+- `Vocabulary.inverse_map(evaluator) -> dict[str, list[str]]` (a copy of the file's table).
+- `VocabularyError(ValueError)` with `problems: tuple[VocabularyProblem(code, message), ...]`.
+  `Vocabulary.__init__` validates, so every instance is valid; all problems are collected
+  before raising (structure first: content checks run only on a well-formed file).
+- `concept()` and `question_set()` raise `KeyError` for unknown IDs; lists keep file order.
+
+**Question sets (D12).** Findings list = the region's `asks` + `OTHER`; yes/no questions =
+asked concepts with `pertinent_negative.value` true. The **merged** set (§3.2 union) is
+de-duplicated by concept, ordered by `covers` then `asks`, `OTHER` last. Empty or repeated
+`covers` is a `ValueError`.
+
+**Output schema** `region_findings_v2:<covers>` (JSON Schema 2020-12), marked
+`# DRAFT(spec§3.2): region_findings_v2 shape undefined; revisit when templates are written on PILOT`
+in `vocab/_generate.py`:
+```
+{findings: [anyOf per (covered region, asked concept) | OTHER per covered region],
+ yes_no:   [anyOf per (covered region, asked pertinent-negative concept)]}
+```
+- Findings item: `region` (const), `concept` (const), `assertion` = the concept's
+  `assertions` **minus `absent`**, `side` = concept sides ∩ the region's `sides_allowed`
+  (`{n/a}` if side is not applicable), `zone` = concept zone values (`n/a` only if zone is
+  not applicable), `severity` = `"n/a"` only (D13: no scale approved). All fields required;
+  no extra fields anywhere.
+- **`absent` comes only from the yes/no block** (§4.5, D3, D12): the answer is one of the
+  concept's `assertions`, so `absent` exists only for an explicitly asked pertinent-negative
+  concept. Answers need not be complete: an unanswered question yields no entry, not a
+  parse failure.
+- Merged regions use per-(region, concept) branches, so `side` follows the item's region.
+  A merged lung node reports bilateral edema as two entries (right, left), which RECORD
+  merges under R6 — the intended behaviour.
+- **Side-crop variant:** `side` is restricted to `{crop_side}`. `crop_side` must be
+  `right` or `left` (crops are named by patient side, §3.2) and allowed in every covered
+  region; a crop that leaves an asked concept without a side is rejected (`ValueError`).
+- `OTHER`: `region` (always required: one branch per region, so the file's
+  `region_required` is not read), `other_text` (non-empty string; the 8-token limit stays a
+  runtime check, decision 0001), `assertion` from `constraints.assertions` minus `absent`
+  (R2, enforced even if the file were wrong), optional `side` within the region's sides —
+  optional because the file's `constraints.side_optional` says so (read, not assumed). No
+  zone or severity.
+
+**OTHER found by status.** The loader identifies `OTHER` as the single concept with
+`status: other`, not by ID: decision 0002 lets `vocab` import only `enums`, so it cannot
+import `OTHER_CONCEPT_ID` from `state`. The integrity test
+`tests/integration/test_vocab_enums.py` ties that ID to the status.
+
+**Hard rules.** The vocabulary IDs R1–R7 are canonical in code. The check requires exactly
+one rule per prefix `R1_` … `R7_` (`HARD_RULE_PREFIXES`, `vocab/_checks.py`). The prefixes
+are treated as schema, like `OTHER_CONCEPT_ID`. Their numbering differs from the numbered
+list in spec §4.5 (§4.5: 3 = writer negatives, 4 = No Finding / `study_normal`, 5 =
+bilateral merge, 6 = owner region; vocab: R3 = negative provenance, R4 = verifier no
+additions, R5 = no "no finding", R6 = bilateral merge, R7 = side never guessed). Code,
+tests and logs cite the vocabulary IDs.
+
+**Label evaluator literal.** `LABEL_EVALUATOR = "chexbert"` (`vocab/_checks.py`) names the
+evaluator mapping whose `all_labels`, `gate_labels` and `inverse_map` the concepts'
+`chexpert_label` field refers to. It is a file key, not a label.
+
+**Validation checks** (problem codes). Requested: `duplicate_concept_id`,
+`owner_region_unknown`, `asks_not_active`, `chexpert_label_unknown`,
+`gate_labels_not_subset`, `inverse_map_inconsistent`, `other_missing`,
+`other_allows_absent`, `limitation_sentence_missing`, `hard_rules_missing`,
+`enum_mismatch`. Added (approved in the plan): `duplicate_key` (YAML duplicate mapping
+keys, which `safe_load` would silently drop), `pertinent_negative_missing` (no silent
+`false` default), `asks_duplicate`, `secondary_region_unknown`, `value_not_in_enum`,
+`side_intersection_empty`. Added during implementation: `yaml_invalid`,
+`structure_invalid`, `active_field_missing` (an active concept without `assertions`,
+`side` or `zone`, or an applicable side/zone without values), `assertions_absent_only`
+(an active concept whose findings entry would have no assertion), `hard_rules_duplicate`,
+`other_duplicate`, `other_constraints_missing`; `hash_unavailable` for `sha256` on a
+vocabulary built without file bytes. `value_not_in_enum` checks against the code enums
+(`chestxpg.enums`), not the file's own `enums`, so a file-enum mismatch is reported once
+as `enum_mismatch`. Each check has a fixture in `tests/fixtures/vocab/` or a mutation test
+in `tests/unit/vocab/test_load_validate.py`; each invalid fixture breaks exactly one check.
+
+**Hash and line endings.** `Vocabulary.sha256` hashes the raw file bytes (decision 0003).
+`.gitattributes` (`* text=auto eol=lf`, `docs/spec/** -text`, `tests/fixtures/** -text`)
+keeps checked-out bytes identical on every platform; without it, a Windows checkout with
+`core.autocrlf=true` had CRLF endings and a different hash. An integrity test pins the spec
+vocabulary's hash to its entry in `docs/spec/SHA256SUMS`.
+
+**Note for the executor (out of scope here).** A findings-list `present_*` entry and a
+yes/no `absent` answer for the same concept in the same call is a conflict for the
+verifier (§5.4), not two independent entries.
+
+## Alternatives considered
+- Concept-level schema union (one branch per concept across `covers`) — `side` could not
+  depend on the region, so a right-lung item could claim `left`.
+- `absent` allowed in the findings list for every concept, or for pertinent negatives
+  only — `absent` would no longer require an explicit question (§4.5, D3).
+- Requiring an answer to every yes/no question — a single missing answer would make the
+  whole call a parse failure (§5.2) and mark the region `not_assessed`.
+- Side crop as a separate method — the keyword argument keeps one schema entry point and
+  existing calls unchanged.
+- `OTHER` identified by `OTHER_CONCEPT_ID` — would make `vocab` import `state`.
+- Value checks against the file's enums — one enum edit would be reported twice.
+
+## Consequences
+- Templates (M3, PILOT): fix the `region_findings_v2` shape and drop the `spec§3.2`
+  marker in `vocab/_generate.py`, or record the change here.
+- The executor parses VLM output with these schemas, creates `absent` entries only from
+  yes/no answers, and hands findings/yes-no conflicts to the verifier.
+- Validator B7/B9 and E10/E12 use `region_output_schema(covers, crop_side=...)` and
+  `active_concept_ids()`; graph `input` names still need a mapping to `crop_side`
+  (decision 0003 open item 1).
+- When the vocabulary is frozen (M2b), re-run the integrity tests; the hash pin follows
+  `docs/spec/SHA256SUMS`.
+- A severity scale approved under D13 changes the `severity` enum and its tests.

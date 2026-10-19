@@ -1,0 +1,7 @@
+assess_region:lung_right
+assess_region:lung_left
+assess_region:pleura
+assess_region:heart
+assess_region:lung_right+lung_left
+assess_region:pleura:crop_right
+assess_region:pleura:crop_left

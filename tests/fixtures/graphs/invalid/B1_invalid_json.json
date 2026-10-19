@@ -1,0 +1,105 @@
+{
+  "budget": {
+    "max_calls": 40,
+    "reserved_for_guaranteed": 12
+  },
+  "coverage_list": [
+    "lung_right",
+    "lung_left",
+    "pleura",
+    "heart"
+  ],
+  "cycle_policy": {
+    "allow_cycles": true,
+    "max_revisits_per_node": 1
+  },
+  "edges": [
+    {
+      "relation": "NEXT",
+      "source": "start",
+      "target": "quality"
+    },
+    {
+      "relation": "NEXT",
+      "source": "quality",
+      "target": "assess_lung_right"
+    },
+    {
+      "relation": "NEXT",
+      "source": "assess_lung_right",
+      "target": "decide_lung_right"
+    },
+    {
+      "condition": "any(e.concept=='AIR_LEAK' and e.side=='right' and e.assertion=='indeterminate')",
+      "guidance": "Re-examine the right lung for air leak on the right crop before recording.",
+      "pitfalls": "Do not change an entry unless an independent read agrees.",
+      "relation": "TRIGGERS",
+      "source": "assess_lung_right",
+      "target": "zoom_lung_right"
+    },
+    {
+      "relation": "NEXT",
+      "source": "zoom_lung_right",
+      "target": "decide_lung_right"
+    },
+    {
+      "relation": "OPTION",
+      "source": "decide_lung_right",
+      "target": "assess_lung_left"
+    },
+    {
+      "relation": "NEXT",
+      "source": "assess_lung_left",
+      "target": "decide_lung_left"
+    },
+    {
+      "relation": "OPTION",
+      "source": "decide_lung_left",
+      "target": "assess_pleura"
+    },
+    {
+      "relation": "NEXT",
+      "source": "assess_pleura",
+      "target": "decide_pleura"
+    },
+    {
+      "condition": "any(e.concept=='PLEURAL_FLUID' and e.assertion=='indeterminate')",
+      "guidance": "If pleural fluid is uncertain, prefer a repeated read.",
+      "relation": "OPTION",
+      "source": "decide_pleura",
+      "target": "probe_pleura"
+    },
+    {
+      "relation": "NEXT",
+      "source": "probe_pleura",
+      "target": "decide_pleura"
+    },
+    {
+      "relation": "OPTION",
+      "source": "decide_pleura",
+      "target": "assess_heart"
+    },
+    {
+      "relation": "NEXT",
+      "source": "assess_heart",
+      "target": "decide_heart"
+    },
+    {
+      "relation": "OPTION",
+      "source": "decide_heart",
+      "target": "verify"
+    },
+    {
+      "relation": "NEXT",
+      "source": "verify",
+      "target": "generate"
+    },
+    {
+      "relation": "NEXT",
+      "source": "generate",
+      "target": "final"
+    },
+    {
+      "relation": "NEXT",
+      "source": "final",
+      "target": 

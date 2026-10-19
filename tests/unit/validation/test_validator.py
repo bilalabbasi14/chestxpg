@@ -1,0 +1,270 @@
+"""Validator behaviour beyond the fixture matrix (spec §3.4, §3.2, §7.4; decision 0009)."""
+
+import json
+from typing import Any
+
+import pytest
+import yaml
+
+from chestxpg.validation import CheckFailure, CheckId, ValidationResult, validate, validate_file
+from chestxpg.vocab import Vocabulary
+from tests.unit.validation.conftest import (
+    INVALID_DIR,
+    VALID_DIR,
+    VOCAB_PATH,
+    backbone_data,
+    failed_checks,
+    find_edge,
+    find_node,
+    graph_from,
+)
+
+C = CheckId
+ZOOM_EDGE = ("assess_lung_right", "zoom_lung_right")
+
+
+def _validate(
+    data: dict[str, Any], vocab: Vocabulary, templates: frozenset[str], **kw: Any
+) -> ValidationResult:
+    return validate(graph_from(data), vocab, templates, **kw)
+
+
+def _with_guidance(text: str) -> dict[str, Any]:
+    data = backbone_data()
+    find_edge(data, *ZOOM_EDGE)["guidance"] = text
+    return data
+
+
+# ---------------------------------------------------------------------------
+# result object
+# ---------------------------------------------------------------------------
+
+
+def test_ok_reflects_failures() -> None:
+    assert ValidationResult(failed=[]).ok is True
+    assert ValidationResult(failed=[CheckFailure(check=C.B1, message="x")]).ok is False
+
+
+def test_collects_all_failures_not_just_the_first(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    data = backbone_data()
+    find_edge(data, "start", "quality")["relation"] = "FOLLOWS"  # B1
+    find_edge(data, *ZOOM_EDGE)["guidance"] = "Air leak shows in 30% of reads."  # B8
+    find_node(data, "final")["variant"] = "F5_no_provenance"  # I4
+
+    assert failed_checks(_validate(data, vocab, templates)) == {C.B1, C.B8, C.I4}
+
+
+def test_skipped_checks_are_reported_as_skipped(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    """Without one START and one END the path checks cannot run; they are listed, not passed."""
+    result = validate_file(INVALID_DIR / "B2_missing_end.json", vocab, templates)
+
+    assert failed_checks(result) == {C.B2}
+    assert {s.check for s in result.skipped} == {C.I1, C.I2, C.I4, C.B5}
+    assert all(s.reason for s in result.skipped)
+    assert not result.ok
+
+
+def test_failure_locations_name_the_node_or_edge(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    data = backbone_data()
+    find_node(data, "assess_heart")["prompt_template"] = "assess_region:nowhere"
+    find_edge(data, "verify", "generate")["relation"] = "FOLLOWS"
+    result = _validate(data, vocab, templates)
+
+    locations = {(f.check, f.location) for f in result.failed}
+    assert (C.B7, "node:assess_heart") in locations
+    assert (C.B1, "edge:verify->generate") in locations
+
+
+def test_i3_cannot_fire_for_a_model_valid_graph(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    """The schema has no image field for GENERATE_REPORT; I3 fires via validate_file only."""
+    assert C.I3 not in failed_checks(_validate(backbone_data(), vocab, templates))
+
+
+# ---------------------------------------------------------------------------
+# B5 worst-case calls (cost table, decision 0009)
+# ---------------------------------------------------------------------------
+# backbone worst walk: QC 1 + 4 x ASSESS 2 + ZOOM 1 + DECIDE 2 x 5 (pleura decision twice,
+# once around the PROBE loop) + PROBE 3 + VERIFY 1 + GENERATE 1 + FINAL_CHECK F1 3 = 28
+
+
+@pytest.mark.parametrize(
+    ("edit", "worst"),
+    [
+        (lambda d: None, 28),
+        (lambda d: find_node(d, "final").update(variant="F2_flag_only"), 26),
+        (lambda d: find_node(d, "final").update(variant="F3_no_laterality"), 28),
+        (lambda d: find_node(d, "final").update(variant="F4_two_regenerations"), 30),
+        (lambda d: find_node(d, "probe_pleura").update(k=5), 30),
+        (lambda d: find_node(d, "assess_heart").update(max_calls=4), 30),
+    ],
+    ids=["backbone-F1", "F2", "F3", "F4", "probe-k5", "assess-max-calls-4"],
+)
+def test_call_cap_boundary_is_the_worst_case_walk(
+    vocab: Vocabulary, templates: frozenset[str], edit: Any, worst: int
+) -> None:
+    data = backbone_data()
+    edit(data)
+    data["budget"] = {"max_calls": worst, "reserved_for_guaranteed": 0}
+    assert C.B5 not in failed_checks(_validate(data, vocab, templates))
+
+    data["budget"] = {"max_calls": worst - 1, "reserved_for_guaranteed": 0}
+    assert C.B5 in failed_checks(_validate(data, vocab, templates))
+
+
+def test_merged_and_split_graphs_count_their_own_nodes(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    for name, worst in [("merged_lungs", 24), ("split_pleura", 32)]:
+        path = VALID_DIR / f"{name}.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["budget"] = {"max_calls": worst, "reserved_for_guaranteed": 0}
+        assert C.B5 not in failed_checks(_validate(data, vocab, templates)), name
+        data["budget"] = {"max_calls": worst - 1, "reserved_for_guaranteed": 0}
+        assert C.B5 in failed_checks(_validate(data, vocab, templates)), name
+
+
+def test_placeholder_reserve_is_not_part_of_b5(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    data = backbone_data()
+    data["budget"]["reserved_for_guaranteed"] = "<computed>"
+
+    assert C.B5 not in failed_checks(_validate(data, vocab, templates))
+
+
+# ---------------------------------------------------------------------------
+# B9 vocabulary hash (require_vocabulary_hash)
+# ---------------------------------------------------------------------------
+
+
+def test_missing_vocabulary_hash_passes_unless_required(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    data = backbone_data()
+    data["vocabulary_sha256"] = None
+
+    assert _validate(data, vocab, templates).ok
+    required = _validate(data, vocab, templates, require_vocabulary_hash=True)
+    assert failed_checks(required) == {C.B9}
+
+
+def test_set_hash_is_always_compared(vocab: Vocabulary, templates: frozenset[str]) -> None:
+    data = backbone_data()
+    data["vocabulary_sha256"] = "f" * 64
+
+    assert failed_checks(_validate(data, vocab, templates)) == {C.B9}
+
+
+def test_hash_cannot_be_verified_without_vocabulary_file_bytes(
+    templates: frozenset[str],
+) -> None:
+    from_mapping = Vocabulary(yaml.safe_load(VOCAB_PATH.read_text(encoding="utf-8")))
+
+    result = _validate(backbone_data(), from_mapping, templates)
+    assert failed_checks(result) == {C.B9}
+    assert any("cannot verify" in f.message for f in result.failed)
+
+
+# ---------------------------------------------------------------------------
+# B9 concept IDs in edge text (decision 0009, Q6h)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Use ZOOM before DECIDE when TRIGGERS fire.",  # node types and relations
+        "Prefer ASSESS_REGION and GENERATE_REPORT order; switch V1 to V2 only after F2.",
+        "Re-examine the right lung for AIR_LEAK on the right crop.",  # active concept ID
+        "Re-examine NEXT and OPTION edges; OTHER entries stay as recorded.",
+    ],
+)
+def test_allowed_identifiers_in_edge_text(
+    vocab: Vocabulary, templates: frozenset[str], text: str
+) -> None:
+    assert _validate(_with_guidance(text), vocab, templates).ok
+
+
+@pytest.mark.parametrize(
+    ("text", "fragment"),
+    [
+        ("Re-examine the right lung for OLD_SCAR.", "OLD_SCAR"),  # in vocabulary, not active
+        ("Re-examine the right lung for CHEST_INFECTION.", "CHEST_INFECTION"),
+        ("Re-examine the right lung for HIDDEN_MASS.", "HIDDEN_MASS"),  # unknown concept
+    ],
+)
+def test_concept_ids_in_edge_text_must_be_active(
+    vocab: Vocabulary, templates: frozenset[str], text: str, fragment: str
+) -> None:
+    result = _validate(_with_guidance(text), vocab, templates)
+
+    assert failed_checks(result) == {C.B9}
+    assert any(fragment in f.message for f in result.failed)
+
+
+# ---------------------------------------------------------------------------
+# B8 draft linter (§7.4)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Re-examine the pleura for pleural fluid using the zoom crop.",  # §7.4 template shape
+        "Do not change the side unless an independent source agrees.",
+        "If the right lung read is uncertain, prefer a repeated read.",
+        "Re-examine the heart for big heart before recording.",
+    ],
+)
+def test_clean_edge_text_passes_the_linter(
+    vocab: Vocabulary, templates: frozenset[str], text: str
+) -> None:
+    assert C.B8 not in failed_checks(_validate(_with_guidance(text), vocab, templates))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Air leak is missed in 30% of reads.",  # numeric prior
+        "Re-examine twice; one in five reads miss air leak.",  # spelled-out prior
+        "Copy the read from study 4417203.",  # study-ID pattern
+        "Compare with case 12 first.",
+        "Check the hash 9f8e7d6c5b4a before reading.",
+        "Air leak is usually present at the right apex.",  # presence / prevalence
+        "Most patients have pleural fluid after surgery.",
+        "Pleural fluid is associated with air leak.",  # co-occurrence
+        "When pleural fluid is seen, expect a big heart.",
+        "Re-examine the right lung for old scar.",  # non-active display name
+        "Re-examine the right lung for scarring.",  # non-active synonym
+    ],
+)
+def test_blocked_edge_text_fails_b8(
+    vocab: Vocabulary, templates: frozenset[str], text: str
+) -> None:
+    assert failed_checks(_validate(_with_guidance(text), vocab, templates)) == {C.B8}
+
+
+def test_pitfalls_text_is_linted_too(vocab: Vocabulary, templates: frozenset[str]) -> None:
+    data = backbone_data()
+    find_edge(data, *ZOOM_EDGE)["pitfalls"] = "Air leak is usually present here."
+
+    assert failed_checks(_validate(data, vocab, templates)) == {C.B8}
+
+
+def test_dev_text_overlap_of_eight_tokens_fails_b8(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    # backbone guidance: "Re-examine the right lung for air leak on the right crop ..."
+    eight = ["Findings: the right lung for air leak on the scan."]
+    seven = ["Findings: the right lung for air leak on."]
+
+    assert C.B8 in failed_checks(_validate(backbone_data(), vocab, templates, dev_texts=eight))
+    assert C.B8 not in failed_checks(_validate(backbone_data(), vocab, templates, dev_texts=seven))

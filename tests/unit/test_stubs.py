@@ -18,16 +18,12 @@ from chestxpg.backends import (
 )
 from chestxpg.executor import execute
 from chestxpg.tracing import JsonlTracer, JsonlWriter
-from chestxpg.validation import ValidationResult, validate
 from chestxpg.viz import render
 
 X: Any = object()
 PATH = Path("unused")
 
 STUBS: dict[str, Callable[[], object]] = {
-    # validation
-    "validation.validate": lambda: validate(X, X, frozenset()),
-    "validation.ValidationResult.ok": lambda: ValidationResult(failed=[]).ok,
     # executor
     "executor.execute": lambda: execute(X, X, vocabulary=X, backends=X, tracer=X),
     # backends

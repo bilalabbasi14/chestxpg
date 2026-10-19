@@ -1,6 +1,6 @@
 """Procedural-graph models (schema 1.1), load/save and registry (spec §3.1-3.2)."""
 
-from chestxpg.graph.errors import GraphError, GraphFileError
+from chestxpg.graph.errors import GraphError, GraphFileError, RegistryError
 from chestxpg.graph.io import (
     canonical_json,
     check_graph_id,
@@ -30,9 +30,15 @@ from chestxpg.graph.models import (
     VerifyEvidenceNode,
     ZoomNode,
 )
-from chestxpg.graph.registry import GraphRegistry
+from chestxpg.graph.registry import (
+    DEFAULT_REGISTRY_DIR,
+    GraphRegistry,
+    GraphStatus,
+    RegistryEntry,
+)
 
 __all__ = [
+    "DEFAULT_REGISTRY_DIR",
     "AssessRegionNode",
     "Budget",
     "CyclePolicy",
@@ -45,12 +51,15 @@ __all__ = [
     "GraphError",
     "GraphFileError",
     "GraphRegistry",
+    "GraphStatus",
     "Node",
     "NodeType",
     "Placeholder",
     "ProbeNode",
     "QualityCheckNode",
     "RecordNode",
+    "RegistryEntry",
+    "RegistryError",
     "SecondReadNode",
     "Sha256Hex",
     "StartNode",

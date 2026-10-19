@@ -174,3 +174,8 @@ schema and the accessor share one function (`concept_side_enum`), and a test che
 they agree for every region, concept and crop of the fixture and of `vocab_v0.1.yaml`.
 `state.rules` uses it to check recorded sides and to decide which entries may be merged
 (decision 0005, "Review of PR #4").
+
+The `region_findings_v2` schema is **unchanged** by `yes_no_side` (decision 0005): yes/no
+items are still `{region, concept, answer}` with no side, and the VLM is asked the same
+question. `yes_no_side` only sets the side stored on the evidence entry built from a
+yes/no answer, which records the scope of the question.

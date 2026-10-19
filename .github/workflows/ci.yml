@@ -18,8 +18,9 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.11"
-  # Coverage floor. 0 during Phase 0 (interfaces only); raise to 80 after Phase 1.
-  COV_MIN: "0"
+  # Coverage floor for the unit/integration job (integrity tests excluded). Was 0 during
+  # Phase 0 (interfaces only); 80 now that the Phase 1 code exists.
+  COV_MIN: "80"
 
 jobs:
   lint:

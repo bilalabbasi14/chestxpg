@@ -4,9 +4,13 @@ The executor owns `state.path`, `state.budget` and `state.failures`; runners wri
 rest. Every model call a runner reports through its `NodeContext` is counted and traced.
 """
 
+import hashlib
+
+from chestxpg.backends.types import ControllerContext, GuidanceContext
 from chestxpg.conditions import evaluate
-from chestxpg.enums import Outcome, RegionStatus
-from chestxpg.executor._graph import PROCEED, GraphView
+from chestxpg.enums import FailureCode, Outcome, RegionStatus
+from chestxpg.executor import _decide as d
+from chestxpg.executor._graph import GraphView
 from chestxpg.executor._trace import TraceContext
 from chestxpg.executor.interface import (
     Backends,
@@ -16,9 +20,10 @@ from chestxpg.executor.interface import (
     NodeRunners,
     StudyInput,
 )
-from chestxpg.graph.models import Node, NodeType
+from chestxpg.graph.models import Edge, Node, NodeType
 from chestxpg.state.models import BudgetUsage, FailureRecord, PathStep, RegionState, State
 from chestxpg.state.rules import derive_study_normal
+from chestxpg.tracing.records import DecisionRecord
 from chestxpg.vocab.vocabulary import Vocabulary
 
 
@@ -59,6 +64,7 @@ class Attempt:
         self.state = initial_state(view, study)
         self.visits = {node_id: 0 for node_id in view.nodes}
         self._call_counter = 0
+        self._terms: list[str] | None = None
 
     # -- bookkeeping -------------------------------------------------------------------
 
@@ -175,7 +181,161 @@ class Attempt:
                 return edge.target
         return self._enter_mandatory(self.view.next_target(node.id))
 
+    # -- DECIDE (§4.3 two-step) --------------------------------------------------------
+
+    def _admissible_options(self, node: Node, failures: list[FailureRecord]) -> list[Edge]:
+        """Optional actions whose condition holds and whose target may be entered. A
+        revisit of the DECIDE node itself must also stay possible, or the loop back from
+        the option could not return."""
+        return [
+            e
+            for e in self.view.options(node.id)
+            if self._holds(e.source, e.target)
+            and self._can_enter(e.target)
+            and self._can_enter(node.id)
+        ]
+
+    def _controller_budget(self) -> int:
+        return self.calls_remaining()
+
     def _decide(self, node: Node) -> str:
-        """DECIDE without guidance yet: always `proceed`."""
-        self._commit(self.state.model_copy(deep=True), node, Outcome.OK, [], [], action=PROCEED)
-        return self._enter_mandatory(self.view.continuation(node.id))
+        step = self._step()
+        failures: list[FailureRecord] = []
+        options = self._admissible_options(node, failures)
+        admissible = [e.target for e in options] + [d.PROCEED]
+        calls: list[CallLog] = []
+        if len(admissible) == 1:  # only `proceed`: no guidance, no controller (§4.3)
+            chosen, advice_raw, suggested, discarded, input_hash = d.PROCEED, "", None, False, None
+        else:
+            chosen, advice_raw, suggested, discarded, input_hash = self._two_step(
+                node, step, admissible, calls, failures
+            )
+        adherence = None if suggested is None else chosen == suggested
+        self.trace.log_decision(
+            DecisionRecord(
+                run_id=self.trace.run_id,
+                study_hash=self.study.study_id,
+                step=step,
+                decision_node=node.id,
+                admissible=admissible,
+                guidance_input_hash=input_hash,
+                advice_text=advice_raw,
+                suggested_action=suggested,
+                chosen_action=chosen,
+                adherence=adherence,
+                discarded=discarded,
+            )
+        )
+        self._commit(
+            self.state.model_copy(deep=True), node, Outcome.OK, calls, failures, action=chosen
+        )
+        if chosen == d.PROCEED:
+            return self._enter_mandatory(self.view.continuation(node.id))
+        return chosen
+
+    def _two_step(
+        self,
+        node: Node,
+        step: int,
+        admissible: list[str],
+        calls: list[CallLog],
+        failures: list[FailureRecord],
+    ) -> tuple[str, str, str | None, bool, str]:
+        """Guidance LLM on the 2-hop subgraph, then the controller (PG two-step)."""
+        summary = d.state_summary(self.state)
+        g_ctx = GuidanceContext(
+            call_id=self.new_call_id(),
+            template_id=d.GUIDANCE_TEMPLATE_ID,
+            state_summary=summary,
+            recent_steps=self.state.path[-3:],  # w = 3 (§4.3)
+            subgraph_hops=self.view.subgraph_hops(node.id),  # h = 2
+            decoding=d.DECODING,
+        )
+        input_hash = _hash(g_ctx.model_dump_json())
+        try:
+            g_resp = self.backends.guidance.generate(g_ctx)
+            advice_raw = g_resp.advice_text
+            calls.append(
+                CallLog(
+                    g_ctx.call_id, d.GUIDANCE_TEMPLATE_ID, input_hash, advice_raw, None, g_resp.meta
+                )
+            )
+        except Exception as e:  # §5.2: guidance call fails -> empty advice
+            advice_raw = ""
+            calls.append(
+                CallLog(
+                    g_ctx.call_id,
+                    d.GUIDANCE_TEMPLATE_ID,
+                    input_hash,
+                    "",
+                    None,
+                    d.FAILED_CALL_META,
+                    Outcome.ERROR,
+                )
+            )
+            failures.append(self._failure(step, node, FailureCode.GUIDANCE_FAIL, repr(e)))
+
+        suggested = d.suggested_action(advice_raw)
+        discarded = bool(advice_raw) and d.asserts_finding(advice_raw, self._finding_terms())
+        advice = advice_raw
+        if discarded:  # §4.3: advice asserting a finding is logged and discarded
+            advice, suggested = "", None
+            failures.append(self._failure(step, node, FailureCode.ADVICE_DISCARDED, ""))
+
+        c_ctx = ControllerContext(
+            call_id=self.new_call_id(),
+            template_id=d.CONTROLLER_TEMPLATE_ID,
+            state_summary=summary,
+            advice=advice,
+            calls_remaining=max(self._controller_budget(), 0),
+            decoding=d.DECODING,
+        )
+        c_hash = _hash(c_ctx.model_dump_json() + repr(admissible))
+        try:
+            c_resp = self.backends.controller.choose(c_ctx, admissible)
+            action: str | None = c_resp.action
+            calls.append(
+                CallLog(
+                    c_ctx.call_id,
+                    d.CONTROLLER_TEMPLATE_ID,
+                    c_hash,
+                    c_resp.action,
+                    {"action": c_resp.action, "reason": c_resp.reason},
+                    c_resp.meta,
+                )
+            )
+        except Exception as e:  # treated like an inadmissible choice
+            action = None
+            calls.append(
+                CallLog(
+                    c_ctx.call_id,
+                    d.CONTROLLER_TEMPLATE_ID,
+                    c_hash,
+                    "",
+                    None,
+                    d.FAILED_CALL_META,
+                    Outcome.ERROR,
+                )
+            )
+            failures.append(
+                self._failure(step, node, FailureCode.INVALID_CHOICE, f"controller error: {e!r}")
+            )
+        if action is not None and action not in admissible:  # §5.2: treated as proceed
+            failures.append(
+                self._failure(step, node, FailureCode.INVALID_CHOICE, f"inadmissible {action!r}")
+            )
+        chosen = action if action in admissible else d.PROCEED
+        return chosen, advice_raw, suggested, discarded, input_hash
+
+    def _finding_terms(self) -> list[str]:
+        if self._terms is None:
+            self._terms = d.finding_terms(self.vocabulary)
+        return self._terms
+
+    @staticmethod
+    def _failure(step: int, node: Node, code: FailureCode, detail: str) -> FailureRecord:
+        return FailureRecord(step=step, node_id=node.id, code=code, detail=detail)
+
+
+def _hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()

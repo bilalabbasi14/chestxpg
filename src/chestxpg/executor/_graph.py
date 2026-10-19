@@ -9,8 +9,6 @@ from chestxpg.graph.models import Edge, Graph, Node, NodeType
 from chestxpg.validation import NEXT, OPTION, OPTIONAL_TYPES, TRIGGERS
 from chestxpg.vocab.vocabulary import Vocabulary
 
-PROCEED = "proceed"  # the DECIDE action that always exists (§4.3)
-
 
 @dataclass(frozen=True)
 class GraphView:

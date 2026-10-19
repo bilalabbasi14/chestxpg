@@ -27,7 +27,10 @@ from chestxpg.state.models import (
 
 INDEPENDENT = (SupportSource.VLM_CROP, SupportSource.CLASSIFIER, SupportSource.PROBE)
 READS = (SupportSource.VLM_CROP, SupportSource.PROBE)  # a disagreeing read makes a conflict
-GROUP_TYPES = ("finding_vs_yes_no", "assertion_conflict")
+# conflicts between entries, resolved with each variant's group rule
+GROUP_TYPES = ("finding_vs_yes_no", "assertion_conflict", "certainty_mismatch")
+# certainty order of findings, most certain first (as the writer, decision 0010)
+FINDINGS = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE, Assertion.INDETERMINATE)
 PROBE_SPLIT = "probe_split"
 PRESENT = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE)
 
@@ -119,6 +122,7 @@ class _Work:
 
     def group_conflicts(self) -> None:
         self._detect_assertion_conflicts()
+        self._detect_certainty_mismatches()
         for conflict in self.conflicts:
             if conflict.status is not ConflictStatus.OPEN:
                 continue
@@ -145,6 +149,31 @@ class _Work:
             if present and absent and not set(ids) & linked:
                 self.conflicts.append(
                     Conflict(entry_ids=ids, type="assertion_conflict", status=ConflictStatus.OPEN)
+                )
+
+    def _detect_certainty_mismatches(self) -> None:
+        """An unsided entry MORE certain than the sided entries of its concept (decision
+        0010). Only where exactly one side is recorded: that is where the writer would
+        join them, so a disagreement must be settled here, by the variant, rather than by
+        the writer writing two sentences that say different things."""
+        sources = {i for e in self.entries.values() for i in e.derived_from}
+        findings = [
+            e
+            for e in self.entries.values()
+            if e.assertion in FINDINGS and e.entry_id not in sources
+        ]
+        linked = {i for c in self.conflicts for i in c.entry_ids}
+        for concept, other_text in dict.fromkeys((e.concept, e.other_text) for e in findings):
+            same = [e for e in findings if (e.concept, e.other_text) == (concept, other_text)]
+            sided = [e for e in same if e.side is not Side.NA]
+            if len({e.side for e in sided}) != 1:
+                continue
+            stated = max(FINDINGS.index(e.assertion) for e in sided)  # the writer's assertion
+            surer = [e for e in same if e.side is Side.NA and FINDINGS.index(e.assertion) < stated]
+            ids = [e.entry_id for e in sided] + [e.entry_id for e in surer]
+            if surer and not set(ids) & linked:
+                self.conflicts.append(
+                    Conflict(entry_ids=ids, type="certainty_mismatch", status=ConflictStatus.OPEN)
                 )
 
     def _resolve_group(self, ids: list[str]) -> ConflictStatus:

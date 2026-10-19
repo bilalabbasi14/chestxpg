@@ -322,3 +322,56 @@ def test_unsided_entries_on_their_own_take_the_less_certain_assertion() -> None:
     b = entry("b", "BIG_HEART", A.PRESENT_PROBABLE, "heart", Side.NA)
 
     assert _plan(a, b) == [("Probable big heart.", ["a", "b"])]
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        # more certain unsided entry (a variant kept the reads, e.g. V2)
+        [
+            entry("s", "AIR_LEAK", A.INDETERMINATE, "lung_right", Side.RIGHT),
+            entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA),
+        ],
+        # a right and a left sentence
+        [
+            entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
+            entry("l", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_left", Side.LEFT),
+            entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA),
+        ],
+    ],
+)
+def test_separate_unsided_sentence_is_logged(
+    vocab: Vocabulary, graph: Graph, entries: list
+) -> None:
+    state = state_with(ASSESSED, entries)
+    ran, _ = _write(vocab, graph, state, [UNPARSABLE])  # template path
+    llm_ran, _ = _write(vocab, graph, state, [{"sentences": []}])  # writer path
+
+    for result in (ran.state, llm_ran.state):
+        (logged,) = [c for c in result.conflicts if c.type == "unsided_written_separately"]
+        assert logged.entry_ids == ["u"]
+    assert "There is air leak." in [s.text for s in ran.state.report.sentences]  # type: ignore[union-attr]
+
+
+def test_joined_or_lone_unsided_entries_are_not_logged(vocab: Vocabulary, graph: Graph) -> None:
+    joined = [
+        entry("s", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
+        entry("u", "AIR_LEAK", A.INDETERMINATE, "pleura", Side.NA),
+    ]
+    lone = [entry("h", "BIG_HEART", A.PRESENT_DEFINITE, "heart", Side.NA)]
+    for entries in (joined, lone):
+        ran, _ = _write(vocab, graph, state_with(ASSESSED, entries), [{"sentences": []}])
+        assert ran.state.conflicts == []
+
+
+def test_template_writer_logs_once(vocab: Vocabulary) -> None:
+    state = state_with(
+        ASSESSED,
+        [
+            entry("s", "AIR_LEAK", A.INDETERMINATE, "lung_right", Side.RIGHT),
+            entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA),
+        ],
+    )
+    twice = TemplateWriter(vocab).write(TemplateWriter(vocab).write(state))
+
+    assert len([c for c in twice.conflicts if c.type == "unsided_written_separately"]) == 1

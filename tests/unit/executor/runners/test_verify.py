@@ -308,3 +308,99 @@ def test_r4_verifier_never_adds_entries_or_creates_absent(
         for entry_id, new in after.items():
             if new.assertion is A.ABSENT:
                 assert before[entry_id].assertion is A.ABSENT
+
+
+# ---------------------------------------------------------------------------
+# certainty mismatch between unsided and sided entries (decision 0010)
+# ---------------------------------------------------------------------------
+
+
+def _mismatch(*, sided_support: list[Support] | None = None) -> State:
+    """Right lung read: indeterminate, sided. Full-image pleura read: definite, unsided."""
+    sided = entry("s", "AIR_LEAK", A.INDETERMINATE, "lung_right", Side.RIGHT, support=sided_support)
+    unsided = entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA)
+    return state_with(ASSESSED, [sided, unsided])
+
+
+def _mismatches(state: State) -> list[Conflict]:
+    return [c for c in state.conflicts if c.type == "certainty_mismatch"]
+
+
+@pytest.mark.integrity
+@pytest.mark.parametrize(
+    ("variant", "support", "expected", "status"),
+    [
+        # V1: no independent support -> indeterminate
+        ("V1_independent_support", None, A.INDETERMINATE, ConflictStatus.DOWNGRADED),
+        # V1: an independent read backs the sided (indeterminate) entry
+        (
+            "V1_independent_support",
+            [crop(A.INDETERMINATE, agrees=True)],
+            A.INDETERMINATE,
+            ConflictStatus.RESOLVED,
+        ),
+        # V2: keep the full-image reads (fewer than two independent disagreements)
+        ("V2_keep_full_read", None, None, ConflictStatus.RESOLVED),
+        # V3: toward the crop read
+        (
+            "V3_trust_crop",
+            [crop(A.PRESENT_DEFINITE, agrees=False)],
+            A.PRESENT_DEFINITE,
+            ConflictStatus.RESOLVED,
+        ),
+        # V3 without a crop read -> V1
+        ("V3_trust_crop", None, A.INDETERMINATE, ConflictStatus.DOWNGRADED),
+    ],
+)
+def test_certainty_mismatch_is_resolved_by_the_variant(
+    vocab: Vocabulary,
+    graph: Graph,
+    variant: str,
+    support: list[Support] | None,
+    expected: Assertion | None,
+    status: ConflictStatus,
+) -> None:
+    state = _mismatch(sided_support=support)
+    ran, _ = _verify(vocab, graph, state, variant)
+
+    (conflict,) = _mismatches(ran.state)
+    assert conflict.entry_ids == ["s", "u"]
+    assert conflict.status is status
+    by_id = _by_id(ran.state)
+    if expected is None:  # kept as read
+        assert (by_id["s"].assertion, by_id["u"].assertion) == (A.INDETERMINATE, A.PRESENT_DEFINITE)
+    else:
+        assert {by_id["s"].assertion, by_id["u"].assertion} == {expected}
+    assert all(e.assertion is not A.ABSENT for e in ran.state.evidence)  # R4
+
+
+def test_no_mismatch_when_the_unsided_entry_is_not_more_certain(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    sided = entry("s", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    unsided = entry("u", "AIR_LEAK", A.INDETERMINATE, "pleura", Side.NA)
+    ran, _ = _verify(vocab, graph, state_with(ASSESSED, [sided, unsided]))
+
+    assert _mismatches(ran.state) == []
+    assert ran.state.evidence == [sided, unsided]
+
+
+def test_no_mismatch_when_both_sides_are_present(vocab: Vocabulary, graph: Graph) -> None:
+    """With a right and a left entry the writer never joins, so there is nothing to align."""
+    right = entry("r", "AIR_LEAK", A.INDETERMINATE, "lung_right", Side.RIGHT)
+    left = entry("l", "AIR_LEAK", A.INDETERMINATE, "lung_left", Side.LEFT)
+    unsided = entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA)
+    ran, _ = _verify(vocab, graph, state_with(ASSESSED, [right, left, unsided]))
+
+    assert _mismatches(ran.state) == []
+
+
+@pytest.mark.integrity
+def test_after_the_verifier_the_joined_sentence_is_written(vocab: Vocabulary, graph: Graph) -> None:
+    from chestxpg.executor.runners import plan_report
+
+    ran, _ = _verify(vocab, graph, _mismatch())
+
+    assert [(s.text, s.entry_ids) for s in plan_report(ran.state, vocab)] == [
+        ("Possible right air leak.", ["s", "u"])
+    ]

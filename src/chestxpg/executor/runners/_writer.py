@@ -25,6 +25,8 @@ from chestxpg.executor.runners._common import log_response
 from chestxpg.executor.runners._config import DECODING, WRITER_TEMPLATE_ID
 from chestxpg.state.models import (
     OTHER_CONCEPT_ID,
+    Conflict,
+    ConflictStatus,
     EvidenceEntry,
     Report,
     ReportSentence,
@@ -146,6 +148,38 @@ def group_sentence(vocabulary: Vocabulary, key: GroupKey, entries: Sequence[Evid
     return render_finding(vocabulary, concept, assertion, side, zone, other_text)
 
 
+# Process measure (decision 0010): an unsided entry written in its own sentence although
+# its concept has a sided sentence. Logged like the advisory `llm_flag`, as a conflict.
+UNSIDED_SEPARATE = "unsided_written_separately"
+
+
+def separately_written(state: State) -> list[str]:
+    """Unsided entries that get their own sentence although a sided sentence of the same
+    concept exists (the fallback of the join rule)."""
+    groups = finding_groups(state)
+    sided_concepts = {k[:2] for k in groups if k[2] is not Side.NA}
+    return [
+        e.entry_id
+        for key, entries in groups.items()
+        if key[2] is Side.NA and key[:2] in sided_concepts
+        for e in entries
+    ]
+
+
+def log_separately_written(state: State) -> State:
+    """Record the fallback once per study (a later writer call adds nothing new)."""
+    ids = separately_written(state)
+    logged = {tuple(c.entry_ids) for c in state.conflicts if c.type == UNSIDED_SEPARATE}
+    if not ids or tuple(ids) in logged:
+        return state
+    new = state.model_copy(deep=True)
+    new.conflicts = [
+        *new.conflicts,
+        Conflict(entry_ids=ids, type=UNSIDED_SEPARATE, status=ConflictStatus.OPEN),
+    ]
+    return new
+
+
 def plan_report(state: State, vocabulary: Vocabulary) -> list[ReportSentence]:
     """The report the evidence allows, in canonical order: findings, negatives,
     limitations."""
@@ -249,7 +283,7 @@ class TemplateWriter:
         self.vocabulary = vocabulary
 
     def write(self, state: State) -> State:
-        return with_report(state, plan_report(state, self.vocabulary))
+        return log_separately_written(with_report(state, plan_report(state, self.vocabulary)))
 
 
 class WriterRunner:
@@ -263,4 +297,4 @@ class WriterRunner:
         if sentences is None:
             self.ctx.report_failure(FailureCode.FORCED_TEMPLATE, "writer reply unusable")
             return TemplateWriter(self.ctx.vocabulary).write(state), Outcome.OK
-        return with_report(state, sentences), Outcome.OK
+        return log_separately_written(with_report(state, sentences)), Outcome.OK

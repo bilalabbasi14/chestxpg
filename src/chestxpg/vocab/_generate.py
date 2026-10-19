@@ -136,6 +136,22 @@ def _object(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
     }
 
 
+# DRAFT(vocab v0.2): n/a ("not specified") is added to side and zone in VLM output, beyond
+# the per-concept lists, so the VLM never has to guess a location (GREEN category c; R7's
+# "side never guessed"). Remove when vocab v0.2 adds n/a to the lists (0004 amendment).
+def _with_unspecified(
+    sides: list[str], zones: list[str], zone_applicable: bool
+) -> tuple[list[str], list[str]]:
+    """Add n/a to side when more than one side is left (not where the region or the crop
+    already fixes it), and to zone wherever zone applies."""
+    na = Side.NA.value
+    if len(sides) > 1 and na not in sides:
+        sides = [*sides, na]
+    if zone_applicable and Zone.NA.value not in zones:
+        zones = [*zones, Zone.NA.value]
+    return sides, zones
+
+
 def _finding_branch(region: str, concept: FileConcept, region_sides: list[str]) -> dict[str, Any]:
     assert concept.assertions is not None and concept.zone is not None  # validated
     concept_side_set = concept_sides(concept) or set()
@@ -146,6 +162,7 @@ def _finding_branch(region: str, concept: FileConcept, region_sides: list[str]) 
             f"(concept sides {sorted(concept_side_set)}, allowed {region_sides})"
         )
     zones = concept.zone.values if concept.zone.applicable else [Zone.NA.value]
+    sides, zones = _with_unspecified(sides, list(zones), concept.zone.applicable)
     assertions = [a for a in concept.assertions if a != Assertion.ABSENT.value]
     properties = {
         "region": {"const": region},

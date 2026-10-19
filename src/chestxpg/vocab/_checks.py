@@ -4,6 +4,7 @@
 Structure is checked first; the content checks run only on a well-formed file.
 """
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from enum import StrEnum
@@ -84,6 +85,7 @@ def parse(data: Mapping[str, Any]) -> FileVocabulary:
         *_check_regions(vocab),
         *_check_other(vocab),
         *_check_labels(vocab, labels.all_labels, labels.gate_labels, labels.inverse_map),
+        *_check_lexicon(vocab),
     ]
     if problems:
         raise VocabularyError(problems)
@@ -290,4 +292,45 @@ def _check_labels(
             yield _problem(
                 "inverse_map_inconsistent",
                 f"{where}.inverse_map has no entry for {label!r} (active concepts {concept_ids})",
+            )
+
+
+# Placeholders each lexicon phrase may use (vocab `lexicon` comment; spec §4.5, D14).
+ASSERTION_PLACEHOLDERS = frozenset({"side_adj", "display", "zone_phr"})
+ZONE_PLACEHOLDERS = frozenset({"zone"})
+DEVICE_PLACEHOLDERS = frozenset({"subtype_display", "side_adj"})
+OTHER_PLACEHOLDERS = frozenset({"side_adj", "other_text"})
+
+
+def _placeholders(phrase: str) -> set[str]:
+    return set(re.findall(r"{([a-z_]+)}", phrase))
+
+
+def _check_lexicon(vocab: FileVocabulary) -> Iterable[VocabularyProblem]:
+    """A lexicon, when present, has one phrase per assertion and only known placeholders;
+    the zone and OTHER phrases contain {zone} and {other_text}."""
+    lexicon = vocab.lexicon
+    if lexicon is None:
+        return
+    expected = [a.value for a in Assertion]
+    if sorted(lexicon.assertion_phrases) != sorted(expected):
+        yield _problem(
+            "lexicon_invalid",
+            f"lexicon.assertion_phrases has {sorted(lexicon.assertion_phrases)}, needs {expected}",
+        )
+    phrases: list[tuple[str, str, frozenset[str], set[str]]] = [
+        (f"assertion_phrases.{k}", v, ASSERTION_PLACEHOLDERS, set())
+        for k, v in lexicon.assertion_phrases.items()
+    ]
+    phrases.append(("zone_phrase", lexicon.zone_phrase, ZONE_PLACEHOLDERS, {"zone"}))
+    phrases.append(("other_present", lexicon.other_present, OTHER_PLACEHOLDERS, {"other_text"}))
+    if lexicon.device_present is not None:
+        phrases.append(("device_present", lexicon.device_present, DEVICE_PLACEHOLDERS, set()))
+    for name, phrase, allowed, required in phrases:
+        found = _placeholders(phrase)
+        if found - allowed or required - found:
+            yield _problem(
+                "lexicon_invalid",
+                f"lexicon.{name} {phrase!r}: placeholders {sorted(found)}, allowed "
+                f"{sorted(allowed)}, required {sorted(required)}",
             )

@@ -1,6 +1,6 @@
 """Typed view of the parts of a vocabulary file the loader uses (structure of vocab_v0.1.yaml).
 
-Fields the loader does not use (sources, notes, lexicon, ...) are ignored.
+Fields the loader does not use (sources, notes, round-trip test, ...) are ignored.
 Fields whose absence is a named vocabulary problem are optional here and checked in
 `_checks`, so that they are reported with their own code.
 """
@@ -32,6 +32,7 @@ class FilePertinentNegative(_FileModel):
 class FileOtherConstraints(_FileModel):
     assertions: list[str]
     side_optional: bool
+    max_tokens: int = Field(ge=1)
 
 
 class FileConcept(_FileModel):
@@ -60,9 +61,19 @@ class FileEvaluatorMapping(_FileModel):
     inverse_map: dict[str, list[str]] | None = None
 
 
+class FileLexicon(_FileModel):
+    """The report writer's lexicon (D14). Checked in `_checks` when present."""
+
+    assertion_phrases: dict[str, str]
+    zone_phrase: str
+    device_present: str | None = None
+    other_present: str
+
+
 class FileVocabulary(_FileModel):
     enums: dict[str, list[str]]
     hard_rules: list[FileHardRule]
     regions: dict[str, FileRegion]
     concepts: list[FileConcept]
     evaluator_mappings: dict[str, FileEvaluatorMapping]
+    lexicon: FileLexicon | None = None  # required by the writer (`Vocabulary.lexicon`)

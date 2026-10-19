@@ -3,6 +3,7 @@
 from chestxpg.vocab.errors import VocabularyError, VocabularyProblem
 from chestxpg.vocab.vocabulary import (
     Concept,
+    Lexicon,
     MergedQuestionSet,
     QuestionSet,
     Vocabulary,
@@ -11,6 +12,7 @@ from chestxpg.vocab.vocabulary import (
 
 __all__ = [
     "Concept",
+    "Lexicon",
     "MergedQuestionSet",
     "QuestionSet",
     "Vocabulary",

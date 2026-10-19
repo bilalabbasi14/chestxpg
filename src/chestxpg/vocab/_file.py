@@ -1,6 +1,6 @@
 """Typed view of the parts of a vocabulary file the loader uses (structure of vocab_v0.1.yaml).
 
-Fields the loader does not use (synonyms, sources, notes, lexicon, ...) are ignored.
+Fields the loader does not use (sources, notes, lexicon, ...) are ignored.
 Fields whose absence is a named vocabulary problem are optional here and checked in
 `_checks`, so that they are reported with their own code.
 """
@@ -39,6 +39,7 @@ class FileConcept(_FileModel):
     status: str
     kind: str
     display: str | None = None
+    synonyms: list[str] = Field(default_factory=list)
     owner_region: str | None = None
     secondary_regions: list[str] = Field(default_factory=list)
     assertions: list[str] | None = None

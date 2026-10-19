@@ -100,3 +100,17 @@ not of the parsed data (§12.4 "vocabulary file hash"). `load_vocabulary` passes
 - The template library (M3) must contain a ZOOM/PROBE template for every node type and
   target concept the grammar allows (E1, E6), under the derived IDs.
 - Open items 1 and 3 need their own decisions before the modules that use them are built.
+
+## Amendments
+
+### 2026-10-19 — Condition-language markers (decision 0006)
+The two `spec§20#10` rows for `conditions/language.py` in the marker table above are
+superseded by decision 0006:
+- the `parse` marker moved to `conditions/_grammar.py`, which now holds the draft predicate
+  set as four markers (`ENTRY_FIELDS`, `QUANTIFIERS`, `STATE_FUNCTIONS`, operators);
+- the `evaluate` marker stays in `conditions/language.py`, now reading: the budget predicate
+  is `calls_remaining()` only (cap from the graph `Budget`, usage from `state.budget`).
+
+The consequence "§20 #10 decided: … drop the two `spec§20#10` markers" therefore means the
+five markers listed in 0006. Open item 2 stays resolved; 0006 also fixes what happens when
+the call cap is still a placeholder (`budget_unresolved`).

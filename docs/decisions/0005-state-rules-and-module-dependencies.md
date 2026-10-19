@@ -92,8 +92,9 @@ else `true`. `OTHER` entries count.
   the literal ordering of the vocab's `NO_FINDING.rule` ("undetermined if any region is
   not_assessed; else false"), which reads as giving `undetermined`.
 - The same precedence applies to a `pending` region: a present finding gives `false`.
-- **Flag for vocab v0.2:** revise the `NO_FINDING.rule` wording to state this precedence.
-  `docs/spec/` is not edited here.
+- **Flag for vocab v0.2:** revise the `NO_FINDING.rule` wording to state this precedence
+  and the unanswered-pertinent-negative extension (amendment "Unanswered
+  pertinent-negative questions"). `docs/spec/` is not edited here.
 
 ## Alternatives considered
 - One union question set per merged node for `queried_concepts` — would record a region as
@@ -117,9 +118,18 @@ else `true`. `OTHER` entries count.
   `derive_study_normal(state, vocab=...)` in `state.derived`.
 - Writer: write a merged entry instead of its two sources (they stay in the evidence for
   traceability); state negatives only from `writable_negatives`.
+- Writer (7b), unsided negative: the lexicon negative `"No {display}."` has no side, so
+  it may be written for a concept only if **every** region whose yes/no list includes
+  that concept answered `absent`, and **no** entry for that concept anywhere is
+  `present_*` or `indeterminate`; it is written once per concept; otherwise no negative
+  is written. A partial or contradicted negative would overclaim (e.g. lung_left
+  `absent` + lung_right `present` must not give "No pneumothorax." next to "There is
+  right pneumothorax.").
 - Aggregator (§7.2): attribute merged entries through `derived_from`, never through the
   merged entry's `region`.
-- Vocabulary v0.2: revise `NO_FINDING.rule` wording (S2).
+- Vocabulary v0.2: revise `NO_FINDING.rule` wording (S2 and the unanswered-pertinent-
+  negative extension); add a **sided negative phrase** to the lexicon (e.g. for "no
+  left pneumothorax"), which needs the D14 round-trip test before it is frozen.
 - If the verifier variants (§20 #22) need other pairing rules (e.g. a zoom read plus a
   region read on one side), revisit S4 here.
 
@@ -138,7 +148,9 @@ question unanswered — a quiet form of the hollow-coverage threat (spec §16).
   process measure, and as a D5 input. (Reference set revised in "Review of PR #4".)
 - `derive_study_normal`: any unanswered pertinent-negative question gives `undetermined`
   instead of `true`. A known finding still gives `false` (S2). This extends D5 beyond §4.5
-  rule 4. `vocab` was first optional; it is now required (see "Review of PR #4").
+  rule 4 — a research rule change, agreed with the reviewer (Bilal), 2026-10-19,
+  including the stricter reference set below. `vocab` was first optional; it is now
+  required (see "Review of PR #4").
 
 **Open for the executor.** §5.2 treats an empty reply as a refusal. A structurally empty
 reply is the correct answer for a normal region without yes/no questions (airway, bones,
@@ -174,6 +186,13 @@ checked after the other three). A findings answer's side must be in
 `vocab.allowed_sides(region, concept, crop_side=...)`; a yes/no answer (yes/no questions
 ask no side) must carry `yes_no_side(...)`: the region's or crop's single side if it fixes
 one, else `n/a`. An invalid crop side for a covered region is a `ValueError`.
+
+**Meaning of a yes/no entry's side.** It records the **scope of the question**, not a
+side the VLM reported: the region's side when the region fixes one (a lung, also on a
+full-image read), the crop's side on a side-crop read, and `n/a` when neither fixes it
+(e.g. a full-image pleura read). So an `absent` from lung_left means "no pneumothorax
+in the left lung", not "no pneumothorax". The writer rule in Consequences follows
+from this.
 
 **`study_normal` (blocker 3).** `vocab` is a required keyword of `derive_study_normal`
 (and of `merge_bilateral`). A state that lacks any vocabulary region, including an empty

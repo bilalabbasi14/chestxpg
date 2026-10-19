@@ -15,14 +15,16 @@ from chestxpg.executor._trace import TraceContext
 from chestxpg.executor.interface import (
     Backends,
     CallLog,
+    ExecutorConfig,
     ExecutorError,
+    ExecutorTimeout,
     NodeContext,
     NodeRunners,
     StudyInput,
 )
-from chestxpg.graph.models import Edge, Node, NodeType
+from chestxpg.graph.models import AssessRegionNode, Edge, Node, NodeType
 from chestxpg.state.models import BudgetUsage, FailureRecord, PathStep, RegionState, State
-from chestxpg.state.rules import derive_study_normal
+from chestxpg.state.rules import derive_study_normal, mark_not_assessed
 from chestxpg.tracing.records import DecisionRecord
 from chestxpg.vocab.vocabulary import Vocabulary
 
@@ -53,6 +55,7 @@ class Attempt:
         runners: NodeRunners,
         trace: TraceContext,
         attempt: int,
+        config: ExecutorConfig,
     ) -> None:
         self.view = view
         self.study = study
@@ -61,10 +64,12 @@ class Attempt:
         self.runners = runners
         self.trace = trace
         self.attempt = attempt
+        self.config = config
         self.state = initial_state(view, study)
         self.visits = {node_id: 0 for node_id in view.nodes}
         self._call_counter = 0
         self._terms: list[str] | None = None
+        self._decide_reserve = 0  # reserve from the current DECIDE's continuation
 
     # -- bookkeeping -------------------------------------------------------------------
 
@@ -116,26 +121,65 @@ class Attempt:
     # -- the loop ----------------------------------------------------------------------
 
     def run(self) -> State:
+        started = self.config.clock()
         node_id = self.view.start
         while True:
             self.visits[node_id] += 1
             node = self.view.nodes[node_id]
             if node.type is NodeType.END:
                 self._commit(self.state.model_copy(deep=True), node, Outcome.OK, [], [])
-                self.state.derived.study_normal = derive_study_normal(
-                    self.state, vocab=self.vocabulary
-                )
-                return self.state
+                return self._finish()
             if node.type is NodeType.START:
                 self._commit(self.state.model_copy(deep=True), node, Outcome.OK, [], [])
                 node_id = self.view.next_target(node_id)
             elif node.type is NodeType.DECIDE:
                 node_id = self._decide(node)
+            elif self.view.cost[node.id] > self.calls_remaining():
+                # not enough budget for this node's worst case (§5.2)
+                self._commit(
+                    self.state.model_copy(deep=True), node, Outcome.BUDGET_EXHAUSTED, [], []
+                )
+                return self._budget_exhausted()
             else:
-                self._run_node(node)
+                if self._run_node(node) is Outcome.BUDGET_EXHAUSTED:
+                    return self._budget_exhausted()
                 node_id = self._after(node)
+            self._check_time(started)
+
+    def _finish(self) -> State:
+        self.state.derived.study_normal = derive_study_normal(self.state, vocab=self.vocabulary)
+        return self.state
+
+    def _check_time(self, started: float) -> None:
+        """Cooperative timeout, checked between nodes (decision 0007 Q5)."""
+        limit = self.config.time_limit_s
+        if limit is not None:
+            elapsed = self.config.clock() - started
+            if elapsed > limit:
+                raise ExecutorTimeout(f"timeout: {elapsed:.1f}s > {limit:.1f}s")
+
+    def _budget_exhausted(self) -> State:
+        """§5.2: before the report, a code template report from the evidence (no calls);
+        after it, the run stops with the report it has."""
+        if self.state.report is None:
+            written = self.runners.forced_template.write(self.state.model_copy(deep=True))
+            step = self._step() - 1
+            written.path = self.state.path
+            written.budget = self.state.budget
+            written.failures = [
+                *self.state.failures,
+                FailureRecord(
+                    step=step,
+                    node_id=self.state.path[-1].node_id,
+                    code=FailureCode.FORCED_TEMPLATE,
+                    detail="budget exhausted before the report",
+                ),
+            ]
+            self.state = written
+        return self._finish()
 
     def _run_node(self, node: Node) -> Outcome:
+        self.state.budget.calls_reserved = self.view.reserve[node.id]
         ctx = NodeContext(
             node=node,
             graph=self.view.graph,
@@ -152,9 +196,20 @@ class Attempt:
             FailureRecord(step=ctx.step, node_id=node.id, code=code, detail=detail)
             for code, detail in ctx.failures
         ]
+        if outcome in (Outcome.PARSE_FAIL, Outcome.REFUSED):  # after the node's retry
+            code = FailureCode(outcome.value)
+            failures.append(self._failure(ctx.step, node, code, ""))
         self._commit(new, node, outcome, ctx.calls, failures)
         if outcome is Outcome.ERROR:
             raise ExecutorError(f"node {node.id} returned outcome error")
+        if outcome in (Outcome.PARSE_FAIL, Outcome.REFUSED) and isinstance(node, AssessRegionNode):
+            # §5.2: all concepts of the question set not_assessed, region not_assessed
+            self.state = mark_not_assessed(
+                self.state,
+                node.covers,
+                [self.vocabulary.question_set(r) for r in node.covers],
+                FailureCode(outcome.value),
+            )
         return outcome
 
     # -- transitions ---------------------------------------------------------------------
@@ -176,31 +231,72 @@ class Attempt:
     def _after(self, node: Node) -> str:
         """Next node after a non-DECIDE node: the first TRIGGERS edge in file order whose
         condition holds and whose target may be entered (Q2), else the NEXT edge."""
+        after = self.view.next_target(node.id)
         for edge in self.view.triggers(node.id):
-            if self._holds(edge.source, edge.target) and self._can_enter(edge.target):
+            if not (self._holds(edge.source, edge.target) and self._can_enter(edge.target)):
+                continue
+            if self._affordable(edge.target, after):
                 return edge.target
-        return self._enter_mandatory(self.view.next_target(node.id))
+            self._floor(node, f"triggered {edge.target} refused at the reserve")
+        return self._enter_mandatory(after)
+
+    # -- budget --------------------------------------------------------------------------
+
+    def _affordable(self, target: str, continuation: str, overhead: int = 0) -> bool:
+        """An optional action fits the non-reserved budget: its worst case (+ the DECIDE
+        calls, for an advised action) <= calls remaining - reserve from the continuation."""
+        free = self.calls_remaining() - self.view.reserve[continuation]
+        return self.view.cost[target] + overhead <= free
+
+    def _floor(self, node: Node, detail: str) -> None:
+        """§5.2 `budget_floor` for a triggered check, logged at the step of the node that
+        was just run (its trigger was refused). DECIDE logs its own in `_decide`."""
+        self.state.failures = [
+            *self.state.failures,
+            self._failure(self._step() - 1, node, FailureCode.BUDGET_FLOOR, detail),
+        ]
 
     # -- DECIDE (§4.3 two-step) --------------------------------------------------------
 
     def _admissible_options(self, node: Node, failures: list[FailureRecord]) -> list[Edge]:
-        """Optional actions whose condition holds and whose target may be entered. A
-        revisit of the DECIDE node itself must also stay possible, or the loop back from
-        the option could not return."""
-        return [
-            e
-            for e in self.view.options(node.id)
-            if self._holds(e.source, e.target)
-            and self._can_enter(e.target)
-            and self._can_enter(node.id)
-        ]
+        """Optional actions whose condition holds, whose target may be entered and that fit
+        the non-reserved budget (§4.3). A revisit of the DECIDE node itself must also stay
+        possible, or the loop back from the option could not return."""
+        continuation = self.view.continuation(node.id)
+        overhead = self.view.cost[node.id]  # guidance + controller (0009: DECIDE = 2)
+        admissible: list[Edge] = []
+        refused: list[str] = []
+        for e in self.view.options(node.id):
+            if not (
+                self._holds(e.source, e.target)
+                and self._can_enter(e.target)
+                and self._can_enter(node.id)
+            ):
+                continue
+            if self._affordable(e.target, continuation, overhead):
+                admissible.append(e)
+            else:
+                refused.append(e.target)
+        if refused:
+            failures.append(
+                self._failure(
+                    self._step(),
+                    node,
+                    FailureCode.BUDGET_FLOOR,
+                    f"refused at the reserve: {refused}",
+                )
+            )
+        return admissible
 
     def _controller_budget(self) -> int:
-        return self.calls_remaining()
+        """§5.1 "State -> controller: budget": the calls not held for guaranteed steps."""
+        return self.calls_remaining() - self._decide_reserve
 
     def _decide(self, node: Node) -> str:
         step = self._step()
         failures: list[FailureRecord] = []
+        self._decide_reserve = self.view.reserve[self.view.continuation(node.id)]
+        self.state.budget.calls_reserved = self._decide_reserve
         options = self._admissible_options(node, failures)
         admissible = [e.target for e in options] + [d.PROCEED]
         calls: list[CallLog] = []

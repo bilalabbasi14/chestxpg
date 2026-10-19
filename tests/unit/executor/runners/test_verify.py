@@ -1,0 +1,313 @@
+"""VERIFY_EVIDENCE runner, variants V1-V3 (spec §5.3, §5.4; R4, R7; decision 0010 answers
+2 and 5)."""
+
+import pytest
+
+from chestxpg.backends.types import TextLLMRole
+from chestxpg.enums import Assertion, RegionStatus, Side
+from chestxpg.graph import Graph, NodeType, VerifyEvidenceNode
+from chestxpg.state import (
+    Conflict,
+    ConflictStatus,
+    EvidenceEntry,
+    State,
+    Support,
+    SupportSource,
+)
+from chestxpg.vocab import Vocabulary
+from tests.fakes.backends import make_backends
+from tests.fakes.models import UNPARSABLE, ScriptedTextLLM
+from tests.unit.executor.runners.conftest import Ran, entry, run_node, state_with
+
+# 7b: removed in the commit that implements the verifier variants
+pytestmark = pytest.mark.xfail(strict=True, reason="not implemented yet: the verifier variants")
+
+A = Assertion
+ASSESSED = {r: RegionStatus.ASSESSED for r in ["lung_right", "lung_left", "pleura", "heart"]}
+VARIANTS = ["V1_independent_support", "V2_keep_full_read", "V3_trust_crop"]
+
+
+def _verify(
+    vocab: Vocabulary, graph: Graph, state: State, variant: str = VARIANTS[0], flags=None
+) -> tuple[Ran, ScriptedTextLLM]:
+    node = VerifyEvidenceNode(id="verify", type=NodeType.VERIFY_EVIDENCE, variant=variant)
+    llm = ScriptedTextLLM({TextLLMRole.VERIFIER: [{"flags": flags or []}]})
+    return run_node(vocab, graph, node, state, make_backends(text_llm=llm)), llm
+
+
+def crop(assertion: Assertion, agrees: bool, side: Side = Side.RIGHT) -> Support:
+    return Support(source=SupportSource.VLM_CROP, agrees=agrees, assertion=assertion, side=side)
+
+
+def classifier(agrees: bool, assertion: Assertion | None = None) -> Support:
+    return Support(source=SupportSource.CLASSIFIER, agrees=agrees, assertion=assertion)
+
+
+def _by_id(state: State) -> dict[str, EvidenceEntry]:
+    return {e.entry_id: e for e in state.evidence}
+
+
+def _pair(*, present_support: list[Support] | None = None) -> State:
+    """A findings present_* and a yes/no absent for one concept, linked as a conflict."""
+    present = entry(
+        "p", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT, support=present_support
+    )
+    absent = entry("a", "AIR_LEAK", A.ABSENT, "lung_right", Side.RIGHT)
+    state = state_with(ASSESSED, [present, absent])
+    state.conflicts = [
+        Conflict(entry_ids=["p", "a"], type="finding_vs_yes_no", status=ConflictStatus.OPEN)
+    ]
+    return state
+
+
+# ---------------------------------------------------------------------------
+# assertion conflicts
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("variant", ["V1_independent_support", "V3_trust_crop"])
+def test_unsupported_finding_vs_yes_no_becomes_indeterminate(
+    vocab: Vocabulary, graph: Graph, variant: str
+) -> None:
+    ran, _ = _verify(vocab, graph, _pair(), variant)
+
+    assert {e.assertion for e in ran.state.evidence} == {A.INDETERMINATE}
+    assert ran.state.conflicts[0].status is ConflictStatus.DOWNGRADED
+
+
+def test_v2_keeps_the_full_image_reads(vocab: Vocabulary, graph: Graph) -> None:
+    ran, _ = _verify(vocab, graph, _pair(), "V2_keep_full_read")
+
+    assert [e.assertion for e in ran.state.evidence] == [A.PRESENT_DEFINITE, A.ABSENT]
+    assert ran.state.conflicts[0].status is ConflictStatus.RESOLVED
+
+
+def test_v1_resolves_toward_the_independently_supported_side(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    state = _pair(present_support=[crop(A.PRESENT_DEFINITE, agrees=True)])
+    ran, _ = _verify(vocab, graph, state)
+
+    assert {e.assertion for e in ran.state.evidence} == {A.PRESENT_DEFINITE}
+    assert ran.state.conflicts[0].status is ConflictStatus.RESOLVED
+
+
+def test_single_entry_with_a_disagreeing_crop_read(vocab: Vocabulary, graph: Graph) -> None:
+    present = entry(
+        "p",
+        "AIR_LEAK",
+        A.PRESENT_DEFINITE,
+        "lung_right",
+        Side.RIGHT,
+        support=[crop(A.ABSENT, agrees=False)],
+    )
+    results = {
+        v: _verify(vocab, graph, state_with(ASSESSED, [present]), v)[0].state.evidence[0].assertion
+        for v in VARIANTS
+    }
+
+    assert results == {
+        "V1_independent_support": A.INDETERMINATE,  # unresolved disagreement (§5.3)
+        "V2_keep_full_read": A.PRESENT_DEFINITE,  # one disagreeing source is not enough
+        "V3_trust_crop": A.INDETERMINATE,  # toward the crop, but never creates absent
+    }
+
+
+def test_v2_two_disagreeing_sources_make_it_indeterminate(vocab: Vocabulary, graph: Graph) -> None:
+    present = entry(
+        "p",
+        "AIR_LEAK",
+        A.PRESENT_DEFINITE,
+        "lung_right",
+        Side.RIGHT,
+        support=[crop(A.ABSENT, agrees=False), classifier(False)],
+    )
+    ran, _ = _verify(vocab, graph, state_with(ASSESSED, [present]), "V2_keep_full_read")
+
+    assert ran.state.evidence[0].assertion is A.INDETERMINATE
+
+
+def test_v3_trusts_a_crop_read_that_says_present(vocab: Vocabulary, graph: Graph) -> None:
+    indeterminate = entry(
+        "p",
+        "AIR_LEAK",
+        A.INDETERMINATE,
+        "lung_right",
+        Side.RIGHT,
+        support=[crop(A.PRESENT_DEFINITE, agrees=False)],
+    )
+    ran, _ = _verify(vocab, graph, state_with(ASSESSED, [indeterminate]), "V3_trust_crop")
+
+    assert ran.state.evidence[0].assertion is A.PRESENT_DEFINITE
+
+
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_probe_split_becomes_indeterminate(vocab: Vocabulary, graph: Graph, variant: str) -> None:
+    fluid = entry("f", "PLEURAL_FLUID", A.PRESENT_DEFINITE, "pleura", Side.LEFT)
+    state = state_with(ASSESSED, [fluid])
+    state.conflicts = [Conflict(entry_ids=["f"], type="probe_split", status=ConflictStatus.OPEN)]
+    ran, _ = _verify(vocab, graph, state, variant)
+
+    assert ran.state.evidence[0].assertion is A.INDETERMINATE
+
+
+# ---------------------------------------------------------------------------
+# side conflicts (R7) and classifier disagreement (V1 rule 3)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integrity
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_unresolved_side_conflict_sets_side_na_and_flags(
+    vocab: Vocabulary, graph: Graph, variant: str
+) -> None:
+    """R7: side is never guessed."""
+    fluid = entry(
+        "f",
+        "PLEURAL_FLUID",
+        A.PRESENT_DEFINITE,
+        "pleura",
+        Side.RIGHT,
+        support=[crop(A.PRESENT_DEFINITE, agrees=True, side=Side.LEFT)],
+    )
+    ran, _ = _verify(vocab, graph, state_with(ASSESSED, [fluid]), variant)
+
+    (updated,) = ran.state.evidence
+    assert updated.side is Side.NA
+    assert updated.assertion is A.PRESENT_DEFINITE
+    side_conflicts = [c for c in ran.state.conflicts if c.type == "side_conflict"]
+    assert [c.entry_ids for c in side_conflicts] == [["f"]]
+
+
+def test_classifier_disagreement_without_conflict_is_a_flag_only(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    present = entry(
+        "p", "PLEURAL_FLUID", A.PRESENT_DEFINITE, "pleura", Side.LEFT, support=[classifier(False)]
+    )
+    ran, _ = _verify(vocab, graph, state_with(ASSESSED, [present]))
+
+    assert ran.state.evidence == [present]
+    (flag,) = ran.state.conflicts
+    assert (flag.type, flag.status) == ("classifier_disagreement", ConflictStatus.OPEN)
+
+
+def test_classifier_and_zoom_agreeing_against_the_region_read(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    """V1 rule 3: unless a zoom read agrees with the classifier."""
+    absent = entry(
+        "a",
+        "PLEURAL_FLUID",
+        A.ABSENT,
+        "pleura",
+        Side.LEFT,
+        support=[
+            classifier(False, A.PRESENT_DEFINITE),
+            crop(A.PRESENT_PROBABLE, agrees=False, side=Side.LEFT),
+        ],
+    )
+    ran, _ = _verify(vocab, graph, state_with(ASSESSED, [absent]))
+
+    assert ran.state.evidence[0].assertion is A.PRESENT_PROBABLE
+
+
+# ---------------------------------------------------------------------------
+# quality flags (answer 5) and advisory LLM flags (answer 2)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integrity
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_quality_flag_hedges_findings_but_keeps_absent(
+    vocab: Vocabulary, graph: Graph, variant: str
+) -> None:
+    present = entry("p", "PLEURAL_FLUID", A.PRESENT_DEFINITE, "pleura", Side.LEFT)
+    absent = entry("a", "AIR_LEAK", A.ABSENT, "pleura", Side.NA)
+    other_region = entry("o", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    state = state_with(ASSESSED, [present, absent, other_region])
+    state.quality.flags = ["pleura"]
+    ran, _ = _verify(vocab, graph, state, variant)
+
+    by_id = _by_id(ran.state)
+    assert by_id["p"].assertion is A.INDETERMINATE  # §5.3
+    assert by_id["a"].assertion is A.ABSENT  # stays absent; just not writable
+    assert by_id["o"].assertion is A.PRESENT_DEFINITE
+
+
+def test_llm_flags_are_advisory(vocab: Vocabulary, graph: Graph) -> None:
+    present = entry("p", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    ran, llm = _verify(
+        vocab,
+        graph,
+        state_with(ASSESSED, [present]),
+        flags=[{"entry_ids": ["p"], "reason": "implausible"}],
+    )
+
+    assert ran.state.evidence == [present]  # never changes an entry on its own
+    (flag,) = ran.state.conflicts
+    assert (flag.type, flag.entry_ids, flag.status) == ("llm_flag", ["p"], ConflictStatus.OPEN)
+    (request,) = llm.calls(TextLLMRole.VERIFIER)
+    assert request.template_id == "verifier:V1"
+    assert request.evidence == [present]
+
+
+def test_unparsable_llm_review_changes_nothing(vocab: Vocabulary, graph: Graph) -> None:
+    node = VerifyEvidenceNode(id="verify", type=NodeType.VERIFY_EVIDENCE, variant=VARIANTS[0])
+    llm = ScriptedTextLLM({TextLLMRole.VERIFIER: [UNPARSABLE]})
+    present = entry("p", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    ran = run_node(vocab, graph, node, state_with(ASSESSED, [present]), make_backends(text_llm=llm))
+
+    assert ran.state.evidence == [present] and ran.state.conflicts == []
+    assert len(ran.ctx.calls) == 1
+
+
+# ---------------------------------------------------------------------------
+# R4: the verifier never adds entries and never creates absent
+# ---------------------------------------------------------------------------
+
+
+def _battery() -> list[State]:
+    states = [_pair(), _pair(present_support=[crop(A.PRESENT_DEFINITE, True)])]
+    present = entry(
+        "p",
+        "AIR_LEAK",
+        A.PRESENT_DEFINITE,
+        "lung_right",
+        Side.RIGHT,
+        support=[crop(A.ABSENT, False), classifier(False, A.ABSENT)],
+    )
+    states.append(state_with(ASSESSED, [present]))
+    flagged = state_with(
+        ASSESSED,
+        [
+            entry(
+                "i",
+                "BIG_HEART",
+                A.INDETERMINATE,
+                "heart",
+                Side.NA,
+                support=[classifier(False, A.ABSENT)],
+            )
+        ],
+    )
+    flagged.quality.flags = ["heart"]
+    states.append(flagged)
+    return states
+
+
+@pytest.mark.integrity
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_r4_verifier_never_adds_entries_or_creates_absent(
+    vocab: Vocabulary, graph: Graph, variant: str
+) -> None:
+    for state in _battery():
+        before = _by_id(state)
+        ran, _ = _verify(
+            vocab, graph, state, variant, flags=[{"entry_ids": list(before), "reason": "x"}]
+        )
+        after = _by_id(ran.state)
+        assert list(after) == list(before)
+        for entry_id, new in after.items():
+            if new.assertion is A.ABSENT:
+                assert before[entry_id].assertion is A.ABSENT

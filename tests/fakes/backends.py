@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 
 from chestxpg.backends import StubClassifier, StubTextLLM, StubVLM
+from chestxpg.backends.protocols import VLM, Classifier, TextLLM
 from chestxpg.backends.types import (
     CallMeta,
     ControllerContext,
@@ -59,12 +60,17 @@ class ScriptedController:
 
 
 def make_backends(
-    guidance: ScriptedGuidance | None = None, controller: ScriptedController | None = None
+    guidance: ScriptedGuidance | None = None,
+    controller: ScriptedController | None = None,
+    *,
+    vlm: VLM | None = None,
+    text_llm: TextLLM | None = None,
+    classifier: Classifier | None = None,
 ) -> Backends:
     return Backends(
-        vlm=StubVLM(),
+        vlm=vlm or StubVLM(),
         guidance=guidance or ScriptedGuidance(),
         controller=controller or ScriptedController(),
-        classifier=StubClassifier(),
-        text_llm=StubTextLLM(),
+        classifier=classifier or StubClassifier(),
+        text_llm=text_llm or StubTextLLM(),
     )

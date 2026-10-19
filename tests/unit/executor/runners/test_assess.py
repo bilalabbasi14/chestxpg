@@ -1,0 +1,335 @@
+"""ASSESS_REGION runner: request, per-item parsing (§5.2), retry, refusal, empty replies,
+recording, the findings-vs-yes/no conflict (spec §3.2, §4.5, §5.2; decisions 0004, 0005,
+0007, 0010)."""
+
+import pytest
+import yaml
+
+from chestxpg.enums import Assertion, Outcome, RegionStatus, Side
+from chestxpg.graph import AssessRegionNode, Graph
+from chestxpg.state import ConflictStatus
+from chestxpg.vocab import Vocabulary
+from tests.fakes.backends import make_backends
+from tests.fakes.models import EMPTY, UNPARSABLE, ScriptedVLM
+from tests.unit.executor.runners.conftest import (
+    VOCAB_PATH,
+    Ran,
+    finding,
+    node_of,
+    reply,
+    run_node,
+    state_with,
+    yes_no,
+)
+
+# 7b: removed in the commit that implements the ASSESS_REGION runner
+pytestmark = pytest.mark.xfail(strict=True, reason="not implemented yet: the ASSESS_REGION runner")
+
+A = Assertion
+T = "assess_region:lung_right"
+
+
+def _assess(
+    vocab: Vocabulary, graph: Graph, script: list, node_id: str = "assess_lung_right", **kw
+) -> Ran:
+    node = kw.pop("node", None) or node_of(graph, node_id)
+    assert isinstance(node, AssessRegionNode)
+    vlm = ScriptedVLM(
+        {node.prompt_template: script, node.prompt_template + ":strict": script[1:] or script}
+    )
+    ran = run_node(
+        vocab, graph, node, kw.pop("state", None) or state_with(), make_backends(vlm=vlm)
+    )
+    ran.vlm = vlm  # type: ignore[attr-defined]
+    return ran
+
+
+def _concepts(ran: Ran) -> list[tuple[str, str]]:
+    return [(e.concept, e.assertion.value) for e in ran.state.evidence]
+
+
+# ---------------------------------------------------------------------------
+# request and recording
+# ---------------------------------------------------------------------------
+
+
+def test_valid_read_records_findings_and_yes_no(vocab: Vocabulary, graph: Graph) -> None:
+    ran = _assess(
+        vocab,
+        graph,
+        [
+            reply(
+                [finding("lung_right", "LUNG_SPOT", side="right", zone="upper")],
+                [yes_no("lung_right", "AIR_LEAK", "absent")],
+            )
+        ],
+    )
+
+    assert ran.outcome is Outcome.OK
+    assert ran.templates == [T]
+    spot, leak = ran.state.evidence
+    assert (spot.concept, spot.assertion, spot.side, spot.zone) == (
+        "LUNG_SPOT",
+        A.PRESENT_DEFINITE,
+        Side.RIGHT,
+        "upper",
+    )
+    assert (leak.concept, leak.assertion, leak.side) == ("AIR_LEAK", A.ABSENT, Side.RIGHT)
+    assert {e.input for e in ran.state.evidence} == {"full_image"}  # graph input copied
+    assert {e.source_node for e in ran.state.evidence} == {"assess_lung_right"}
+    assert ran.state.regions["lung_right"].status is RegionStatus.ASSESSED
+    assert ran.failures == []
+
+
+def test_request_carries_question_sets_schema_and_quality_flags(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    state = state_with()
+    state.quality.flags = ["pleura"]
+    ran = _assess(vocab, graph, [reply()], state=state)
+    (request,) = ran.vlm.requests  # type: ignore[attr-defined]
+    merged = vocab.merged_question_set(["lung_right"])
+
+    assert request.template_id == T
+    assert request.crop is None
+    assert request.image_ref == "img"
+    assert request.finding_concepts == merged.finding_concepts
+    assert request.yes_no_concepts == merged.yes_no_concepts
+    assert request.output_schema_id == "region_findings_v2:lung_right"
+    assert request.output_schema == vocab.region_output_schema(["lung_right"])
+    assert request.quality_flags == ["pleura"]
+
+
+def test_side_crop_input_restricts_sides_and_is_copied(vocab: Vocabulary, graph: Graph) -> None:
+    node = node_of(graph, "assess_pleura").model_copy(
+        update={"input": "crop:left", "prompt_template": "assess_region:pleura:crop_left"}
+    )
+    ran = _assess(
+        vocab,
+        graph,
+        [
+            reply(
+                [
+                    finding("pleura", "PLEURAL_FLUID", side="right"),  # not the crop's side
+                    finding("pleura", "PLEURAL_FLUID", "indeterminate", side="left"),
+                ],
+                [yes_no("pleura", "AIR_LEAK", "absent")],
+            )
+        ],
+        node=node,
+    )
+    (request,) = ran.vlm.requests  # type: ignore[attr-defined]
+
+    assert request.crop == "crop:left"
+    assert request.output_schema == vocab.region_output_schema(["pleura"], crop_side=Side.LEFT)
+    assert [(e.concept, e.side, e.input) for e in ran.state.evidence] == [
+        ("PLEURAL_FLUID", Side.LEFT, "crop:left"),
+        ("AIR_LEAK", Side.LEFT, "crop:left"),  # yes/no side = the crop's side
+    ]
+    assert ran.codes == ["parse_fail"]  # the right-side item, dropped as an invalid item
+
+
+# ---------------------------------------------------------------------------
+# §5.2 per item: valid, synonym, OTHER, drop
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", ["free air", "Free Air", "AIR_LEAK"])
+def test_concept_found_by_id_display_or_synonym(vocab: Vocabulary, graph: Graph, text: str) -> None:
+    ran = _assess(vocab, graph, [reply([finding("lung_right", text, side="right")])])
+
+    assert _concepts(ran) == [("AIR_LEAK", "present_definite")]
+    assert ran.failures == []
+
+
+def test_synonym_of_a_concept_the_region_does_not_ask_becomes_other(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    """The heart does not ask AIR_LEAK: "free air" there goes the OTHER path (§5.2)."""
+    ran = _assess(vocab, graph, [reply([finding("heart", "free air")])], node_id="assess_heart")
+
+    (other,) = ran.state.evidence
+    assert (other.concept, other.other_text) == ("OTHER", "free air")
+
+
+def test_unknown_concept_becomes_other_when_it_passes_the_checks(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    ran = _assess(
+        vocab,
+        graph,
+        [
+            reply(
+                [
+                    finding(
+                        "lung_right", "small calcified granuloma", "present_probable", side="right"
+                    )
+                ]
+            )
+        ],
+    )
+
+    (other,) = ran.state.evidence
+    assert (other.concept, other.other_text, other.assertion) == (
+        "OTHER",
+        "small calcified granuloma",
+        A.PRESENT_PROBABLE,
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "one two three four five six seven eight nine",  # > max_tokens (8)
+        "a 30% density",  # numeric prior (B8 rule)
+        "old scarring",  # a term of a non-active concept (B8 rule)
+    ],
+)
+def test_other_failing_its_checks_is_dropped_as_concept_unmapped(
+    vocab: Vocabulary, graph: Graph, text: str
+) -> None:
+    ran = _assess(vocab, graph, [reply([finding("lung_right", text, side="right")])])
+
+    assert ran.state.evidence == []
+    assert ran.codes == ["concept_unmapped"]
+    assert ran.outcome is Outcome.OK
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        finding("lung_right", "LUNG_SPOT", side="right", zone="posterior"),  # zone not allowed
+        finding("lung_right", "LUNG_SPOT", side="left"),  # side not allowed in lung_right
+        finding("lung_right", "LUNG_SPOT", "maybe", side="right"),  # assertion unknown
+        finding("lung_right", "AIR_LEAK", "absent", side="right"),  # absent outside yes/no
+        finding("pleura", "PLEURAL_FLUID", side="left"),  # region not covered
+        "LUNG_SPOT right upper",  # not an object
+    ],
+)
+def test_invalid_item_is_dropped_and_logged_without_failing_the_region(
+    vocab: Vocabulary, graph: Graph, item: object
+) -> None:
+    ran = _assess(vocab, graph, [reply([item, finding("lung_right", "LUNG_SPOT", side="right")])])
+
+    assert _concepts(ran) == [("LUNG_SPOT", "present_definite")]
+    ((code, detail),) = ran.failures
+    assert code == "parse_fail" and detail.startswith("item")
+    assert ran.outcome is Outcome.OK  # an item problem never makes the region not_assessed
+    assert ran.state.regions["lung_right"].status is RegionStatus.ASSESSED
+
+
+def test_yes_no_for_an_unknown_concept_is_dropped(vocab: Vocabulary, graph: Graph) -> None:
+    ran = _assess(vocab, graph, [reply(answers=[yes_no("lung_right", "HIDDEN_MASS")])])
+
+    assert ran.state.evidence == []
+    assert ran.codes == ["concept_unmapped"]
+
+
+# ---------------------------------------------------------------------------
+# unparsable, refused, empty (§5.2, decision 0007 Q3)
+# ---------------------------------------------------------------------------
+
+
+def test_unparsable_then_valid_uses_the_strict_retry(vocab: Vocabulary, graph: Graph) -> None:
+    ran = _assess(
+        vocab, graph, [UNPARSABLE, reply([finding("lung_right", "LUNG_SPOT", side="right")])]
+    )
+
+    assert ran.templates == [T, T + ":strict"]  # the retry counts as a call
+    assert ran.outcome is Outcome.OK
+    assert [c.status for c in ran.ctx.calls] == [Outcome.PARSE_FAIL, Outcome.OK]
+
+
+@pytest.mark.parametrize(
+    ("script", "outcome"),
+    [
+        ([UNPARSABLE, UNPARSABLE], Outcome.PARSE_FAIL),
+        ([EMPTY, EMPTY], Outcome.REFUSED),
+        ([{"findings": "none"}, {"answer": 3}], Outcome.PARSE_FAIL),
+    ],
+)
+def test_failed_read_after_the_retry(
+    vocab: Vocabulary, graph: Graph, script: list, outcome: Outcome
+) -> None:
+    ran = _assess(vocab, graph, script)
+
+    assert ran.outcome is outcome
+    assert len(ran.ctx.calls) == 2
+    assert ran.state.evidence == []
+
+
+def test_no_retry_when_max_calls_is_one(vocab: Vocabulary, graph: Graph) -> None:
+    node = node_of(graph, "assess_lung_right").model_copy(update={"max_calls": 1})
+    ran = _assess(vocab, graph, [UNPARSABLE], node=node)
+
+    assert ran.outcome is Outcome.PARSE_FAIL
+    assert len(ran.ctx.calls) == 1
+
+
+@pytest.mark.integrity
+def test_empty_reply_from_a_region_with_yes_no_questions_is_refused(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    """Decision 0007 Q3: the VLM skipped questions it was asked."""
+    ran = _assess(vocab, graph, [reply(), reply()])
+
+    assert ran.outcome is Outcome.REFUSED
+    assert len(ran.ctx.calls) == 2
+
+
+def test_empty_reply_from_a_region_without_yes_no_questions_is_nothing_found(
+    graph: Graph,
+) -> None:
+    from chestxpg.vocab import Vocabulary as V
+
+    data = yaml.safe_load(VOCAB_PATH.read_text(encoding="utf-8"))
+    (heart,) = [c for c in data["concepts"] if c["id"] == "BIG_HEART"]
+    heart["pertinent_negative"] = {"value": False}
+    no_yes_no = V(data)
+    ran = _assess(no_yes_no, graph, [reply()], node_id="assess_heart")
+
+    assert ran.outcome is Outcome.OK
+    assert len(ran.ctx.calls) == 1
+    assert ran.state.regions["heart"].status is RegionStatus.ASSESSED
+
+
+# ---------------------------------------------------------------------------
+# a finding and a yes/no answer that disagree (decision 0004 note)
+# ---------------------------------------------------------------------------
+
+
+def test_present_finding_and_absent_answer_are_one_conflict(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    ran = _assess(
+        vocab,
+        graph,
+        [
+            reply(
+                [finding("lung_right", "AIR_LEAK", side="right")],
+                [yes_no("lung_right", "AIR_LEAK", "absent")],
+            )
+        ],
+    )
+
+    present, absent = ran.state.evidence
+    (conflict,) = ran.state.conflicts
+    assert (present.assertion, absent.assertion) == (A.PRESENT_DEFINITE, A.ABSENT)
+    assert conflict.type == "finding_vs_yes_no"
+    assert conflict.entry_ids == [present.entry_id, absent.entry_id]
+    assert conflict.status is ConflictStatus.OPEN
+
+
+def test_agreeing_finding_and_answer_are_no_conflict(vocab: Vocabulary, graph: Graph) -> None:
+    ran = _assess(
+        vocab,
+        graph,
+        [
+            reply(
+                [finding("lung_right", "AIR_LEAK", side="right")],
+                [yes_no("lung_right", "AIR_LEAK", "present_definite")],
+            )
+        ],
+    )
+
+    assert ran.state.conflicts == []

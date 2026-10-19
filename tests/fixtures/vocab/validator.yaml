@@ -161,3 +161,14 @@ evaluator_mappings:
       "Label C": [PLEURAL_FLUID]
       "Label D": [BIG_HEART]
       "Label E": []
+
+# Report-writer lexicon (as in vocab_v0.1.yaml; decision 0010).
+lexicon:
+  assertion_phrases:
+    present_definite: "There is {side_adj} {display}{zone_phr}."
+    present_probable: "Probable {side_adj} {display}{zone_phr}."
+    indeterminate: "Possible {side_adj} {display}{zone_phr}."
+    absent: "No {display}."
+  zone_phrase: " in the {zone} zone"
+  device_present: "{subtype_display} is present."
+  other_present: "There is {side_adj} {other_text}."

@@ -72,3 +72,47 @@ FIXED_CALLS: dict[NodeType, int] = {
 FINAL_CHECK_CALLS: dict[str, int] = {"F1": 3, "F2": 1, "F3": 3, "F4": 5}
 # Exhaustive worst-case search stops (and fails B5) after this many explored walk prefixes.
 MAX_WALKS = 100_000
+
+# --- B8 draft edge-text linter (spec §7.4; the full linter is M7) ---------------------
+# Applied to edge `guidance` and `pitfalls` (conditions are B6). Matching is on lowercase
+# text after identifier tokens (all caps, or containing "_": OLD_SCAR, ZOOM, V1) are removed,
+# so B8 never fires on what B9 reads as an ID.
+
+# DRAFT(spec§7.4): numeric priors (cf. PG §C8): a number not part of an identifier, a
+# percentage, or a spelled-out frequency ("one in five", "per cent").
+NUMBER_WORDS = "one|two|three|four|five|six|seven|eight|nine|ten|hundred"
+NUMERIC_PRIOR_PATTERNS = (
+    re.compile(r"(?<![a-z0-9])\d+(?:[.,]\d+)?\s*%?"),
+    re.compile(rf"\b(?:{NUMBER_WORDS})\s+(?:in|out of)\s+(?:{NUMBER_WORDS}|\d+)\b"),
+    re.compile(r"\bper\s*cent\b|\bpercent\b"),
+)
+
+# DRAFT(spec§7.4): study-ID patterns: an ID keyword followed by a number, long digit runs,
+# and hex-like hashes of 8+ characters mixing digits and letters.
+STUDY_ID_PATTERNS = (
+    re.compile(
+        r"\b(?:study|patient|case|subject|accession|mrn|exam)\s*(?:id|no\.?|number)?\s*[#:]?\s*\d+"
+    ),
+    re.compile(r"\b\d{6,}\b"),
+    re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{8,}\b"),
+)
+
+# DRAFT(spec§7.4): presence and prevalence wording (assertions about how often findings
+# occur, which edge text must never carry).
+PREVALENCE_PHRASES = (
+    "usually", "often", "commonly", "common", "frequently", "rarely", "typically",
+    "most patients", "most studies", "majority of", "prevalence", "prevalent", "incidence",
+    "is present", "are present", "is seen in", "is found in", "likely to have", "tends to",
+)  # fmt: skip
+
+# DRAFT(spec§7.4): co-occurrence rules (fit assessment R9): two different active concepts
+# in one sentence joined by one of these words.
+COOCCURRENCE_CONNECTORS = (
+    "with", "associated", "implies", "implying", "suggests", "suggesting", "accompanies",
+    "accompanied", "along with", "alongside", "together", "when", "expect", "predicts",
+    "correlates",
+)  # fmt: skip
+
+# DRAFT(spec§7.4): DEV overlap. Any shared run of this many tokens with a DEV report text
+# (only when `dev_texts` is given; the repo holds no data).
+DEV_OVERLAP_TOKENS = 8

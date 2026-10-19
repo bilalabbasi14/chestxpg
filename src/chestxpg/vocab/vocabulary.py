@@ -116,6 +116,18 @@ class Vocabulary:
         """
         return _generate.region_output_schema(self._file, covers, crop_side)
 
+    def allowed_sides(
+        self, region: str, concept: str, *, crop_side: Side | None = None
+    ) -> list[str]:
+        """Side values an answer about `concept` in `region` may carry: exactly the output
+        schema's `side` enum (incl. the `n/a` override, 0004 amendment); for OTHER, whose
+        side is optional, the region's sides plus `n/a`.
+
+        Raises `KeyError` for an unknown region and `ValueError` for a concept the region
+        does not ask, or a crop side the region does not allow.
+        """
+        return _generate.allowed_sides(self._file, region, concept, crop_side)
+
     def inverse_map(self, evaluator: str) -> dict[str, list[str]]:
         """Evaluator label -> concept IDs (spec §7.2), as listed in the file.
 

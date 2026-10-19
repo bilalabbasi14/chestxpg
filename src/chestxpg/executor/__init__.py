@@ -1,6 +1,36 @@
 """Executor: node contract, transitions, failure handling, budget (spec §4.2-4.3, §5.2)."""
 
 from chestxpg.enums import FailureCode, Outcome
-from chestxpg.executor.executor import Backends, NodeRunner, StudyInput, execute
+from chestxpg.executor.executor import execute
+from chestxpg.executor.interface import (
+    Backends,
+    CallLog,
+    ExecutorConfig,
+    ExecutorError,
+    ExecutorTimeout,
+    ForcedTemplate,
+    GraphNotRunnableError,
+    NodeContext,
+    NodeRunner,
+    NodeRunners,
+    RunnerFactory,
+    StudyInput,
+)
 
-__all__ = ["Backends", "FailureCode", "NodeRunner", "Outcome", "StudyInput", "execute"]
+__all__ = [
+    "Backends",
+    "CallLog",
+    "ExecutorConfig",
+    "ExecutorError",
+    "ExecutorTimeout",
+    "FailureCode",
+    "ForcedTemplate",
+    "GraphNotRunnableError",
+    "NodeContext",
+    "NodeRunner",
+    "NodeRunners",
+    "Outcome",
+    "RunnerFactory",
+    "StudyInput",
+    "execute",
+]

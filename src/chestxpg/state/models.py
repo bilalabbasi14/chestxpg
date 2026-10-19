@@ -10,7 +10,16 @@ from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from chestxpg.enums import Arm, Assertion, Outcome, RegionStatus, Side, Split, Zone
+from chestxpg.enums import (
+    Arm,
+    Assertion,
+    FailureCode,
+    Outcome,
+    RegionStatus,
+    Side,
+    Split,
+    Zone,
+)
 
 # Controlled free-text escape concept (spec §4.1 "concept: <active concept ID> | OTHER").
 # Schema constant, not vocabulary content; an integrity test checks it against the vocab.
@@ -140,6 +149,16 @@ class PathStep(_StateModel):
     outcome: Outcome
 
 
+class FailureRecord(_Record):
+    """One §5.2 failure, "logged as" `code` (decision 0007). `node_id` is None for a
+    study-level failure (e.g. `system_fail` after the rerun)."""
+
+    step: int = Field(ge=0)
+    node_id: str | None
+    code: FailureCode
+    detail: str = ""
+
+
 class Derived(_StateModel):
     study_normal: StudyNormal | None = None  # None until computed
 
@@ -195,6 +214,7 @@ class State(_StateModel):
     path: list[PathStep] = Field(default_factory=list)
     derived: Derived = Field(default_factory=Derived)
     report: Report | None = None
+    failures: list[FailureRecord] = Field(default_factory=list)  # §5.2, decision 0007
 
     # mode="before" also runs on assignment, before the new value is stored.
     @model_validator(mode="before")

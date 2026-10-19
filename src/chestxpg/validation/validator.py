@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from chestxpg.graph.errors import GraphFileError
 from chestxpg.graph.io import load_graph, read_strict_json
 from chestxpg.graph.models import Graph, NodeType
-from chestxpg.validation import _invariants, _structure
+from chestxpg.validation import _budget, _invariants, _structure
 from chestxpg.validation._paths import Topology
 from chestxpg.validation.result import (
     CheckFailure,
@@ -55,15 +55,20 @@ def validate(
     failed += _invariants.check_i1_static(graph, topo, vocabulary)
     failed += _invariants.check_i3(graph)
     failed += _invariants.check_i4_variants(graph)
-    path_checks = (CheckId.I1, CheckId.I2, CheckId.I4)
+
+    # Checks over START->END paths need a usable topology; otherwise they are skipped.
+    path_checks = (CheckId.I1, CheckId.I2, CheckId.I4, CheckId.B5)
     if not topo.well_formed:
-        reason = "needs one START, one END, unique node IDs and no dangling edge (B2)"
-        skipped += [SkippedCheck(check=c, reason=reason) for c in path_checks]
+        no_paths = "needs one START, one END, unique node IDs and no dangling edge (B2)"
     elif not any(True for _ in topo.simple_paths()):
-        reason = "no START->END path (B2)"
-        skipped += [SkippedCheck(check=c, reason=reason) for c in path_checks]
+        no_paths = "no START->END path (B2)"
+    else:
+        no_paths = ""
+    if no_paths:
+        skipped += [SkippedCheck(check=c, reason=no_paths) for c in path_checks]
     else:
         failed += _invariants.path_checks(topo, vocabulary)
+    failed += _budget.check_b5(graph, topo, paths_available=not no_paths)
 
     failed += _structure.check_b1(graph, topo)
     failed += _structure.check_b2(graph, topo)

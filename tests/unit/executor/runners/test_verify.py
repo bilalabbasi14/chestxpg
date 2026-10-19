@@ -19,9 +19,6 @@ from tests.fakes.backends import make_backends
 from tests.fakes.models import UNPARSABLE, ScriptedTextLLM
 from tests.unit.executor.runners.conftest import Ran, entry, run_node, state_with
 
-# 7b: removed in the commit that implements the verifier variants
-pytestmark = pytest.mark.xfail(strict=True, reason="not implemented yet: the verifier variants")
-
 A = Assertion
 ASSESSED = {r: RegionStatus.ASSESSED for r in ["lung_right", "lung_left", "pleura", "heart"]}
 VARIANTS = ["V1_independent_support", "V2_keep_full_read", "V3_trust_crop"]

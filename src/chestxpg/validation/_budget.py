@@ -1,0 +1,93 @@
+"""B5: worst-case path call count <= call cap (spec §3.4 B5, §3.2; decision 0009).
+
+The worst case is the most expensive START->END walk in which every node is visited at most
+`1 + cycle_policy.max_revisits_per_node` times, found by exhaustive DFS. It is an upper bound
+for the validator, not the realised call count used for budget matching (§9.3).
+"""
+
+from chestxpg.graph.models import (
+    AssessRegionNode,
+    FinalCheckNode,
+    Graph,
+    Node,
+    ProbeNode,
+)
+from chestxpg.validation import _rules as r
+from chestxpg.validation._paths import Topology
+from chestxpg.validation.result import CheckFailure, CheckId
+
+
+class WalkLimitExceeded(Exception):
+    pass
+
+
+def node_calls(node: Node) -> int:
+    """Worst-case model calls for one visit of `node`."""
+    if isinstance(node, AssessRegionNode):
+        return node.max_calls
+    if isinstance(node, ProbeNode):
+        return node.k
+    if isinstance(node, FinalCheckNode):
+        match = r.FINAL_CHECK_VARIANT.fullmatch(node.variant)
+        if match is None:
+            return max(r.FINAL_CHECK_CALLS.values())
+        return r.FINAL_CHECK_CALLS[match.group(1)]
+    return r.FIXED_CALLS[node.type]
+
+
+def worst_case_calls(topo: Topology, max_visits: int) -> int | None:
+    """Most expensive START->END walk with at most `max_visits` visits per node, or None if
+    END is unreachable. Raises `WalkLimitExceeded` after `MAX_WALKS` explored walk prefixes."""
+    limit = r.MAX_WALKS
+    cost = {node_id: node_calls(node) for node_id, node in topo.nodes.items()}
+    best: int | None = None
+    explored = 0
+    start_visits = {node_id: 0 for node_id in topo.nodes}
+    start_visits[topo.start] = 1
+    stack: list[tuple[str, int, dict[str, int]]] = [(topo.start, cost[topo.start], start_visits)]
+    while stack:
+        explored += 1
+        if explored > limit:
+            raise WalkLimitExceeded
+        node_id, total, visits = stack.pop()
+        if node_id == topo.end:
+            best = total if best is None else max(best, total)
+            continue
+        for nxt in topo.succ[node_id]:
+            if visits[nxt] < max_visits:
+                next_visits = dict(visits)
+                next_visits[nxt] += 1
+                stack.append((nxt, total + cost[nxt], next_visits))
+    return best
+
+
+def check_b5(graph: Graph, topo: Topology, *, paths_available: bool) -> list[CheckFailure]:
+    """Worst-case calls <= `budget.max_calls`. An unresolved placeholder cap is a failure,
+    never a guess. The reserve for guaranteed steps is the executor's (§5.2), not B5's."""
+    out: list[CheckFailure] = []
+    cap = graph.budget.max_calls
+    worst: int | None = None
+    if paths_available:
+        max_visits = 1 + graph.cycle_policy.max_revisits_per_node
+        try:
+            worst = worst_case_calls(topo, max_visits)
+        except WalkLimitExceeded:
+            out.append(
+                CheckFailure(
+                    check=CheckId.B5,
+                    message=f"worst case not computable within {r.MAX_WALKS} walks; "
+                    "simplify the graph",
+                )
+            )
+    if not isinstance(cap, int):
+        known = "" if worst is None else f" (worst case {worst} calls)"
+        out.append(
+            CheckFailure(check=CheckId.B5, message=f"call cap is the placeholder {cap!r}{known}")
+        )
+    elif worst is not None and worst > cap:
+        out.append(
+            CheckFailure(
+                check=CheckId.B5, message=f"worst-case path needs {worst} calls; cap is {cap}"
+            )
+        )
+    return out

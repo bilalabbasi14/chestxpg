@@ -131,6 +131,18 @@ def test_merged_and_split_graphs_count_their_own_nodes(
         assert C.B5 in failed_checks(_validate(data, vocab, templates)), name
 
 
+def test_walk_limit_fails_b5_instead_of_guessing(
+    vocab: Vocabulary, templates: frozenset[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from chestxpg.validation import _rules
+
+    monkeypatch.setattr(_rules, "MAX_WALKS", 5)
+    result = _validate(backbone_data(), vocab, templates)
+
+    assert failed_checks(result) == {C.B5}
+    assert any("not computable" in f.message for f in result.failed)
+
+
 def test_placeholder_reserve_is_not_part_of_b5(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:

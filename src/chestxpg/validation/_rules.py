@@ -51,3 +51,24 @@ MAX_REVISITS_PER_NODE = 1
 # ("region_findings_v2:pleura"); merged covers are joined with "+".
 OUTPUT_SCHEMA_PREFIX = "region_findings_v2:"
 COVERS_SEPARATOR = "+"
+
+# DRAFT(spec§3.4 B5): worst-case model calls per node visit, from the §3.2 table. These are
+# upper bounds for B5, not the realised calls used for budget matching (§9.3).
+# ASSESS_REGION: the node's own `max_calls` (1 + 1 parse retry in §3.1); PROBE: k.
+# FINAL_CHECK: 1 check call, and each regeneration re-runs the writer AND the check
+# (GENERATE_REPORT 1 + FINAL_CHECK 1): F2 = 1 (no regeneration), F1 = F3 = 1 + 1 x 2 = 3,
+# F4 = 1 + 2 x 2 = 5 (§5.5). An unknown variant counts as the most expensive (I4 rejects it).
+FIXED_CALLS: dict[NodeType, int] = {
+    NodeType.START: 0,
+    NodeType.END: 0,
+    NodeType.RECORD: 0,
+    NodeType.QUALITY_CHECK: 1,
+    NodeType.DECIDE: 2,  # guidance LLM + controller (§3.2); 0 if only `proceed` is admissible
+    NodeType.ZOOM: 1,
+    NodeType.SECOND_READ: 1,
+    NodeType.VERIFY_EVIDENCE: 1,
+    NodeType.GENERATE_REPORT: 1,
+}
+FINAL_CHECK_CALLS: dict[str, int] = {"F1": 3, "F2": 1, "F3": 3, "F4": 5}
+# Exhaustive worst-case search stops (and fails B5) after this many explored walk prefixes.
+MAX_WALKS = 100_000

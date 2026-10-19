@@ -12,3 +12,7 @@ class GraphError(ValueError):
 
 class GraphFileError(GraphError):
     """A graph file that cannot be loaded or saved, or an unsafe graph_id."""
+
+
+class RegistryError(GraphError):
+    """A registry operation that was refused (e.g. `graph_id_conflict`, `hash_mismatch`)."""

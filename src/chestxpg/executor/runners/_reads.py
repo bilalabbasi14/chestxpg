@@ -50,7 +50,8 @@ TARGETED_SCHEMA: dict[str, Any] = {
     },
 }
 
-# Answer 6: agreement needs >= 80% of the k answers (k=5: 4; k=3: 3), as §10.5's 4/5.
+# DRAFT(spec§5.3): split-probe threshold: agreement needs >= 80% of the k answers (k=5: 4;
+# k=3: 3), as §10.5's 4/5 (decision 0010 answer 6).
 PROBE_AGREEMENT = 0.8
 PROBE_SPLIT = "probe_split"
 SEVERITY_NA = "n/a"

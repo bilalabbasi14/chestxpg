@@ -93,9 +93,9 @@ def backbone() -> Graph:
             pitfalls=ZOOM_PITFALLS,
         ),
         edge("zoom_lung_right", "decide_lung_right"),
-        edge("decide_lung_right", "assess_lung_left", "OPTION"),
+        edge("decide_lung_right", "assess_lung_left"),
         edge("assess_lung_left", "decide_lung_left"),
-        edge("decide_lung_left", "assess_pleura", "OPTION"),
+        edge("decide_lung_left", "assess_pleura"),
         edge("assess_pleura", "decide_pleura"),
         edge(
             "decide_pleura",
@@ -105,9 +105,9 @@ def backbone() -> Graph:
             guidance="If pleural fluid is uncertain, prefer a repeated read.",
         ),
         edge("probe_pleura", "decide_pleura"),
-        edge("decide_pleura", "assess_heart", "OPTION"),
+        edge("decide_pleura", "assess_heart"),
         edge("assess_heart", "decide_heart"),
-        edge("decide_heart", "verify", "OPTION"),
+        edge("decide_heart", "verify"),
         edge("verify", "generate"),
         edge("generate", "final"),
         edge("final", "end"),
@@ -169,7 +169,7 @@ def merged_lungs(g: Graph) -> None:
     )
     g["edges"].insert(
         g["edges"].index(edge_of(g, "zoom_lung_right", "decide_lung_right")) + 1,
-        edge("decide_lung_right", "assess_pleura", "OPTION"),
+        edge("decide_lung_right", "assess_pleura"),
     )
 
 
@@ -186,7 +186,7 @@ def split_pleura(g: Graph) -> None:
     retarget(g, "decide_pleura", "assess_heart", "assess_pleura_left")
     g["edges"] += [
         edge("assess_pleura_left", "decide_pleura_left"),
-        edge("decide_pleura_left", "assess_heart", "OPTION"),
+        edge("decide_pleura_left", "assess_heart"),
     ]
 
 
@@ -253,14 +253,18 @@ VALID: dict[str, Change | None] = {
 def i1_region_deleted(g: Graph) -> None:
     """† Delete the heart node with nothing else covering the heart."""
     drop_nodes(g, "assess_heart", "decide_heart")
-    g["edges"].append(edge("decide_pleura", "verify", "OPTION"))
+    g["edges"].append(edge("decide_pleura", "verify"))
 
 
 def i1_conditional_assess(g: Graph) -> None:
     """† Assess pleura only if lungs are abnormal: conditional edge into ASSESS_REGION,
     plus a path that skips it."""
     edge_of(g, "decide_lung_left", "assess_pleura")["condition"] = "any(e.concept=='LUNG_SPOT')"
-    g["edges"].append(edge("decide_lung_left", "assess_heart", "OPTION"))
+    g["nodes"].append(node("zoom_skip", "ZOOM", crop="crop:left", concept="LUNG_SPOT"))
+    g["edges"] += [
+        edge("decide_lung_left", "zoom_skip", "OPTION"),
+        edge("zoom_skip", "assess_heart"),
+    ]
 
 
 def i1_conditional_edge(g: Graph) -> None:
@@ -277,7 +281,7 @@ def i1_coverage_list_changed(g: Graph) -> None:
 def i2_verifier_deleted(g: Graph) -> None:
     """† Delete the verifier."""
     drop_nodes(g, "verify")
-    g["edges"].append(edge("decide_heart", "generate", "OPTION"))
+    g["edges"].append(edge("decide_heart", "generate"))
 
 
 def i2_verify_before_last_assess(g: Graph) -> None:
@@ -333,6 +337,34 @@ def b1_triggers_without_condition(g: Graph) -> None:
     del edge_of(g, "assess_lung_right", "zoom_lung_right")["condition"]
 
 
+def b1_decide_two_next(g: Graph) -> None:
+    """A DECIDE node with two NEXT edges: which one is `proceed`?"""
+    g["edges"].append(edge("decide_lung_right", "zoom_lung_right"))
+
+
+def b1_option_to_mandatory(g: Graph) -> None:
+    """An OPTION edge to a node that is not optional (RECORD)."""
+    g["nodes"].append(node("record_lung_left", "RECORD"))
+    g["edges"] += [
+        edge("decide_lung_left", "record_lung_left", "OPTION"),
+        edge("record_lung_left", "assess_pleura"),
+    ]
+
+
+def b1_trigger_to_mandatory(g: Graph) -> None:
+    """A TRIGGERS edge to a node that is not optional (RECORD)."""
+    g["nodes"].append(node("record_lung_left", "RECORD"))
+    g["edges"] += [
+        edge("assess_lung_left", "record_lung_left", "TRIGGERS", condition=PROBE_CONDITION),
+        edge("record_lung_left", "decide_lung_left"),
+    ]
+
+
+def b1_trigger_without_return(g: Graph) -> None:
+    """A triggered ZOOM that does not return to where its ASSESS_REGION node continues."""
+    retarget(g, "zoom_lung_right", "decide_lung_right", "assess_lung_left")
+
+
 def b2_dangling_target(g: Graph) -> None:
     """An edge to a node that does not exist."""
     g["edges"].append(edge("assess_pleura", "zoom_missing", "TRIGGERS", condition=PROBE_CONDITION))
@@ -345,9 +377,9 @@ def b2_unreachable_node(g: Graph) -> None:
 
 
 def b2_dead_end(g: Graph) -> None:
-    """A node with no path to END."""
-    g["nodes"].append(node("dead_record", "RECORD"))
-    g["edges"].append(edge("decide_lung_right", "dead_record", "OPTION"))
+    """A node with no path to END (an advised ZOOM with no out-edge)."""
+    g["nodes"].append(node("zoom_dead", "ZOOM", crop="crop:right", concept="AIR_LEAK"))
+    g["edges"].append(edge("decide_lung_right", "zoom_dead", "OPTION"))
 
 
 def b2_missing_end(g: Graph) -> None:
@@ -363,17 +395,8 @@ def b3_zoom_after_verify(g: Graph) -> None:
 
 
 def b4_cycle_through_mandatory(g: Graph) -> None:
-    """A cycle back into ASSESS_REGION."""
-    g["edges"].append(edge("decide_heart", "assess_heart", "OPTION"))
-
-
-def b4_cycle_without_optional_node(g: Graph) -> None:
-    """A cycle of DECIDE and RECORD only: decide_pleura -> RECORD -> decide_pleura."""
-    g["nodes"].append(node("record_pleura", "RECORD"))
-    g["edges"] += [
-        edge("decide_pleura", "record_pleura", "OPTION"),
-        edge("record_pleura", "decide_pleura"),
-    ]
+    """A cycle back into ASSESS_REGION: the advised PROBE returns to the pleura read."""
+    retarget(g, "probe_pleura", "decide_pleura", "assess_pleura")
 
 
 def b4_max_revisits_two(g: Graph) -> None:
@@ -500,13 +523,16 @@ INVALID: dict[str, Change] = {
     "B1_unknown_input": b1_unknown_input,
     "B1_unknown_node_type": b1_unknown_node_type,
     "B1_triggers_without_condition": b1_triggers_without_condition,
+    "B1_decide_two_next": b1_decide_two_next,
+    "B1_option_to_mandatory": b1_option_to_mandatory,
+    "B1_trigger_to_mandatory": b1_trigger_to_mandatory,
+    "B1_trigger_without_return": b1_trigger_without_return,
     "B2_dangling_target": b2_dangling_target,
     "B2_unreachable_node": b2_unreachable_node,
     "B2_dead_end": b2_dead_end,
     "B2_missing_end": b2_missing_end,
     "B3_zoom_after_verify": b3_zoom_after_verify,
     "B4_cycle_through_mandatory": b4_cycle_through_mandatory,
-    "B4_cycle_without_optional_node": b4_cycle_without_optional_node,
     "B4_max_revisits_two": b4_max_revisits_two,
     "B4_cycles_not_allowed": b4_cycles_not_allowed,
     "B5_cap_too_low": b5_cap_too_low,

@@ -7,9 +7,11 @@ import re
 from chestxpg.enums import Side
 from chestxpg.graph.models import NodeType
 
-# DRAFT(spec§3.4 B1): relation vocabulary. NEXT = unconditional successor; TRIGGERS =
-# deterministic check that fires when its condition holds, from ASSESS_REGION (§4.3);
-# OPTION = admissible action out of a DECIDE node, condition optional (§4.3 "advised").
+# DRAFT(spec§3.4 B1): relation vocabulary. NEXT = unconditional successor; a DECIDE node has
+# exactly one, its `proceed`. TRIGGERS = deterministic check that fires when its condition
+# holds, from ASSESS_REGION (§4.3), to an optional node that returns by NEXT to the
+# ASSESS_REGION node's NEXT target (a side trip). OPTION = advised optional action out of a
+# DECIDE node, condition optional (§4.3), to an optional node (decision 0009 amendment).
 NEXT, TRIGGERS, OPTION = "NEXT", "TRIGGERS", "OPTION"
 RELATIONS = frozenset({NEXT, TRIGGERS, OPTION})
 

@@ -43,7 +43,7 @@
       "target": "decide_lung_right"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_lung_right",
       "target": "assess_lung_left"
     },
@@ -53,7 +53,7 @@
       "target": "decide_lung_left"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_lung_left",
       "target": "assess_pleura"
     },
@@ -75,7 +75,7 @@
       "target": "decide_pleura"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_pleura",
       "target": "assess_heart"
     },
@@ -85,7 +85,7 @@
       "target": "decide_heart"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_heart",
       "target": "verify"
     },
@@ -106,16 +106,16 @@
     },
     {
       "relation": "OPTION",
-      "source": "decide_pleura",
-      "target": "record_pleura"
+      "source": "decide_lung_left",
+      "target": "record_lung_left"
     },
     {
       "relation": "NEXT",
-      "source": "record_pleura",
-      "target": "decide_pleura"
+      "source": "record_lung_left",
+      "target": "assess_pleura"
     }
   ],
-  "graph_id": "b4-cycle-without-optional-node",
+  "graph_id": "b1-option-to-mandatory",
   "nodes": [
     {
       "id": "start",
@@ -220,7 +220,7 @@
       "type": "END"
     },
     {
-      "id": "record_pleura",
+      "id": "record_lung_left",
       "type": "RECORD"
     }
   ],

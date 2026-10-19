@@ -51,9 +51,25 @@ def check_b1(graph: Graph, topo: Topology) -> list[CheckFailure]:
             )
             continue
         source = topo.nodes.get(edge.source)
-        if edge.relation == r.NEXT and edge.condition is not None:
+        target = topo.nodes.get(edge.target)
+        into_assess = target is not None and target.type is NodeType.ASSESS_REGION
+        # a condition on an edge into ASSESS_REGION is I1's unconditional-edge rule (§4.4)
+        if edge.relation == r.NEXT and edge.condition is not None and not into_assess:
             out.append(
                 CheckFailure(check=C.B1, message="NEXT edges are unconditional", location=loc)
+            )
+        if (
+            edge.relation in (r.OPTION, r.TRIGGERS)
+            and target is not None
+            and target.type not in r.OPTIONAL_TYPES
+        ):
+            out.append(
+                CheckFailure(
+                    check=C.B1,
+                    message=f"{edge.relation} must lead to an optional node "
+                    f"(ZOOM, SECOND_READ, PROBE), not {target.type.value}",
+                    location=loc,
+                )
             )
         if edge.relation == r.TRIGGERS:
             if edge.condition is None:
@@ -72,6 +88,7 @@ def check_b1(graph: Graph, topo: Topology) -> list[CheckFailure]:
             out.append(
                 CheckFailure(check=C.B1, message="OPTION must leave a DECIDE node", location=loc)
             )
+    out += _next_edge_rules(graph, topo)
 
     for node in graph.nodes:
         loc = node_location(node.id)
@@ -100,6 +117,43 @@ def check_b1(graph: Graph, topo: Topology) -> list[CheckFailure]:
             out.append(
                 CheckFailure(
                     check=C.B1, message=f"unknown verifier variant {node.variant!r}", location=loc
+                )
+            )
+    return out
+
+
+def _next_targets(graph: Graph, node_id: str) -> list[str]:
+    return [e.target for e in graph.edges if e.source == node_id and e.relation == r.NEXT]
+
+
+def _next_edge_rules(graph: Graph, topo: Topology) -> list[CheckFailure]:
+    """Decision 0009 amendment: a DECIDE node has exactly one NEXT edge (`proceed`); a
+    triggered check is a side trip, so its target's only out-edge is NEXT back to where the
+    triggering ASSESS_REGION node continues."""
+    out: list[CheckFailure] = []
+    for node in graph.nodes:
+        if node.type is NodeType.DECIDE:
+            nexts = _next_targets(graph, node.id)
+            if len(nexts) != 1:
+                out.append(
+                    CheckFailure(
+                        check=C.B1,
+                        message=f"DECIDE needs exactly one NEXT edge (proceed), has {len(nexts)}",
+                        location=node_location(node.id),
+                    )
+                )
+    for edge in graph.edges:
+        if edge.relation != r.TRIGGERS or edge.target not in topo.nodes:
+            continue
+        continues_at = _next_targets(graph, edge.source)
+        target_out = [(e.relation, e.target) for e in graph.edges if e.source == edge.target]
+        if len(continues_at) != 1 or target_out != [(r.NEXT, continues_at[0])]:
+            out.append(
+                CheckFailure(
+                    check=C.B1,
+                    message="a triggered node must return by one NEXT edge to the triggering "
+                    f"node's NEXT target {continues_at}",
+                    location=_edge_loc(edge),
                 )
             )
     return out

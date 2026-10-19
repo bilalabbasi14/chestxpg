@@ -19,7 +19,7 @@ import pytest
 
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Arm, RegionStatus, Split
-from chestxpg.executor import StudyInput, execute
+from chestxpg.executor import NodeRunners, StudyInput, execute
 from chestxpg.executor.runners import standard_runners
 from chestxpg.graph import Graph
 from chestxpg.state import SentenceKind, State, StudyNormal, SupportSource, stateable_negatives
@@ -37,8 +37,9 @@ from tests.fakes.models import (
 from tests.fakes.tracer import InMemoryTracer
 
 pytestmark = pytest.mark.integrity
-# 7b: removed in "test(executor): enable end-to-end study scenarios"
-PENDING = pytest.mark.xfail(strict=True, reason="runners not implemented yet")
+# 7b: removed in "test(executor): enable end-to-end study scenarios", which makes the
+# standard runners execute()'s default
+PENDING = pytest.mark.xfail(strict=True, reason="execute() has no default runners yet")
 
 VOCAB = load_vocabulary(FIXTURES_DIR / "vocab" / "validator.yaml")
 TEMPLATES = frozenset(
@@ -110,7 +111,13 @@ NORMAL: dict[str, Any] = {
 class Study:
     """One study: per region a reply (or a list, one per call incl. the strict retry)."""
 
-    def __init__(self, cap: int | None = None, zoom: list | None = None, **reads: Any) -> None:
+    def __init__(
+        self,
+        cap: int | None = None,
+        zoom: list | None = None,
+        runners: NodeRunners | None = None,
+        **reads: Any,
+    ) -> None:
         scripts: dict[str, list] = {"quality_v1": [QUALITY]}
         for region, read in {**NORMAL, **reads}.items():
             calls = read if isinstance(read, list) else [read]
@@ -133,7 +140,7 @@ class Study:
                 classifier=ScriptedClassifier(),
             ),
             tracer=self.tracer,
-            runners=standard_runners(VOCAB),
+            runners=runners,  # None: execute()'s standard runners
         )
         assert_m3(self.state)
 
@@ -295,7 +302,7 @@ def test_zoom_support_on_an_indeterminate_entry() -> None:
 
 def test_budget_exhaustion_uses_the_forced_template() -> None:
     """Exhaustion needs a cap below the B5 worst case, so this graph would not pass B5."""
-    study = Study(cap=6)
+    study = Study(cap=6, runners=standard_runners(VOCAB))
 
     assert study.codes == ["forced_template"]
     assert study.texts == NEGATIVES

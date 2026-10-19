@@ -13,9 +13,6 @@ from tests.fakes.models import ScriptedTextLLM, plan_writer, sentences_reply
 from tests.unit.executor.runners.conftest import Ran, entry, run_node, state_with
 from tests.unit.executor.runners.test_writer import _normal
 
-# 7b: removed in the commit that implements the final check variants
-pytestmark = pytest.mark.xfail(strict=True, reason="not implemented yet: the final check variants")
-
 A = Assertion
 F = SentenceKind.FINDING
 WORST = {"F1": 3, "F2": 1, "F3": 3, "F4": 5}  # decision 0009 cost table
@@ -66,7 +63,7 @@ def test_clean_report_passes_every_check(vocab: Vocabulary, graph: Graph) -> Non
     ran, llm = _check(vocab, graph, state)
 
     assert ran.failures == []
-    assert ran.state.report == state.report
+    assert ran.state.report.sentences == state.report.sentences  # type: ignore[union-attr]
     result = ran.state.report.final_check  # type: ignore[union-attr]
     assert (
         result.coverage,

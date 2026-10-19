@@ -123,3 +123,44 @@ verifier (§5.4), not two independent entries.
 - When the vocabulary is frozen (M2b), re-run the integrity tests; the hash pin follows
   `docs/spec/SHA256SUMS`.
 - A severity scale approved under D13 changes the `severity` enum and its tests.
+
+## Amendments
+
+### 2026-10-19 — `n/a` side and zone in VLM output
+**Problem.** Findings items required a zone from the concept's list and a side from
+concept sides ∩ region sides. Several lists have no `n/a`: the zone lists of LUNG_OPACITY,
+CONSOLIDATION, ATELECTASIS, EDEMA and LUNG_LESION; the side of PLEURAL_EFFUSION and
+PNEUMOTHORAX in pleura; the side of FRACTURE and SUPPORT_DEVICE (whose lists drop the
+regions' `n/a`). The VLM therefore had to name a location it may not see. That fabricates
+detail that GREEN category (c) counts as a location error, and goes against the spirit of
+R7 (`side_never_guessed`; its text covers verifier conflicts, which already resolve to
+`n/a`).
+
+**Decision.** `n/a` ("not specified") is added to VLM output, beyond the per-concept lists:
+- **zone:** wherever zone applies;
+- **side:** only when more than one side is left after concept ∩ region (∩ crop). Where
+  the region or the side crop fixes the side (lungs, side-crop variants, heart), the side
+  stays fixed.
+
+Implemented in `vocab/_generate.py` (`_with_unspecified`) as an override marked
+`# DRAFT(vocab v0.2): …`. The vocabulary lists are not changed (`docs/spec/` is read-only).
+**To be agreed with the reviewer (Bilal) before merge.**
+
+**Consequences.**
+- **Vocab v0.2:** add `n/a` to the side and zone lists where they apply, then remove the
+  override and its marker; the schema stays the same.
+- **Downstream:** the lexicon already omits `n/a` zones and writes `{side_adj}` as "" for
+  `n/a`; `merge_bilateral` pairs only right with left, so `n/a` entries are never merged.
+  The zone exception for merged entries in decision 0005 (S3) is no longer an exception.
+- **Tracing (later):** log the `n/a` side and zone rate per concept, so that the VLM
+  overusing `n/a` instead of a visible side shows up.
+
+### 2026-10-19 — Notes for the executor (7b), not implemented here
+- **Strict schema vs §5.2.** `region_output_schema` rejects any concept a region does not
+  ask. Used for **constrained decoding** that is intended: the VLM cannot produce an
+  out-of-set concept. Used to **validate unconstrained output** whole, one stray concept
+  would fail the call as `parse_fail` and, after the retry, make the region
+  `not_assessed`. The executor must parse with a lenient envelope, check items one by one,
+  and apply §5.2 per item (synonym lookup → `OTHER` if it passes the linter → drop and log
+  `concept_unmapped`) before `record_region_answer`. Out-of-list attribute values (e.g. a
+  zone "posterior") are dropped or set to `n/a` and flagged, never mapped to a listed value.

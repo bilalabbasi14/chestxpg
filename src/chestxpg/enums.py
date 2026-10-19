@@ -45,6 +45,14 @@ class RegionStatus(StrEnum):
     NOT_ASSESSED = "not_assessed"
 
 
+class ConceptQueryStatus(StrEnum):
+    """Per-region concept query status (spec §4.5; vocab `enums.concept_query_status`)."""
+
+    QUERIED = "queried"
+    NOT_QUERIED = "not_queried"
+    NOT_ASSESSED = "not_assessed"
+
+
 class ConceptStatus(StrEnum):
     """Concept status (spec §4.5; vocab `enums.concept_status`)."""
 

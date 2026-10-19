@@ -269,16 +269,42 @@ def _bilateral_entry(right: EvidenceEntry, left: EvidenceEntry) -> EvidenceEntry
     )
 
 
-def derive_study_normal(state: State) -> StudyNormal:
+def derive_study_normal(state: State, *, vocab: Vocabulary | None = None) -> StudyNormal:
     """D5 (spec §4.5 rule 4). `false` if any entry is present_* or indeterminate, even
     with a region not_assessed or pending (S2: a known finding already makes the study
-    not normal); else `undetermined` if any region is not_assessed or still pending (S6);
-    else `true`."""
+    not normal); else `undetermined` if any region is not_assessed or still pending (S6),
+    or, given `vocab`, if any asked pertinent-negative question has no answer (0005
+    amendment: an empty reply must not make the study normal); else `true`."""
     if any(e.assertion is not Assertion.ABSENT for e in state.evidence):
         return StudyNormal.FALSE
     if any(r.status is not RegionStatus.ASSESSED for r in state.regions.values()):
         return StudyNormal.UNDETERMINED
+    if vocab is not None and unanswered_pertinent_negatives(state, vocab):
+        return StudyNormal.UNDETERMINED
     return StudyNormal.TRUE
+
+
+def unanswered_pertinent_negatives(state: State, vocab: Vocabulary) -> dict[str, list[str]]:
+    """Per assessed region, the pertinent-negative concepts it queried but recorded no
+    entry for (any assertion, findings list or yes/no). Regions without any are left out.
+
+    A process measure for tracing (hollow coverage, spec §16) and an input to D5.
+    """
+    unanswered: dict[str, list[str]] = {}
+    for region, region_state in state.regions.items():
+        if region_state.status is not RegionStatus.ASSESSED:
+            continue
+        recorded = {e.concept for e in state.evidence if e.region == region}
+        missing = [
+            concept
+            for concept in region_state.queried_concepts
+            if concept_query_status(state, region, concept) is ConceptQueryStatus.QUERIED
+            and concept not in recorded
+            and vocab.concept(concept).pertinent_negative
+        ]
+        if missing:
+            unanswered[region] = missing
+    return unanswered
 
 
 def writable_negatives(state: State, vocab: Vocabulary) -> list[EvidenceEntry]:

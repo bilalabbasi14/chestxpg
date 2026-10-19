@@ -22,9 +22,6 @@ from tests.unit.executor.runners.conftest import (
     yes_no,
 )
 
-# 7b: removed in the commit that implements the ASSESS_REGION runner
-pytestmark = pytest.mark.xfail(strict=True, reason="not implemented yet: the ASSESS_REGION runner")
-
 A = Assertion
 T = "assess_region:lung_right"
 
@@ -86,7 +83,7 @@ def test_request_carries_question_sets_schema_and_quality_flags(
 ) -> None:
     state = state_with()
     state.quality.flags = ["pleura"]
-    ran = _assess(vocab, graph, [reply()], state=state)
+    ran = _assess(vocab, graph, [reply(answers=[yes_no("lung_right", "AIR_LEAK")])], state=state)
     (request,) = ran.vlm.requests  # type: ignore[attr-defined]
     merged = vocab.merged_question_set(["lung_right"])
 
@@ -333,3 +330,33 @@ def test_agreeing_finding_and_answer_are_no_conflict(vocab: Vocabulary, graph: G
     )
 
     assert ran.state.conflicts == []
+
+
+# ---------------------------------------------------------------------------
+# QUALITY_CHECK (quality_v1 undefined; decision 0010 answer 5)
+# ---------------------------------------------------------------------------
+
+
+def test_quality_check_stores_fields_and_region_flags(vocab: Vocabulary, graph: Graph) -> None:
+    vlm = ScriptedVLM(
+        {
+            "quality_v1": [
+                {"projection": "AP", "rotation": "mild", "flags": ["pleura", "not_a_region"]}
+            ]
+        }
+    )
+    ran = run_node(vocab, graph, node_of(graph, "quality"), state_with(), make_backends(vlm=vlm))
+
+    assert ran.outcome is Outcome.OK
+    assert (ran.state.quality.projection, ran.state.quality.rotation) == ("AP", "mild")
+    assert ran.state.quality.flags == ["pleura"]  # only coverage regions
+    assert ran.templates == ["quality_v1"]
+
+
+def test_unparsable_quality_check_changes_nothing(vocab: Vocabulary, graph: Graph) -> None:
+    vlm = ScriptedVLM({"quality_v1": [UNPARSABLE]})
+    state = state_with()
+    ran = run_node(vocab, graph, node_of(graph, "quality"), state, make_backends(vlm=vlm))
+
+    assert ran.outcome is Outcome.PARSE_FAIL
+    assert ran.state.quality == state.quality

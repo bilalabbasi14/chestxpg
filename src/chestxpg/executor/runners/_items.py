@@ -1,0 +1,195 @@
+"""Item-by-item parsing of a `region_findings_v2` reply (spec §5.2; decisions 0004 note,
+0010). A reply is never validated whole against the strict schema: each item is checked
+against its own (region, concept) branch, so one bad item cannot fail the region.
+
+Per findings item (§5.2 "Concept outside the region's schema"):
+1. the concept is the region's (by ID, display name or synonym) -> check the item;
+2. otherwise OTHER, if the text passes the runtime OTHER checks (token limit, B8 linter);
+3. otherwise dropped, logged `concept_unmapped`.
+An item whose attributes fall outside its branch is dropped, logged `parse_fail` with
+detail "item: ..." (never `mark_not_assessed`).
+"""
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from jsonschema import Draft202012Validator
+
+from chestxpg.enums import Assertion, ConceptStatus, FailureCode, Side, Zone
+from chestxpg.state.rules import ParsedAnswer, yes_no_side
+from chestxpg.validation import lint_terms, lint_text
+from chestxpg.vocab.vocabulary import QuestionSet, Vocabulary
+
+SEVERITY_NA = "n/a"
+
+
+@dataclass
+class ItemResult:
+    answers: list[ParsedAnswer] = field(default_factory=list)
+    drops: list[tuple[FailureCode, str]] = field(default_factory=list)
+
+
+class ItemParser:
+    def __init__(
+        self,
+        vocabulary: Vocabulary,
+        question_sets: dict[str, QuestionSet],
+        schema: dict[str, Any],
+        crop_side: Side | None,
+    ) -> None:
+        self.vocabulary = vocabulary
+        self.sets = question_sets
+        self.crop_side = crop_side
+        self.other_id = next(
+            c
+            for c in vocabulary.concept_ids()
+            if vocabulary.concept(c).status is ConceptStatus.OTHER
+        )
+        self.findings = _branches(schema, "findings")
+        self.yes_no = _branches(schema, "yes_no")
+        self.terms = _concept_terms(vocabulary)
+        self.lint_active, self.lint_blocked = lint_terms(vocabulary)
+
+    def parse(self, parsed: dict[str, Any]) -> ItemResult:
+        result = ItemResult()
+        for item in parsed.get("findings", []):
+            self._finding(item, result)
+        for item in parsed.get("yes_no", []):
+            self._answer(item, result)
+        return result
+
+    # -- findings ------------------------------------------------------------------------
+
+    def _finding(self, item: Any, result: ItemResult) -> None:
+        region = self._region(item, result)
+        if region is None:
+            return
+        text = str(item.get("concept", ""))
+        concept = self._lookup(text, self.sets[region].finding_concepts)
+        if concept is None or concept == self.other_id:
+            self._other(item, region, text, result)
+            return
+        candidate = {**item, "concept": concept}
+        if self._valid(self.findings, region, concept, candidate, result):
+            result.answers.append(
+                ParsedAnswer(
+                    region=region,
+                    concept=concept,
+                    assertion=Assertion(item["assertion"]),
+                    side=Side(item["side"]),
+                    zone=Zone(item["zone"]),
+                    severity=str(item["severity"]),
+                )
+            )
+
+    def _other(self, item: dict[str, Any], region: str, text: str, result: ItemResult) -> None:
+        other_text = str(item.get("other_text") or text).strip()
+        problems = list(lint_text(other_text, self.lint_active, self.lint_blocked, set()))
+        if len(other_text.split()) > self.vocabulary.other_max_tokens():
+            problems.append(f"more than {self.vocabulary.other_max_tokens()} tokens")
+        if not other_text or problems:
+            result.drops.append(
+                (FailureCode.CONCEPT_UNMAPPED, f"{text!r} in {region}: not OTHER ({problems})")
+            )
+            return
+        side = item.get("side")
+        candidate: dict[str, Any] = {
+            "region": region,
+            "concept": self.other_id,
+            "other_text": other_text,
+            "assertion": item.get("assertion"),
+        }
+        if side not in (None, Side.NA.value):
+            candidate["side"] = side
+        if self._valid(self.findings, region, self.other_id, candidate, result):
+            result.answers.append(
+                ParsedAnswer(
+                    region=region,
+                    concept=self.other_id,
+                    assertion=Assertion(candidate["assertion"]),
+                    side=Side(candidate.get("side", Side.NA.value)),
+                    zone=Zone.NA,
+                    severity=SEVERITY_NA,
+                    other_text=other_text,
+                )
+            )
+
+    # -- yes/no answers ------------------------------------------------------------------
+
+    def _answer(self, item: Any, result: ItemResult) -> None:
+        region = self._region(item, result)
+        if region is None:
+            return
+        text = str(item.get("concept", ""))
+        concept = self._lookup(text, self.sets[region].yes_no_concepts)
+        if concept is None:
+            result.drops.append(
+                (FailureCode.CONCEPT_UNMAPPED, f"yes/no {text!r} in {region}: not asked")
+            )
+            return
+        if self._valid(self.yes_no, region, concept, {**item, "concept": concept}, result):
+            result.answers.append(
+                ParsedAnswer(
+                    region=region,
+                    concept=concept,
+                    assertion=Assertion(item["answer"]),
+                    side=yes_no_side(self.vocabulary, region, concept, crop_side=self.crop_side),
+                    zone=Zone.NA,
+                    severity=SEVERITY_NA,
+                    from_yes_no=True,
+                )
+            )
+
+    # -- shared --------------------------------------------------------------------------
+
+    def _region(self, item: Any, result: ItemResult) -> str | None:
+        if not isinstance(item, dict):
+            result.drops.append((FailureCode.PARSE_FAIL, f"item: not an object: {item!r}"))
+            return None
+        region = item.get("region")
+        if region not in self.sets:
+            result.drops.append((FailureCode.PARSE_FAIL, f"item: region {region!r} not covered"))
+            return None
+        return str(region)
+
+    def _lookup(self, text: str, allowed: list[str]) -> str | None:
+        """The allowed concept named by `text`: its ID, display name or a synonym."""
+        key = text.strip().lower()
+        for concept in allowed:
+            if key == concept.lower() or key in self.terms.get(concept, set()):
+                return concept
+        return None
+
+    def _valid(
+        self,
+        branches: dict[tuple[str, str], dict[str, Any]],
+        region: str,
+        concept: str,
+        candidate: dict[str, Any],
+        result: ItemResult,
+    ) -> bool:
+        branch = branches.get((region, concept))
+        if branch is None:
+            result.drops.append((FailureCode.PARSE_FAIL, f"item: {concept} not asked in {region}"))
+            return False
+        errors = sorted(e.message for e in Draft202012Validator(branch).iter_errors(candidate))
+        if errors:
+            result.drops.append((FailureCode.PARSE_FAIL, f"item: {concept} in {region}: {errors}"))
+            return False
+        return True
+
+
+def _branches(schema: dict[str, Any], key: str) -> dict[tuple[str, str], dict[str, Any]]:
+    items = schema["properties"][key].get("items", {})
+    return {
+        (b["properties"]["region"]["const"], b["properties"]["concept"]["const"]): b
+        for b in items.get("anyOf", [])
+    }
+
+
+def _concept_terms(vocabulary: Vocabulary) -> dict[str, set[str]]:
+    terms: dict[str, set[str]] = {}
+    for concept_id in vocabulary.active_concept_ids():
+        concept = vocabulary.concept(concept_id)
+        terms[concept_id] = {t.lower() for t in [concept.display, *concept.synonyms] if t}
+    return terms

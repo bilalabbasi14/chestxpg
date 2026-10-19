@@ -21,12 +21,16 @@ status over a path open. The Phase 0 dependency rule (decision 0002: `state` imp
 **Interface** (`chestxpg.state`, additive; existing models unchanged):
 - `ParsedAnswer(region, concept, assertion, side, zone, severity, other_text, from_yes_no)`:
   one answer from a validated `region_findings_v2` output; the executor builds it.
-- `record_region_answer(state, node_id, covers, question_sets, parsed_entries, call_id, *, input) -> RecordResult(state, dropped)`.
+- `record_region_answer(state, node_id, covers, question_sets, parsed_entries, call_id, *, input, vocab, crop_side=None) -> RecordResult(state, dropped)`.
   `question_sets` holds one `QuestionSet` per covered region, in `covers` order (a mismatch
-  is a `ValueError`); `input` fills `EvidenceEntry.input`.
+  is a `ValueError`); `input` fills `EvidenceEntry.input`; `vocab` and `crop_side` check
+  sides (amendment "Review of PR #4").
 - `mark_not_assessed(state, covers, question_sets, reason) -> State`.
-- `merge_bilateral(state) -> State`, `derive_study_normal(state) -> StudyNormal`,
+- `merge_bilateral(state, *, vocab) -> State`,
+  `derive_study_normal(state, *, vocab) -> StudyNormal` (`vocab` required),
   `writable_negatives(state, vocab) -> list[EvidenceEntry]`,
+  `unanswered_pertinent_negatives(state, vocab) -> dict[str, list[str]]`,
+  `yes_no_side(vocab, region, concept, *, crop_side=None) -> Side`,
   `concept_query_status(state, region, concept) -> ConceptQueryStatus`.
 - Every function returns a new `State` (deep copy) and leaves its input unchanged. Entries
   are built only through the `EvidenceEntry` constructor (`replace()` where one changes).
@@ -105,10 +109,12 @@ else `true`. `OTHER` entries count.
   follows the vocab text literally but discards a known fact.
 
 ## Consequences
-- Executor (module 7): build `ParsedAnswer`s from validated output, pass one
-  `QuestionSet` per covered region, log `dropped` (§5.2 `concept_unmapped` where it
-  applies) and the `mark_not_assessed` reason, count `n_calls`, run `merge_bilateral` in
-  RECORD and store `derive_study_normal` in `state.derived`.
+- Executor (module 7): build `ParsedAnswer`s from validated output (yes/no answers
+  with `yes_no_side`), pass one `QuestionSet` per covered region and `vocab=` (and
+  `crop_side=` for a side-crop read) to `record_region_answer`, log `dropped` (§5.2
+  `concept_unmapped` where it applies) and the `mark_not_assessed` reason, count
+  `n_calls`, run `merge_bilateral(state, vocab=...)` in RECORD and store
+  `derive_study_normal(state, vocab=...)` in `state.derived`.
 - Writer: write a merged entry instead of its two sources (they stay in the evidence for
   traceability); state negatives only from `writable_negatives`.
 - Aggregator (§7.2): attribute merged entries through `derived_from`, never through the
@@ -127,13 +133,12 @@ question unanswered — a quiet form of the hollow-coverage threat (spec §16).
 
 **Decision.**
 - `unanswered_pertinent_negatives(state, vocab) -> dict[str, list[str]]`: per assessed
-  region, the pertinent-negative concepts it queried but recorded no entry for (any
-  assertion, findings list or yes/no). For tracing as a per-region process measure, and
-  as a D5 input.
-- `derive_study_normal(state, *, vocab=None)`: given `vocab`, any unanswered
-  pertinent-negative question gives `undetermined` instead of `true`. A known finding
-  still gives `false` (S2). This extends D5 beyond §4.5 rule 4; the executor must pass
-  `vocab`. Without it the function keeps the rule as before.
+  region, the yes/no questions of its vocabulary question set that were not queried there
+  or got no entry (any assertion, findings list or yes/no). For tracing as a per-region
+  process measure, and as a D5 input. (Reference set revised in "Review of PR #4".)
+- `derive_study_normal`: any unanswered pertinent-negative question gives `undetermined`
+  instead of `true`. A known finding still gives `false` (S2). This extends D5 beyond §4.5
+  rule 4. `vocab` was first optional; it is now required (see "Review of PR #4").
 
 **Open for the executor.** §5.2 treats an empty reply as a refusal. A structurally empty
 reply is the correct answer for a normal region without yes/no questions (airway, bones,
@@ -150,3 +155,34 @@ verifier handles disagreeing duplicates as conflicts (§5.4). For ZOOM, PROBE an
 SECOND_READ, consider attaching the result as `support` on the existing entry
 (`support[].source` already has `vlm_crop`, `probe`, `classifier`, §4.1) instead of a new
 entry.
+
+### 2026-10-19 — Review of PR #4
+**Merge scope (blocker 1; S4).** Vocab R6 covers "both lung nodes (or both pleural-side
+nodes)", but the merge paired any concept with a right and a left entry: with
+`vocab_v0.1.yaml`, right + left FRACTURE or SUPPORT_DEVICE became one "bilateral" entry and
+wrong report text. Now only entries whose **side was fixed by the read** are merged: the
+entry's region allows that single side for the concept (`Vocabulary.allowed_sides`, so
+lungs). Region names are still never used; a test renames the regions to check it. Every
+right/left `present_*` entry of the concept must be side-fixed, else nothing is merged.
+**Open question:** pleural-side nodes on side crops are not merged yet, because an entry
+does not record its crop side and crop/input naming is open (decision 0003 open item 1).
+Until it is decided they stay two sided entries (correct text, less compact).
+
+**Side check (follow-up).** `record_region_answer` takes `vocab` and `crop_side` and drops
+answers whose side the region or crop does not allow (new reason `side_not_allowed`,
+checked after the other three). A findings answer's side must be in
+`vocab.allowed_sides(region, concept, crop_side=...)`; a yes/no answer (yes/no questions
+ask no side) must carry `yes_no_side(...)`: the region's or crop's single side if it fixes
+one, else `n/a`. An invalid crop side for a covered region is a `ValueError`.
+
+**`study_normal` (blocker 3).** `vocab` is a required keyword of `derive_study_normal`
+(and of `merge_bilateral`). A state that lacks any vocabulary region, including an empty
+state, is `undetermined`. `unanswered_pertinent_negatives` now takes the vocabulary's
+yes/no set per region as the reference, so a pertinent negative that an assessed region
+never queried also counts as unanswered.
+
+**Tests (blocker 2 and follow-ups).** The R1 test now puts an `absent` entry in the state
+and checks, for all 9 (region status × query status) cases, that `writable_negatives`
+returns it and `derive_study_normal` is `true` only for (assessed, queried). Each of
+twelve deliberately broken versions of the rules (incl. the five from the review)
+fails at least one test.

@@ -143,7 +143,8 @@ R7 (`side_never_guessed`; its text covers verifier conflicts, which already reso
   stays fixed.
 
 Implemented in `vocab/_generate.py` (`_with_unspecified`) as an override marked
-`# DRAFT(vocab v0.2): …`. The vocabulary lists are not changed (`docs/spec/` is read-only).
+`# DRAFT(spec§4.1): n/a side/zone in VLM output until vocab v0.2 …` (the agreed marker
+form). The vocabulary lists are not changed (`docs/spec/` is read-only).
 Agreed with the reviewer (Bilal), 2026-10-19.
 
 **Consequences.**
@@ -164,3 +165,12 @@ Agreed with the reviewer (Bilal), 2026-10-19.
   and apply §5.2 per item (synonym lookup → `OTHER` if it passes the linter → drop and log
   `concept_unmapped`) before `record_region_answer`. Out-of-list attribute values (e.g. a
   zone "posterior") are dropped or set to `n/a` and flagged, never mapped to a listed value.
+
+### 2026-10-19 — `Vocabulary.allowed_sides` (review of PR #4)
+Additive accessor `Vocabulary.allowed_sides(region, concept, *, crop_side=None) -> list[str]`:
+exactly the `side` enum of the output schema for that (region, concept), including the
+`n/a` override; for `OTHER`, whose side is optional, the region's sides plus `n/a`. The
+schema and the accessor share one function (`concept_side_enum`), and a test checks that
+they agree for every region, concept and crop of the fixture and of `vocab_v0.1.yaml`.
+`state.rules` uses it to check recorded sides and to decide which entries may be merged
+(decision 0005, "Review of PR #4").

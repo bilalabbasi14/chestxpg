@@ -71,3 +71,11 @@ check, not a model constraint.
 - Requiring `other_text` for `OTHER` goes beyond §4.1's wording ("only if concept == OTHER").
   **Accepted (2026-10-19):** an `OTHER` entry without text carries no finding, so the rule
   stays as implemented in `state/models.py` and its test.
+
+## Amendments
+
+### 2026-10-19 — `concept_query_status` mirrored
+`ConceptQueryStatus` is now mirrored in `chestxpg.enums` and checked by
+`tests/integration/test_vocab_enums.py` and the loader's `enum_mismatch` check (decision
+0005). The note above that it is not mirrored yet no longer applies; `report_state` is
+still not mirrored.

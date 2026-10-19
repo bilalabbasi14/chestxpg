@@ -81,3 +81,11 @@ method.
   discussion and an update here.
 - The verifier and RECORD (bilateral merge, R6) must create new entries, not edit old ones:
   `replace()` for a changed entry, a new entry with `derived_from` for a merge.
+
+## Amendments
+
+### 2026-10-19 — `state.rules` imports `vocab`
+`state.rules` imports `vocab` (`QuestionSet`, `Vocabulary`) to apply question sets,
+allowed sides and pertinent negatives (decision 0005). There is no cycle: `vocab` imports
+only `enums`. The other `state` modules still import only `enums`:
+`enums ← vocab ← state.rules`, `enums ← state.models`.

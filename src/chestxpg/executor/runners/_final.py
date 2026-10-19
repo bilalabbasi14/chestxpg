@@ -1,15 +1,312 @@
-"""FINAL_CHECK runner, variants F1-F4 (spec §5.5)."""
+"""FINAL_CHECK runner, variants F1-F4 (spec §5.5; R3; decision 0010 answers 3, 4).
 
-from chestxpg.enums import Outcome
+Each pass: code repairs first (add missing limitation sentences; remove unsupported
+negatives, logged `unsupported_negative`), then traceability, the contradiction rules,
+laterality/certainty (not in F3) and one LLM contradiction review. Failures trigger a
+regeneration (F1/F3 one, F4 two, F2 none: failing sentences are removed instead); still
+failing a code check after the limit -> the code template (`forced_template`). An LLM flag
+that a regeneration cannot clear (the regenerated report is identical) ends the loop: the
+report is kept and `contradiction_unresolved` is logged.
+"""
+
+from collections.abc import Sequence
+
+from chestxpg.backends.types import TextLLMRequest, TextLLMRole
+from chestxpg.enums import Assertion, FailureCode, Outcome, RegionStatus, Side
 from chestxpg.executor.interface import NodeContext
-from chestxpg.state.models import State
+from chestxpg.executor.runners._common import log_response
+from chestxpg.executor.runners._config import DECODING, FINAL_CHECK_TEMPLATE_PREFIX
+from chestxpg.executor.runners._writer import (
+    FINDING_ASSERTIONS,
+    TemplateWriter,
+    call_writer,
+    group_sentence,
+    not_assessed,
+    render_negative,
+    with_report,
+)
+from chestxpg.graph.models import FinalCheckNode
+from chestxpg.state.models import (
+    EvidenceEntry,
+    FinalCheckResult,
+    ReportSentence,
+    SentenceKind,
+    State,
+)
+from chestxpg.state.rules import stateable_negatives
+from chestxpg.vocab.vocabulary import Vocabulary
+
+# §5.5: regenerations per variant (F2 is flag only)
+REGENERATIONS = {"F1": 1, "F2": 0, "F3": 1, "F4": 2}
 
 
 class FinalCheckRunner:
-    """Code checks, LLM contradiction review, regeneration."""
+    """Code checks, the LLM contradiction review, regeneration per variant."""
 
     def __init__(self, ctx: NodeContext) -> None:
         self.ctx = ctx
 
     def run(self, state: State) -> tuple[State, Outcome]:
-        raise NotImplementedError
+        ctx = self.ctx
+        node = ctx.node
+        assert isinstance(node, FinalCheckNode)
+        variant = node.variant[:2] if node.variant[:2] in REGENERATIONS else "F1"
+        vocab = ctx.vocabulary
+        if state.report is None:
+            ctx.report_failure(FailureCode.FORCED_TEMPLATE, "no report to check")
+            return TemplateWriter(vocab).write(state), Outcome.OK
+
+        current = state
+        regenerations = 0
+        unsupported = False
+        while True:
+            current, removed = _repair(current, vocab)
+            for text in removed:
+                ctx.report_failure(FailureCode.UNSUPPORTED_NEGATIVE, text)
+            unsupported = unsupported or bool(removed)
+            checks = _Checks(current, vocab, variant)
+            flagged = self._llm_flags(current, variant)
+            if not checks.failing and not flagged:
+                return _finish(current, checks.result(unsupported, flagged)), Outcome.OK
+            if variant == "F2":  # flag only: remove failing sentences, no regeneration
+                result = checks.result(unsupported, flagged)
+                if flagged:
+                    ctx.report_failure(FailureCode.CONTRADICTION_UNRESOLVED, "F2: flag only")
+                kept = [s for i, s in enumerate(_sentences(current)) if i not in checks.failing]
+                return _finish(_replace_sentences(current, kept), result), Outcome.OK
+            if regenerations == REGENERATIONS[variant]:
+                return self._give_up(current, checks, unsupported, flagged), Outcome.OK
+            sentences = call_writer(ctx, current)
+            regenerations += 1
+            if sentences is None:
+                ctx.report_failure(FailureCode.FORCED_TEMPLATE, "regeneration unusable")
+                return _template(current, vocab, unsupported), Outcome.OK
+            if sentences == _sentences(current) and not checks.failing:
+                # answer 4: the writer is deterministic, so an LLM flag cannot be cleared
+                ctx.report_failure(FailureCode.CONTRADICTION_UNRESOLVED, "identical regeneration")
+                return _finish(current, checks.result(unsupported, flagged)), Outcome.OK
+            current = with_report(current, sentences)
+
+    def _give_up(
+        self, current: State, checks: "_Checks", unsupported: bool, flagged: bool
+    ) -> State:
+        if checks.failing:  # a code check still fails: the code template (§5.5)
+            self.ctx.report_failure(FailureCode.FORCED_TEMPLATE, "still failing after regeneration")
+            return _template(current, self.ctx.vocabulary, unsupported)
+        self.ctx.report_failure(FailureCode.CONTRADICTION_UNRESOLVED, "LLM flag after the limit")
+        return _finish(current, checks.result(unsupported, flagged))
+
+    def _llm_flags(self, state: State, variant: str) -> bool:
+        """The in-pipeline LLM contradiction review (§5.5 "Rules ... + LLM")."""
+        ctx = self.ctx
+        call_id = ctx.new_call_id()
+        template = FINAL_CHECK_TEMPLATE_PREFIX + variant
+        request = TextLLMRequest(
+            call_id=call_id,
+            role=TextLLMRole.FINAL_CHECK,
+            template_id=template,
+            evidence=list(state.evidence),
+            not_assessed_regions=not_assessed(state, ctx.vocabulary),
+            report=state.report,
+            decoding=DECODING,
+        )
+        response = ctx.backends.text_llm.generate(request)
+        parsed = response.parsed
+        found = parsed.get("contradictions") if isinstance(parsed, dict) else None
+        status = Outcome.OK if isinstance(found, list) else Outcome.PARSE_FAIL
+        log_response(ctx, request, call_id, template, response, status)
+        return bool(found) if isinstance(found, list) else False
+
+
+# -- code repairs ------------------------------------------------------------------------
+
+
+def _sentences(state: State) -> list[ReportSentence]:
+    assert state.report is not None
+    return list(state.report.sentences)
+
+
+def _replace_sentences(state: State, sentences: Sequence[ReportSentence]) -> State:
+    """A code repair of the current version (same version number)."""
+    assert state.report is not None
+    new = state.model_copy(deep=True)
+    assert new.report is not None
+    new.report.sentences = list(sentences)
+    new.report.text = " ".join(s.text for s in sentences)
+    new.report_versions = [*new.report_versions[:-1], new.report]
+    return new
+
+
+def _repair(state: State, vocab: Vocabulary) -> tuple[State, list[str]]:
+    """Coverage: add a missing limitation sentence. Negative provenance (R3): remove a
+    negative that is not a stateable negative of its concept."""
+    sentences = _sentences(state)
+    stateable = {n.concept: set(n.entry_ids) for n in stateable_negatives(state, vocab)}
+    entries = {e.entry_id: e for e in state.evidence}
+    kept: list[ReportSentence] = []
+    removed: list[str] = []
+    for s in sentences:
+        if s.kind is SentenceKind.NEGATIVE and not _supported_negative(
+            s, stateable, entries, vocab
+        ):
+            removed.append(s.text)
+            continue
+        kept.append(s)
+    present = {s.region for s in kept if s.kind is SentenceKind.LIMITATION}
+    for region in not_assessed(state, vocab):
+        if region not in present:
+            kept.append(
+                ReportSentence(
+                    text=vocab.limitation_sentence(region),
+                    kind=SentenceKind.LIMITATION,
+                    region=region,
+                )
+            )
+    if kept == sentences:
+        return state, removed
+    return _replace_sentences(state, kept), removed
+
+
+def _supported_negative(
+    s: ReportSentence,
+    stateable: dict[str, set[str]],
+    entries: dict[str, EvidenceEntry],
+    vocab: Vocabulary,
+) -> bool:
+    concepts = {entries[i].concept for i in s.entry_ids if i in entries}
+    if len(concepts) != 1 or not set(s.entry_ids) <= set(entries):
+        return False
+    (concept,) = concepts
+    return (
+        concept in stateable
+        and set(s.entry_ids) <= stateable[concept]
+        and s.text == render_negative(vocab, concept)
+    )
+
+
+# -- checks ------------------------------------------------------------------------------
+
+
+class _Checks:
+    """Traceability, contradiction rules (a)-(c) and laterality/certainty, per sentence."""
+
+    def __init__(self, state: State, vocab: Vocabulary, variant: str) -> None:
+        self.sentences = _sentences(state)
+        self.entries = {e.entry_id: e for e in state.evidence}
+        self.state = state
+        self.vocab = vocab
+        self.laterality_checked = variant != "F3"
+        self.untraced = {i for i, s in enumerate(self.sentences) if not self._traced(s)}
+        self.contradicting = self._contradictions()
+        self.lateral = (
+            {i for i, s in enumerate(self.sentences) if not self._lateral(s)}
+            if self.laterality_checked
+            else set()
+        )
+        self.coverage = all(
+            self.state.regions[r].status in (RegionStatus.ASSESSED, RegionStatus.NOT_ASSESSED)
+            for r in vocab.region_ids()
+            if r in self.state.regions
+        )
+
+    @property
+    def failing(self) -> set[int]:
+        return self.untraced | self.contradicting | self.lateral
+
+    def result(self, unsupported: bool, flagged: bool) -> FinalCheckResult:
+        return FinalCheckResult(
+            coverage=self.coverage,
+            traceability=not self.untraced,
+            contradiction=not self.contradicting and not flagged,
+            laterality=(not self.lateral) if self.laterality_checked else None,
+            negative_provenance=not unsupported,
+        )
+
+    def _cited(self, s: ReportSentence) -> list[EvidenceEntry] | None:
+        if not s.entry_ids or not set(s.entry_ids) <= set(self.entries):
+            return None
+        return [self.entries[i] for i in s.entry_ids]
+
+    def _traced(self, s: ReportSentence) -> bool:
+        """Answer 3: text equals the lexicon rendering of what the sentence cites."""
+        if s.kind is SentenceKind.LIMITATION:
+            region = s.region or ""
+            return (
+                region in self.state.regions
+                and self.state.regions[region].status is RegionStatus.NOT_ASSESSED
+                and s.text == self.vocab.limitation_sentence(region)
+            )
+        cited = self._cited(s)
+        if cited is None:
+            return False
+        if s.kind is SentenceKind.NEGATIVE:
+            return True  # provenance was checked (and repaired) before
+        keys = {(e.concept, e.other_text) for e in cited}
+        sides = {e.side for e in cited if e.side is not Side.NA}
+        if (
+            len(keys) != 1
+            or len(sides) > 1
+            or any(e.assertion not in FINDING_ASSERTIONS for e in cited)
+        ):
+            return False
+        (concept, other_text), side = next(iter(keys)), (sides.pop() if sides else Side.NA)
+        return s.text == group_sentence(self.vocab, (concept, other_text, side), cited)
+
+    def _lateral(self, s: ReportSentence) -> bool:
+        """Laterality/certainty: a finding's cited entries agree on side and polarity."""
+        if s.kind is not SentenceKind.FINDING:
+            return True
+        cited = self._cited(s) or []
+        sides = {e.side for e in cited if e.side is not Side.NA}
+        return len(sides) <= 1 and all(e.assertion is not Assertion.ABSENT for e in cited)
+
+    def _contradictions(self) -> set[int]:
+        """(a) a concept stated present and absent; (b) one concept written both one-sided
+        and bilateral; (c) a negative for a concept with a present_*/indeterminate entry."""
+        stated: dict[str, list[tuple[int, Side]]] = {}
+        negated: dict[str, list[int]] = {}
+        for i, s in enumerate(self.sentences):
+            cited = self._cited(s) or []
+            for concept in {e.concept for e in cited}:
+                if s.kind is SentenceKind.FINDING:
+                    sides: set[Side] = {e.side for e in cited if e.side is not Side.NA}
+                    sides = sides or {Side.NA}
+                    stated.setdefault(concept, []).extend((i, side) for side in sides)
+                elif s.kind is SentenceKind.NEGATIVE:
+                    negated.setdefault(concept, []).append(i)
+        bad: set[int] = set()
+        for concept, indices in negated.items():
+            if concept in stated:  # (a)
+                bad |= set(indices) | {i for i, _ in stated[concept]}
+            if any(
+                e.concept == concept and e.assertion in FINDING_ASSERTIONS
+                for e in self.entries.values()
+            ):  # (c)
+                bad |= set(indices)
+        for items in stated.values():  # (b)
+            written: set[Side] = {side for _, side in items}
+            if Side.BILATERAL in written and written & {Side.RIGHT, Side.LEFT}:
+                bad |= {i for i, _ in items}
+        return bad
+
+
+def _finish(state: State, result: FinalCheckResult) -> State:
+    new = state.model_copy(deep=True)
+    assert new.report is not None
+    new.report.final_check = result
+    new.report_versions = [*new.report_versions[:-1], new.report]
+    return new
+
+
+def _template(state: State, vocab: Vocabulary, unsupported: bool) -> State:
+    written = TemplateWriter(vocab).write(state)
+    return _finish(
+        written,
+        FinalCheckResult(
+            coverage=True,
+            traceability=True,
+            contradiction=True,
+            laterality=True,
+            negative_provenance=not unsupported,
+        ),
+    )

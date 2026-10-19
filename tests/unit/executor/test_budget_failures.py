@@ -191,9 +191,13 @@ SECTION_5_2: dict[FailureCode, Callable[[Vocabulary], Run]] = {
 }
 
 
+# §5.5 FINAL_CHECK codes (decision 0010); covered by the final-check runner tests
+FINAL_CHECK_CODES = {FailureCode.UNSUPPORTED_NEGATIVE, FailureCode.CONTRADICTION_UNRESOLVED}
+
+
 @pytest.mark.integrity
 def test_every_failure_code_has_a_scenario() -> None:
-    assert set(SECTION_5_2) == set(FailureCode)
+    assert set(SECTION_5_2) == set(FailureCode) - FINAL_CHECK_CODES
 
 
 @pytest.mark.integrity

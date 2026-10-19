@@ -30,6 +30,8 @@ def test_failure_codes_match_failure_table() -> None:
         "budget_floor",
         "forced_template",
         "system_fail",
+        "unsupported_negative",  # §5.5
+        "contradiction_unresolved",  # §5.5, decision 0010
     }
 
 

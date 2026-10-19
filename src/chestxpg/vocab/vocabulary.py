@@ -1,5 +1,6 @@
 """Vocabulary interface (spec §4.5, §3.2 question sets, §12.3 vocabulary tooling)."""
 
+import hashlib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -59,7 +60,20 @@ class Vocabulary:
 
     @property
     def sha256(self) -> str:
-        raise NotImplementedError
+        """SHA-256 (hex) of the raw vocabulary file bytes (spec §12.4; decision 0003).
+
+        Raises `VocabularyError` if the vocabulary was built from a mapping without bytes.
+        """
+        if self._source_bytes is None:
+            raise VocabularyError(
+                [
+                    VocabularyProblem(
+                        "hash_unavailable",
+                        "no source bytes: the hash is over the file, use load_vocabulary",
+                    )
+                ]
+            )
+        return hashlib.sha256(self._source_bytes).hexdigest()
 
     def region_ids(self) -> list[str]:
         """Region IDs in file order."""
@@ -103,8 +117,15 @@ class Vocabulary:
         return _generate.region_output_schema(self._file, covers, crop_side)
 
     def inverse_map(self, evaluator: str) -> dict[str, list[str]]:
-        """Evaluator label -> concept IDs (spec §7.2), as listed in the file."""
-        raise NotImplementedError
+        """Evaluator label -> concept IDs (spec §7.2), as listed in the file.
+
+        Returns a copy. Raises `KeyError` for an unknown evaluator or one without an
+        inverse map.
+        """
+        inverse = self._file.evaluator_mappings[evaluator].inverse_map
+        if inverse is None:
+            raise KeyError(f"evaluator {evaluator!r} has no inverse_map")
+        return {label: list(concept_ids) for label, concept_ids in inverse.items()}
 
 
 def _to_concept(c: FileConcept) -> Concept:

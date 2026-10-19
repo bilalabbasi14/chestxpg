@@ -16,7 +16,6 @@ from chestxpg.backends import (
     StubTextLLM,
     StubVLM,
 )
-from chestxpg.conditions import Condition, evaluate, parse
 from chestxpg.executor import execute
 from chestxpg.graph import GraphRegistry, load_graph, save_graph
 from chestxpg.tracing import JsonlTracer, JsonlWriter
@@ -33,9 +32,6 @@ STUBS: dict[str, Callable[[], object]] = {
     "graph.GraphRegistry.get": lambda: GraphRegistry(PATH).get("g"),
     "graph.GraphRegistry.add": lambda: GraphRegistry(PATH).add(X),
     "graph.GraphRegistry.ids": lambda: GraphRegistry(PATH).ids(),
-    # conditions
-    "conditions.parse": lambda: parse("x", X),
-    "conditions.evaluate": lambda: evaluate(Condition(source="x"), X, budget=X),
     # validation
     "validation.validate": lambda: validate(X, X, frozenset()),
     "validation.ValidationResult.ok": lambda: ValidationResult(failed=[]).ok,

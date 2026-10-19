@@ -3,7 +3,7 @@
 - **Date:** 2026-10-19
 - **Status:** draft
 - **Spec:** §3.2, §3.3, §3.4, §4.4, §5.4–5.5, §6 step 1, §7.3, §7.4, §9.3, §14 M3; §20 #10, #22; decisions 0002, 0003, 0006, 0008
-- Decided by: Bilal · Reviewed by: (pending)
+- Decided by: Bilal · Reviewed by: Ali (PR #7)
 
 ## Context
 §3.4 lists the invariants and structural checks every graph must pass before the gate, and
@@ -218,8 +218,12 @@ Operations: `vlm_query` only.
 - **Valid graphs** (`tests/fixtures/graphs/valid/`): 8 graphs: the backbone, the six §4.4
   allowed changes, and the DECIDE → ZOOM → RECORD → DECIDE loop (B4). Each validates clean
   with and without the hash requirement.
-- **Invalid graphs** (`tests/fixtures/graphs/invalid/<check>_<case>.json`): 41 fixtures,
-  each breaking exactly one check, including every §4.4 rejected change.
+- **Invalid graphs** (`tests/fixtures/graphs/invalid/<check>_<case>.json`): 43 fixtures,
+  each breaking exactly one check, including every §4.4 rejected change. Added in
+  review: `I1_conditional_edge` (the unconditional-edge rule alone; `I1_conditional_assess`
+  also breaks path coverage, so removing the rule went unnoticed) and
+  `B9_unknown_concept_in_condition` (the §4.4 row is a concept *not in the vocabulary*;
+  the inactive-concept fixture stays).
 - **Meta-test** (integrity): every `CheckId` has a fixture, and each fixture fails its named
   check and no other.
 - **§3.1 example:** against the real vocabulary it fails exactly {B2, B5}, with I1, I2 and

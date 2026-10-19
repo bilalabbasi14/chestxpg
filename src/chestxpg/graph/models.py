@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 # An unresolved spec value such as "<set from P0>"; kept verbatim so B5 can reject it.
 Placeholder = Annotated[str, StringConstraints(pattern=r"^<.+>$")]
 CallCount = Annotated[int, Field(strict=True, ge=0)]
+Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
 class _GraphModel(BaseModel):
@@ -157,6 +158,10 @@ class Graph(_GraphModel):
     parent_id: str | None
     schema_version: Literal["1.1"]
     vocabulary_version: str
+    # DRAFT(spec§3.4 B9): SHA-256 of the frozen vocabulary file, which B9 compares; §3.1 has
+    # only the free-text vocabulary_version. Optional so §3.1-style files still parse;
+    # GraphRegistry.freeze() requires it (decision 0008).
+    vocabulary_sha256: Sha256Hex | None = None
     cycle_policy: CyclePolicy
     coverage_list: list[str]
     budget: Budget

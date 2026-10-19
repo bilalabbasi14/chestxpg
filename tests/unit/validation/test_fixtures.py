@@ -69,10 +69,11 @@ def test_invalid_fixture_names_follow_the_convention() -> None:
     [
         "I1_region_deleted",  # delete the heart node with nothing else covering the heart
         "I1_conditional_assess",  # assess pleura only if lungs are abnormal
+        "I1_conditional_edge",  # the unconditional-edge rule on its own
         "I2_verifier_deleted",  # delete the verifier
         "I3_writer_given_image",  # give the report writer the image
         "I4_variant_without_required_checks",  # no contradiction / provenance check
-        "B9_inactive_concept_in_condition",  # condition naming a non-vocabulary concept
+        "B9_unknown_concept_in_condition",  # condition naming a non-vocabulary concept
     ],
 )
 def test_every_spec_rejected_change_has_a_fixture(name: str) -> None:

@@ -263,6 +263,12 @@ def i1_conditional_assess(g: Graph) -> None:
     g["edges"].append(edge("decide_lung_left", "assess_heart", "OPTION"))
 
 
+def i1_conditional_edge(g: Graph) -> None:
+    """† The unconditional-edge rule alone: the only edge into the pleura node gets a
+    condition, with no bypass, so every path still assesses the pleura."""
+    edge_of(g, "decide_lung_left", "assess_pleura")["condition"] = "any(e.concept=='LUNG_SPOT')"
+
+
 def i1_coverage_list_changed(g: Graph) -> None:
     """The coverage list is fixed (§3.2): drop a region from it."""
     g["coverage_list"] = ["lung_right", "lung_left", "pleura"]
@@ -445,9 +451,16 @@ def b8_inactive_finding_term(g: Graph) -> None:
 
 
 def b9_inactive_concept_in_condition(g: Graph) -> None:
-    """† A condition referencing a concept that is not active."""
+    """A condition referencing a vocabulary concept that is not active."""
     edge_of(g, "assess_lung_right", "zoom_lung_right")["condition"] = (
         "any(e.concept=='OLD_SCAR' and e.assertion=='indeterminate')"
+    )
+
+
+def b9_unknown_concept_in_condition(g: Graph) -> None:
+    """† A condition referencing a concept that is not in the vocabulary at all."""
+    edge_of(g, "assess_lung_right", "zoom_lung_right")["condition"] = (
+        "any(e.concept=='HIDDEN_MASS' and e.assertion=='indeterminate')"
     )
 
 
@@ -474,6 +487,7 @@ def b9_vocabulary_hash_mismatch(g: Graph) -> None:
 INVALID: dict[str, Change] = {
     "I1_region_deleted": i1_region_deleted,
     "I1_conditional_assess": i1_conditional_assess,
+    "I1_conditional_edge": i1_conditional_edge,
     "I1_coverage_list_changed": i1_coverage_list_changed,
     "I2_verifier_deleted": i2_verifier_deleted,
     "I2_verify_before_last_assess": i2_verify_before_last_assess,
@@ -508,6 +522,7 @@ INVALID: dict[str, Change] = {
     "B8_cooccurrence": b8_cooccurrence,
     "B8_inactive_finding_term": b8_inactive_finding_term,
     "B9_inactive_concept_in_condition": b9_inactive_concept_in_condition,
+    "B9_unknown_concept_in_condition": b9_unknown_concept_in_condition,
     "B9_inactive_zoom_concept": b9_inactive_zoom_concept,
     "B9_inactive_concept_in_text": b9_inactive_concept_in_text,
     "B9_unknown_concept_in_text": b9_unknown_concept_in_text,

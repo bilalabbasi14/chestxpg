@@ -48,8 +48,9 @@ def test_committed_fixtures_match_the_builder_byte_for_byte(tmp_path: Path) -> N
     assert stale == [], f"regenerate the fixtures: {stale}"
 
 
-def test_every_invalid_fixture_is_one_documented_change() -> None:
-    """Review aid: each invalid fixture has a builder function with a docstring."""
+def test_every_invalid_fixture_has_a_documented_builder_function() -> None:
+    """Review aid: each invalid fixture has a builder function whose docstring says what it
+    changes. (That it breaks exactly one check is `test_fixtures.py`'s job.)"""
     builder = _builder()
     for name, change in builder.INVALID.items():
         assert change.__doc__, name

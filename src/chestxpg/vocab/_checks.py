@@ -11,7 +11,15 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from chestxpg.enums import Assertion, ConceptKind, ConceptStatus, RegionStatus, Side, Zone
+from chestxpg.enums import (
+    Assertion,
+    ConceptKind,
+    ConceptQueryStatus,
+    ConceptStatus,
+    RegionStatus,
+    Side,
+    Zone,
+)
 from chestxpg.vocab._file import FileApplicable, FileConcept, FileVocabulary
 from chestxpg.vocab.errors import VocabularyError, VocabularyProblem
 
@@ -21,6 +29,7 @@ MIRRORED_ENUMS: dict[str, type[StrEnum]] = {
     "zone": Zone,
     "assertion": Assertion,
     "region_status": RegionStatus,
+    "concept_query_status": ConceptQueryStatus,
     "concept_status": ConceptStatus,
     "concept_kind": ConceptKind,
 }

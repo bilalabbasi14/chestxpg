@@ -114,7 +114,7 @@ def test_formatting_does_not_change_canonical_bytes_or_hash(tmp_path: Path) -> N
         json.dumps(data),
         json.dumps(reordered, indent=7),
         json.dumps(data, separators=(",", ":")),
-        "\n\n  " + json.dumps(reordered).replace(",", " ,\t") + "\n\n",
+        "\n\n  " + json.dumps(reordered, indent="\t", separators=(" ,", " :  ")) + "\r\n\n",
     ]
     graphs = [load_graph(_write(tmp_path / f"v{i}.json", t)) for i, t in enumerate(variants)]
 

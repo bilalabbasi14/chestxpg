@@ -228,8 +228,9 @@ def test_yes_no_only_for_asked_pertinent_negatives(
     [
         ("region_right", "GAMMA", {"right"}),
         ("region_left", "GAMMA", {"left"}),
-        ("region_mixed", "GAMMA", {"right", "left", "bilateral"}),
-        ("region_mixed", "DELTA", {"left", "bilateral"}),
+        # more than one side left: n/a ("not specified") is allowed too (0004 amendment)
+        ("region_mixed", "GAMMA", {"right", "left", "bilateral", "n/a"}),
+        ("region_mixed", "DELTA", {"left", "bilateral", "n/a"}),
         ("region_none", "EPSILON", {"n/a"}),
     ],
 )
@@ -245,9 +246,30 @@ def test_side_is_concept_sides_intersect_region_sides(
 def test_zone_values_from_concept(vocab: Vocabulary) -> None:
     schema = _schema(vocab, "region_right")
 
-    for zone, ok in [("upper", True), ("lower", True), ("middle", False), ("n/a", False)]:
+    for zone, ok in [("upper", True), ("lower", True), ("middle", False), ("n/a", True)]:
         finding = _finding("region_right", "ALPHA", zone=zone)
         assert _valid(schema, _output([finding])) == ok, zone
+
+
+@pytest.mark.integrity
+def test_zone_na_allowed_for_every_zone_applicable_concept(vocab: Vocabulary) -> None:
+    """0004 amendment: the VLM may leave the zone unspecified instead of guessing it."""
+    schema = _schema(vocab, "region_right", "region_mixed")
+
+    assert _valid(schema, _output([_finding("region_right", "ALPHA", zone="n/a")]))
+    assert _valid(schema, _output([_finding("region_mixed", "GAMMA", side="left", zone="n/a")]))
+
+
+@pytest.mark.integrity
+def test_side_na_only_when_side_is_not_fixed(vocab: Vocabulary) -> None:
+    """n/a side is allowed where a side must be chosen, not where region or crop fixes it."""
+    mixed = _schema(vocab, "region_mixed")
+    right = _schema(vocab, "region_right")
+    crop = _schema(vocab, "region_mixed", crop_side=Side.LEFT)
+
+    assert _valid(mixed, _output([_finding("region_mixed", "GAMMA", side="n/a")]))
+    assert not _valid(right, _output([_finding("region_right", "GAMMA", side="n/a")]))
+    assert not _valid(crop, _output([_finding("region_mixed", "GAMMA", side="n/a")]))
 
 
 def test_zone_not_applicable_is_na_only(vocab: Vocabulary) -> None:

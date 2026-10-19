@@ -42,7 +42,7 @@
       "target": "decide_lung_right"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_lung_right",
       "target": "assess_lung_left"
     },
@@ -52,7 +52,7 @@
       "target": "decide_lung_left"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_lung_left",
       "target": "assess_pleura"
     },
@@ -74,7 +74,7 @@
       "target": "decide_pleura"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_pleura",
       "target": "assess_heart"
     },
@@ -84,7 +84,7 @@
       "target": "decide_heart"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_heart",
       "target": "verify"
     },

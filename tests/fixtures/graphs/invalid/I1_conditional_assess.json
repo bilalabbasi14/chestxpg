@@ -43,7 +43,7 @@
       "target": "decide_lung_right"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_lung_right",
       "target": "assess_lung_left"
     },
@@ -54,7 +54,7 @@
     },
     {
       "condition": "any(e.concept=='LUNG_SPOT')",
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_lung_left",
       "target": "assess_pleura"
     },
@@ -76,7 +76,7 @@
       "target": "decide_pleura"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_pleura",
       "target": "assess_heart"
     },
@@ -86,7 +86,7 @@
       "target": "decide_heart"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_heart",
       "target": "verify"
     },
@@ -108,6 +108,11 @@
     {
       "relation": "OPTION",
       "source": "decide_lung_left",
+      "target": "zoom_skip"
+    },
+    {
+      "relation": "NEXT",
+      "source": "zoom_skip",
       "target": "assess_heart"
     }
   ],
@@ -214,6 +219,12 @@
     {
       "id": "end",
       "type": "END"
+    },
+    {
+      "concept": "LUNG_SPOT",
+      "crop": "crop:left",
+      "id": "zoom_skip",
+      "type": "ZOOM"
     }
   ],
   "parent_id": null,

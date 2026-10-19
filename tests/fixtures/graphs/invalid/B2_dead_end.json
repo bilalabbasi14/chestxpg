@@ -43,7 +43,7 @@
       "target": "decide_lung_right"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_lung_right",
       "target": "assess_lung_left"
     },
@@ -53,7 +53,7 @@
       "target": "decide_lung_left"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_lung_left",
       "target": "assess_pleura"
     },
@@ -75,7 +75,7 @@
       "target": "decide_pleura"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_pleura",
       "target": "assess_heart"
     },
@@ -85,7 +85,7 @@
       "target": "decide_heart"
     },
     {
-      "relation": "OPTION",
+      "relation": "NEXT",
       "source": "decide_heart",
       "target": "verify"
     },
@@ -107,7 +107,7 @@
     {
       "relation": "OPTION",
       "source": "decide_lung_right",
-      "target": "dead_record"
+      "target": "zoom_dead"
     }
   ],
   "graph_id": "b2-dead-end",
@@ -215,8 +215,10 @@
       "type": "END"
     },
     {
-      "id": "dead_record",
-      "type": "RECORD"
+      "concept": "AIR_LEAK",
+      "crop": "crop:right",
+      "id": "zoom_dead",
+      "type": "ZOOM"
     }
   ],
   "parent_id": null,

@@ -323,3 +323,26 @@ def test_path_checks_are_skipped_when_no_start_to_end_path_exists(
     assert C.B2 in failed_checks(result)
     assert {s.check for s in result.skipped} >= {C.I1, C.I2, C.I4}
     assert not result.ok
+
+
+# ---------------------------------------------------------------------------
+# B4 rule without a one-check fixture (decision 0009 amendment)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integrity
+def test_cycle_of_decide_and_record_only_fails_b4(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    """ "Every cycle contains an optional node". Since a DECIDE node's only edge to a
+    non-optional node is its one NEXT, such a cycle also breaks B1, so it cannot be a
+    fixture that fails exactly one check; B4 must still catch it."""
+    data = backbone_data()
+    data["nodes"].append({"id": "record_pleura", "type": "RECORD"})
+    data["edges"] += [
+        {"source": "decide_pleura", "target": "record_pleura", "relation": "OPTION"},
+        {"source": "record_pleura", "target": "decide_pleura", "relation": "NEXT"},
+    ]
+
+    failed = _validate(data, vocab, templates).failed
+    assert any(f.check is C.B4 and "optional" in f.message for f in failed)

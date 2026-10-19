@@ -281,3 +281,38 @@ Operations: `vlm_query` only.
   inputs only.
 - **Ali (vocab owner):** review `Concept.synonyms`, `Vocabulary.concept_ids()` and the
   copying `concept()`.
+
+## Amendments
+
+### 2026-10-19 — DECIDE continuation and triggered side trips (with decision 0007)
+**Problem.** The relation rules let a DECIDE node's mandatory continuation be an `OPTION`
+edge, so with several `OPTION` edges nothing in the graph said which one is `proceed`.
+And §4.3 says TRIGGERS edges "fire deterministically when their condition holds": every
+true trigger fires, so each triggered node needs a defined way back into the walk.
+
+**Decision** (new B1 rules, `validation/_structure.py`; `_rules.py` relation comment):
+- **A DECIDE node has exactly one `NEXT` edge**, which is its `proceed`.
+- **`OPTION` and `TRIGGERS` edges lead only to optional nodes** (ZOOM, SECOND_READ, PROBE).
+- **A triggered check is a side trip:** the TRIGGERS target's only out-edge is one `NEXT`
+  edge to the triggering ASSESS_REGION node's `NEXT` target. The executor runs every true
+  trigger in edge order, then continues there (decision 0007).
+- **Overlap:** a condition on a `NEXT` edge into ASSESS_REGION is reported as I1 (its
+  unconditional-edge rule, as §4.4 attributes it), not also as B1.
+
+**Fixtures** (builder):
+- DECIDE continuations in the backbone and in the variants are `NEXT` edges.
+- Reworked so each still breaks exactly one check:
+  - `I1_conditional_assess`: the bypass now runs through an advised ZOOM;
+  - `B2_dead_end`: an advised ZOOM with no out-edge;
+  - `B4_cycle_through_mandatory`: the PROBE returns to the pleura read.
+- New B1 fixtures: `B1_decide_two_next`, `B1_option_to_mandatory`, `B1_trigger_to_mandatory`,
+  `B1_trigger_without_return`.
+- Removed `B4_cycle_without_optional_node`. A cycle of DECIDE and RECORD only now needs a
+  DECIDE edge to a non-optional node besides its one `NEXT`, which is B1, so it cannot
+  break exactly one check. The B4 rule stays and is unit-tested on such a graph
+  (`test_cycle_of_decide_and_record_only_fails_b4`, which fails if the rule is removed).
+- Now 9 valid and 46 invalid fixture files (45 built changes + `B1_invalid_json`).
+
+**Consequences.** The seed graph and every evolved graph write each DECIDE continuation as
+`NEXT`. The edit grammar (§7.3: E1 add an optional node, E3 trigger vs advise) must produce
+triggered nodes that return to the ASSESS_REGION node's `NEXT` target.

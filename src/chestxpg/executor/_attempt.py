@@ -143,7 +143,9 @@ class Attempt:
             else:
                 if self._run_node(node) is Outcome.BUDGET_EXHAUSTED:
                     return self._budget_exhausted()
-                node_id = self._after(node)
+                if not self._side_trips(node, started):
+                    return self._budget_exhausted()
+                node_id = self._enter_mandatory(self.view.next_target(node.id))
             self._check_time(started)
 
     def _finish(self) -> State:
@@ -228,17 +230,26 @@ class Attempt:
             return True
         return evaluate(condition, self.state, budget=self.view.graph.budget)
 
-    def _after(self, node: Node) -> str:
-        """Next node after a non-DECIDE node: the first TRIGGERS edge in file order whose
-        condition holds and whose target may be entered (Q2), else the NEXT edge."""
-        after = self.view.next_target(node.id)
-        for edge in self.view.triggers(node.id):
-            if not (self._holds(edge.source, edge.target) and self._can_enter(edge.target)):
+    def _side_trips(self, node: Node, started: float) -> bool:
+        """Q2: every TRIGGERS edge whose condition holds fires (§4.3), in file order, as a
+        side trip; the walk then continues at the node's NEXT target (the triggered nodes
+        return there, B1). Conditions are read once, on the state right after `node`, so
+        triggers react to that read, not to each other's results. Each trip is subject to
+        the revisit cap and the reserve. Returns False if the budget ran out."""
+        step = self._step() - 1  # the triggering node's step
+        continues_at = self.view.next_target(node.id)
+        fired = [e for e in self.view.triggers(node.id) if self._holds(e.source, e.target)]
+        for edge in fired:
+            if not self._can_enter(edge.target):
                 continue
-            if self._affordable(edge.target, after):
-                return edge.target
-            self._floor(node, f"triggered {edge.target} refused at the reserve")
-        return self._enter_mandatory(after)
+            if not self._affordable(edge.target, continues_at):
+                self._floor(node, step, f"triggered {edge.target} refused at the reserve")
+                continue
+            self.visits[edge.target] += 1
+            if self._run_node(self.view.nodes[edge.target]) is Outcome.BUDGET_EXHAUSTED:
+                return False
+            self._check_time(started)
+        return True
 
     # -- budget --------------------------------------------------------------------------
 
@@ -248,12 +259,12 @@ class Attempt:
         free = self.calls_remaining() - self.view.reserve[continuation]
         return self.view.cost[target] + overhead <= free
 
-    def _floor(self, node: Node, detail: str) -> None:
-        """§5.2 `budget_floor` for a triggered check, logged at the step of the node that
-        was just run (its trigger was refused). DECIDE logs its own in `_decide`."""
+    def _floor(self, node: Node, step: int, detail: str) -> None:
+        """§5.2 `budget_floor` for a triggered check, logged at the triggering node's step.
+        DECIDE logs its own in `_decide`."""
         self.state.failures = [
             *self.state.failures,
-            self._failure(self._step() - 1, node, FailureCode.BUDGET_FLOOR, detail),
+            self._failure(step, node, FailureCode.BUDGET_FLOOR, detail),
         ]
 
     # -- DECIDE (§4.3 two-step) --------------------------------------------------------

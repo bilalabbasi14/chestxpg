@@ -52,6 +52,7 @@ class DropReason(StrEnum):
     CONCEPT_NOT_IN_SET = "concept_not_in_set"  # not in that region's findings / yes-no set
     ABSENT_NOT_ASKED = "absent_not_asked"  # `absent` outside an explicit yes/no question
     SIDE_NOT_ALLOWED = "side_not_allowed"  # side the region (or crop) does not allow
+    ATTRIBUTE_INVALID = "attribute_invalid"  # an item value outside its schema (0010)
 
 
 class DroppedAnswer(BaseModel):
@@ -372,3 +373,35 @@ def writable_negatives(state: State, vocab: Vocabulary) -> list[EvidenceEntry]:
         and concept_query_status(state, e.region, e.concept) is ConceptQueryStatus.QUERIED
         and state.regions[e.region].status is RegionStatus.ASSESSED
     ]
+
+
+class StatedNegative(BaseModel):
+    """A pertinent negative the writer may state once, citing every asker's absent entry."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    concept: str
+    entry_ids: list[str]
+
+
+def stateable_negatives(state: State, vocab: Vocabulary) -> list[StatedNegative]:
+    """The writer negative rule (decision 0005 Consequences; 0010): the unsided "No
+    {display}." for a pertinent-negative concept only if EVERY region whose yes/no list
+    includes it is in the state, assessed, not quality-flagged, and answered `absent`
+    (a writable negative), and NO entry for the concept anywhere is `present_*` or
+    `indeterminate`. Once per concept, vocabulary order."""
+    writable = writable_negatives(state, vocab)
+    flagged = set(state.quality.flags)
+    out: list[StatedNegative] = []
+    for concept in vocab.active_concept_ids():
+        askers = [r for r in vocab.region_ids() if concept in vocab.question_set(r).yes_no_concepts]
+        if not askers or flagged & set(askers):
+            continue
+        if any(
+            e.concept == concept and e.assertion is not Assertion.ABSENT for e in state.evidence
+        ):
+            continue
+        absents = [e for e in writable if e.concept == concept]
+        if all(any(e.region == r for e in absents) for r in askers):
+            out.append(StatedNegative(concept=concept, entry_ids=[e.entry_id for e in absents]))
+    return out

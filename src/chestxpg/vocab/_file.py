@@ -31,6 +31,7 @@ class FilePertinentNegative(_FileModel):
 
 class FileOtherConstraints(_FileModel):
     assertions: list[str]
+    side_optional: bool
 
 
 class FileConcept(_FileModel):

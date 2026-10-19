@@ -8,7 +8,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from chestxpg.enums import ConceptKind, ConceptStatus, Side
-from chestxpg.vocab import _checks
+from chestxpg.vocab import _checks, _generate
 from chestxpg.vocab._file import FileConcept
 from chestxpg.vocab._yaml import DuplicateKeyError, load_unique
 from chestxpg.vocab.errors import VocabularyError, VocabularyProblem
@@ -74,10 +74,21 @@ class Vocabulary:
         return [c.id for c in self._file.concepts if c.status == ConceptStatus.ACTIVE]
 
     def question_set(self, region: str) -> QuestionSet:
-        raise NotImplementedError
+        """A region's question set (D12). Raises `KeyError` for an unknown region."""
+        if region not in self._file.regions:
+            raise KeyError(region)
+        return QuestionSet(
+            region=region,
+            finding_concepts=_generate.finding_concepts(self._file, region),
+            yes_no_concepts=_generate.yes_no_concepts(self._file, region),
+        )
 
     def merged_question_set(self, covers: Sequence[str]) -> MergedQuestionSet:
-        raise NotImplementedError
+        """Union of the covered regions' question sets, without duplicates (spec §3.2)."""
+        findings, yes_no = _generate.merged_concepts(self._file, covers)
+        return MergedQuestionSet(
+            regions=list(covers), finding_concepts=findings, yes_no_concepts=yes_no
+        )
 
     def region_output_schema(
         self, covers: Sequence[str], *, crop_side: Side | None = None
@@ -85,8 +96,11 @@ class Vocabulary:
         """JSON schema for an ASSESS_REGION node's output over the union of `covers`.
 
         With `crop_side`, the side-crop variant: `side` is restricted to the crop's side.
+        Raises `KeyError` for an unknown region and `ValueError` for empty or repeated
+        `covers`, a crop side a covered region does not allow, or a concept left without
+        a side by the crop.
         """
-        raise NotImplementedError
+        return _generate.region_output_schema(self._file, covers, crop_side)
 
     def inverse_map(self, evaluator: str) -> dict[str, list[str]]:
         """Evaluator label -> concept IDs (spec §7.2), as listed in the file."""

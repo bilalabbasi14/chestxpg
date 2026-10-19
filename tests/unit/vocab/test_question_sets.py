@@ -74,6 +74,12 @@ def test_merged_question_set_unknown_region_raises_key_error(vocab: Vocabulary) 
         vocab.merged_question_set(["region_right", "region_nowhere"])
 
 
+@pytest.mark.parametrize("covers", [[], ["region_right", "region_right"]])
+def test_merged_question_set_needs_distinct_regions(vocab: Vocabulary, covers: list[str]) -> None:
+    with pytest.raises(ValueError, match="covers"):
+        vocab.merged_question_set(covers)
+
+
 @pytest.mark.integrity
 def test_inactive_concepts_never_in_question_sets(vocab: Vocabulary) -> None:
     sets = [vocab.question_set(r) for r in vocab.region_ids()]

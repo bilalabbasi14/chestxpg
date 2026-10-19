@@ -8,7 +8,9 @@ Conditions are parsed into the language's own tree (`_parser`) and interpreted
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 
 from chestxpg.conditions import _nodes
+from chestxpg.conditions._interpreter import run
 from chestxpg.conditions._parser import parse_tree
+from chestxpg.conditions.errors import ConditionError
 from chestxpg.graph.models import Budget
 from chestxpg.state.models import State
 from chestxpg.vocab.vocabulary import Vocabulary
@@ -36,8 +38,15 @@ def parse(text: str, vocabulary: Vocabulary) -> Condition:
 
 
 def evaluate(condition: Condition, state: State, *, budget: Budget) -> bool:
-    """Evaluate against `state`; budget predicates compare `state.budget` usage with the
-    graph's `budget` (call cap and reserve)."""
-    # DRAFT(spec§20#10): the budget predicates (names and semantics) are open; they read
-    # usage from state.budget and the cap from the graph Budget passed here.
-    raise NotImplementedError
+    """Evaluate a parsed condition against `state`; reads, never writes.
+
+    `calls_remaining()` is `budget.max_calls - state.budget.calls_used`. Raises
+    `ConditionError`: `not_parsed` (not built by `parse`), `budget_unresolved` (the call
+    cap is still a placeholder such as "<set from P0>"), `region_not_in_state`.
+    """
+    # DRAFT(spec§20#10): the budget predicate is calls_remaining() only; it reads usage
+    # from state.budget and the cap from the graph Budget passed here.
+    tree = condition._tree
+    if tree is None:
+        raise ConditionError("not_parsed", "condition was not built by parse()")
+    return run(tree, state, budget)

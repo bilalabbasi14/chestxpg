@@ -5,17 +5,22 @@ Decisions S1-S4 and S6 of decision 0005.
 
 import pytest
 
-from chestxpg.enums import Assertion, RegionStatus, Side, Zone
+from chestxpg.enums import Assertion, FailureCode, RegionStatus, Side, Zone
 from chestxpg.state import (
     OTHER_CONCEPT_ID,
     RegionState,
+    State,
     StudyNormal,
     Support,
     SupportSource,
     derive_study_normal,
+    mark_not_assessed,
     merge_bilateral,
+    record_region_answer,
+    unanswered_pertinent_negatives,
 )
-from tests.unit.state.conftest import REGIONS, entry, make_state, snapshot
+from chestxpg.vocab import Vocabulary
+from tests.unit.state.conftest import REGIONS, answer, entry, make_state, qsets, snapshot
 
 A = Assertion
 
@@ -295,3 +300,117 @@ def test_present_other_entry_makes_study_not_normal() -> None:
     other = entry("o1", OTHER_CONCEPT_ID, A.PRESENT_PROBABLE, other_text="small")
 
     assert derive_study_normal(make_state(_regions(), [other])) is StudyNormal.FALSE
+
+
+# ---------------------------------------------------------------------------
+# unanswered pertinent-negative questions (0005 amendment)
+# ---------------------------------------------------------------------------
+
+# every pertinent-negative question of the fixture, per region
+PN_QUESTIONS = {
+    "region_right": ["ALPHA", "GAMMA"],
+    "region_left": ["ALPHA", "GAMMA"],
+    "region_mixed": ["GAMMA"],
+    "region_none": ["EPSILON"],
+}
+
+
+def _read_all(vocab: Vocabulary, skip: frozenset[tuple[str, str]] = frozenset()) -> State:
+    """Every region read; each pertinent-negative question answered absent unless skipped."""
+    state = make_state()
+    for region, concepts in PN_QUESTIONS.items():
+        answers = [
+            answer(region, c, A.ABSENT, from_yes_no=True)
+            for c in concepts
+            if (region, c) not in skip
+        ]
+        state = record_region_answer(
+            state,
+            f"n_{region}",
+            [region],
+            qsets(vocab, region),
+            answers,
+            f"c_{region}",
+            input="full",
+        ).state
+    return state
+
+
+def test_no_unanswered_when_every_question_answered(vocab: Vocabulary) -> None:
+    assert unanswered_pertinent_negatives(_read_all(vocab), vocab) == {}
+
+
+def test_unanswered_questions_listed_per_region(vocab: Vocabulary) -> None:
+    state = _read_all(vocab, skip={("region_right", "GAMMA"), ("region_none", "EPSILON")})
+
+    assert unanswered_pertinent_negatives(state, vocab) == {
+        "region_right": ["GAMMA"],
+        "region_none": ["EPSILON"],
+    }
+
+
+def test_findings_entry_answers_the_question(vocab: Vocabulary) -> None:
+    state = _read_all(vocab, skip={("region_right", "GAMMA")})
+    state = record_region_answer(
+        state,
+        "n2",
+        ["region_right"],
+        qsets(vocab, "region_right"),
+        [answer("region_right", "GAMMA", A.PRESENT_PROBABLE)],
+        "c2",
+        input="full",
+    ).state
+
+    assert unanswered_pertinent_negatives(state, vocab) == {}
+
+
+def test_unread_and_not_assessed_regions_are_not_listed(vocab: Vocabulary) -> None:
+    state = make_state()
+    state = mark_not_assessed(
+        state, ["region_right"], qsets(vocab, "region_right"), FailureCode.PARSE_FAIL
+    )
+
+    assert unanswered_pertinent_negatives(state, vocab) == {}
+
+
+def test_non_pertinent_concepts_are_never_listed(vocab: Vocabulary) -> None:
+    unanswered = unanswered_pertinent_negatives(
+        _read_all(vocab, skip={("region_right", "ALPHA")}), vocab
+    )
+
+    assert unanswered == {"region_right": ["ALPHA"]}  # BETA (asked, not pertinent) absent
+
+
+@pytest.mark.integrity
+def test_study_normal_true_only_when_every_negative_question_answered(vocab: Vocabulary) -> None:
+    assert derive_study_normal(_read_all(vocab), vocab=vocab) is StudyNormal.TRUE
+
+
+@pytest.mark.integrity
+def test_unanswered_negative_question_gives_undetermined(vocab: Vocabulary) -> None:
+    """An empty reply must not make the study normal (hollow-coverage threat, spec §16)."""
+    state = _read_all(vocab, skip={("region_mixed", "GAMMA")})
+
+    assert derive_study_normal(state, vocab=vocab) is StudyNormal.UNDETERMINED
+
+
+@pytest.mark.integrity
+def test_known_finding_beats_unanswered_question(vocab: Vocabulary) -> None:
+    state = _read_all(vocab, skip={("region_mixed", "GAMMA")})
+    state = record_region_answer(
+        state,
+        "n2",
+        ["region_none"],
+        qsets(vocab, "region_none"),
+        [answer("region_none", "EPSILON", A.PRESENT_DEFINITE, side="n/a")],
+        "c2",
+        input="full",
+    ).state
+
+    assert derive_study_normal(state, vocab=vocab) is StudyNormal.FALSE
+
+
+def test_without_vocab_unanswered_questions_are_not_checked(vocab: Vocabulary) -> None:
+    state = _read_all(vocab, skip={("region_mixed", "GAMMA")})
+
+    assert derive_study_normal(state) is StudyNormal.TRUE

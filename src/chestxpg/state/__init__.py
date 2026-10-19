@@ -29,6 +29,7 @@ from chestxpg.state.rules import (
     mark_not_assessed,
     merge_bilateral,
     record_region_answer,
+    unanswered_pertinent_negatives,
     writable_negatives,
 )
 
@@ -59,5 +60,6 @@ __all__ = [
     "mark_not_assessed",
     "merge_bilateral",
     "record_region_answer",
+    "unanswered_pertinent_negatives",
     "writable_negatives",
 ]

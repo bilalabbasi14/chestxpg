@@ -79,3 +79,14 @@ check, not a model constraint.
 `tests/integration/test_vocab_enums.py` and the loader's `enum_mismatch` check (decision
 0005). The note above that it is not mirrored yet no longer applies; `report_state` is
 still not mirrored.
+
+### 2026-10-19 — `FailureCode` gains two FINAL_CHECK codes
+`FailureCode` mirrored only the §5.2 "Logged as" column. Two codes are added for
+FINAL_CHECK (decision 0010):
+- `unsupported_negative`: §5.5 "remove the sentence (code); log `unsupported_negative`" (R3);
+- `contradiction_unresolved`: an LLM contradiction flag that a regeneration cannot clear,
+  because the regenerated report is identical to the previous one. The report is kept, and
+  this is logged instead of `forced_template`, so LLM false positives do not inflate the
+  forced-template rate.
+
+`tests/unit/executor/test_contract.py` lists the full set.

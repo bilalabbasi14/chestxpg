@@ -4,6 +4,7 @@ and end-to-end studies on scripted backends checked against the M3 criteria (spe
 §4.4, §14 M3)."""
 
 import importlib.util
+import re
 from functools import cache
 from types import ModuleType
 from typing import Any
@@ -355,3 +356,34 @@ def test_probable_cardiomegaly_is_offered_and_gets_the_classifier_second_read() 
         and [(s.source, s.agrees) for s in e.support] == [(SupportSource.CLASSIFIER, True)]
         for e in cardiomegaly
     )
+
+
+def test_overlay_follows_consecutive_triggered_side_trips() -> None:
+    """Both pneumothorax zooms fire: the path runs zoom_left -> zoom_right, which is the
+    second side trip from assess_pleura (decisions 0007, 0009 amendment), not an edge."""
+    study = SeedStudy(
+        reads={
+            "pleura": {
+                "findings": [f("pleura", "PNEUMOTHORAX", "indeterminate")],
+                "yes_no": [
+                    yn("pleura", "PLEURAL_EFFUSION"),
+                    yn("pleura", "PNEUMOTHORAX", "indeterminate"),
+                ],
+            }
+        },
+        zooms={"zoom:PNEUMOTHORAX": {"assertion": "absent"}},
+    )
+    (record,) = study.tracer.studies
+    markdown = render(study.graph, "markdown", trace=record, trace_calls=study.tracer.calls)
+
+    assert "## Trace problems" not in markdown
+    edges = list(study.graph.edges)
+    links = re.search(r"^    linkStyle ([\d,]+) ", markdown, re.M)
+    assert links is not None
+    highlighted = {(edges[int(i)].source, edges[int(i)].target) for i in links[1].split(",")}
+    assert {
+        ("assess_pleura", "zoom_pneumothorax_left"),
+        ("assess_pleura", "zoom_pneumothorax_right"),
+        ("zoom_pneumothorax_right", "decide_pleura"),
+    } <= highlighted
+    assert ("zoom_pneumothorax_left", "decide_pleura") not in highlighted

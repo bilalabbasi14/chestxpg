@@ -28,6 +28,7 @@ Fmt = Literal["mermaid", "markdown"]
 
 # Optional nodes (§3.2; E1) and the node kinds drawn with their own shape and class.
 OPTIONAL_TYPES = frozenset({NodeType.ZOOM, NodeType.SECOND_READ, NodeType.PROBE})
+TRIGGERS = "TRIGGERS"  # relation of a triggered check (decision 0009)
 ENDPOINT_TYPES = frozenset({NodeType.START, NodeType.END})
 # Node fields shown in the diagram label (all fields are in the node table).
 LABEL_FIELDS = ("covers", "input", "variant", "crop", "concept", "k")
@@ -254,14 +255,7 @@ def overlay(
             diagram.add_class("visited", layout.ids[node_id], VISITED_NODE_STYLE)
     highlighted: list[int] = []
     for before, after in itertools.pairwise(path):
-        index = next(
-            (
-                i
-                for i, e in enumerate(graph.edges)
-                if (e.source, e.target) == (before.node_id, after.node_id)
-            ),
-            None,
-        )
+        index = _transition_edge(graph, before.node_id, after.node_id)
         if index is None:
             problems.append(
                 f"steps {before.step} -> {after.step}: {md_cell(before.node_id)} -> "
@@ -271,6 +265,27 @@ def overlay(
             highlighted.append(links[index])
     diagram.link_styles.append((sorted(highlighted), VISITED_LINK_STYLE))
     return problems
+
+
+def _transition_edge(graph: Graph, before: str, after: str) -> int | None:
+    """The index of the edge a path transition took, or None. A step from one triggered
+    check to the next is the next side trip of the same ASSESS_REGION node: the executor
+    runs every true TRIGGERS edge in order before its NEXT target (decisions 0007, 0009
+    amendment), so that TRIGGERS edge is the one taken."""
+    edges = graph.edges
+    for i, e in enumerate(edges):
+        if (e.source, e.target) == (before, after):
+            return i
+    for i, e in enumerate(edges):
+        if (
+            e.relation == TRIGGERS
+            and e.target == after
+            and any(
+                t.relation == TRIGGERS and (t.source, t.target) == (e.source, before) for t in edges
+            )
+        ):
+            return i
+    return None
 
 
 def _trace_sections(

@@ -29,6 +29,7 @@ from chestxpg.state.models import (
     Conflict,
     ConflictStatus,
     EvidenceEntry,
+    ForcedTemplateCause,
     Report,
     ReportSentence,
     SentenceKind,
@@ -296,6 +297,10 @@ class WriterRunner:
     def run(self, state: State) -> tuple[State, Outcome]:
         sentences = call_writer(self.ctx, state)
         if sentences is None:
-            self.ctx.report_failure(FailureCode.FORCED_TEMPLATE, "writer reply unusable")
+            self.ctx.report_failure(
+                FailureCode.FORCED_TEMPLATE,
+                "writer reply unusable",
+                cause=ForcedTemplateCause.WRITER,
+            )
             return TemplateWriter(self.ctx.vocabulary).write(state), Outcome.OK
         return log_separately_written(with_report(state, sentences)), Outcome.OK

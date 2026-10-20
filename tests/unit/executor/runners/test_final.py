@@ -139,6 +139,7 @@ def test_still_untraced_after_the_variants_limit_uses_the_template(
     assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == regenerations
     assert _texts(ran) == ["There is right lung spot."]  # the code template
     assert ran.codes == ["forced_template"]
+    assert ran.causes == ["final_check"]
 
 
 def test_f2_removes_failing_sentences_without_regenerating(vocab: Vocabulary, graph: Graph) -> None:

@@ -30,12 +30,15 @@ from chestxpg.graph.models import FinalCheckNode
 from chestxpg.state.models import (
     EvidenceEntry,
     FinalCheckResult,
+    ForcedTemplateCause,
     ReportSentence,
     SentenceKind,
     State,
 )
 from chestxpg.state.rules import stateable_negatives
 from chestxpg.vocab.vocabulary import Vocabulary
+
+FINAL = ForcedTemplateCause.FINAL_CHECK  # cause of every forced_template here (0011)
 
 # §5.5: regenerations per variant (F2 is flag only)
 REGENERATIONS = {"F1": 1, "F2": 0, "F3": 1, "F4": 2}
@@ -54,7 +57,7 @@ class FinalCheckRunner:
         variant = node.variant[:2] if node.variant[:2] in REGENERATIONS else "F1"
         vocab = ctx.vocabulary
         if state.report is None:
-            ctx.report_failure(FailureCode.FORCED_TEMPLATE, "no report to check")
+            ctx.report_failure(FailureCode.FORCED_TEMPLATE, "no report to check", cause=FINAL)
             return TemplateWriter(vocab).write(state), Outcome.OK
 
         current = state
@@ -80,7 +83,9 @@ class FinalCheckRunner:
             sentences = call_writer(ctx, current)
             regenerations += 1
             if sentences is None:
-                ctx.report_failure(FailureCode.FORCED_TEMPLATE, "regeneration unusable")
+                ctx.report_failure(
+                    FailureCode.FORCED_TEMPLATE, "regeneration unusable", cause=FINAL
+                )
                 return _template(current, vocab, unsupported), Outcome.OK
             if sentences == _sentences(current) and not checks.failing:
                 # answer 4: the writer is deterministic, so an LLM flag cannot be cleared
@@ -92,7 +97,9 @@ class FinalCheckRunner:
         self, current: State, checks: "_Checks", unsupported: bool, flagged: bool
     ) -> State:
         if checks.failing:  # a code check still fails: the code template (§5.5)
-            self.ctx.report_failure(FailureCode.FORCED_TEMPLATE, "still failing after regeneration")
+            self.ctx.report_failure(
+                FailureCode.FORCED_TEMPLATE, "still failing after regeneration", cause=FINAL
+            )
             return _template(current, self.ctx.vocabulary, unsupported)
         self.ctx.report_failure(FailureCode.CONTRADICTION_UNRESOLVED, "LLM flag after the limit")
         return _finish(current, checks.result(unsupported, flagged))

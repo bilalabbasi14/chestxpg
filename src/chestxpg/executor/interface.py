@@ -104,6 +104,7 @@ class NodeContext:
         self._new_call_id = new_call_id
         self.calls: list[CallLog] = []
         self.failures: list[tuple[FailureCode, str]] = []
+        self.failure_causes: dict[int, str] = {}  # index in `failures` -> cause (0011)
 
     def new_call_id(self) -> str:
         """A fresh, deterministic call ID for the next model call."""
@@ -133,8 +134,13 @@ class NodeContext:
             )
         )
 
-    def report_failure(self, code: FailureCode, detail: str = "") -> None:
-        """Record a §5.2 failure handled inside the node (e.g. `concept_unmapped`)."""
+    def report_failure(
+        self, code: FailureCode, detail: str = "", *, cause: str | None = None
+    ) -> None:
+        """Record a §5.2 failure handled inside the node (e.g. `concept_unmapped`).
+        `cause` is the `ForcedTemplateCause` of a `forced_template` (decision 0011)."""
+        if cause is not None:
+            self.failure_causes[len(self.failures)] = cause
         self.failures.append((code, detail))
 
     def calls_remaining(self) -> int:

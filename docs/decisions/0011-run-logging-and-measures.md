@@ -1,0 +1,157 @@
+# 0011 — Run logging and process measures
+
+- **Date:** 2026-10-20
+- **Status:** draft
+- **Spec:** §4.1, §5.2, §5.5, §7.2, §10.2, §12.3, §12.4, §13 item 4; decisions 0002, 0005, 0007, 0010
+
+## Context
+§12.3 lists the fields of the per-call, per-study and per-decision logs; §12.4 asks for
+pinned, reproducible runs; §10.2 lists the process measures. The executor (decisions 0007,
+0010) already builds every record and calls a `Tracer`, but the Phase 0 tracer was a stub.
+The spec fixes neither the file layout, nor how a crash mid-write is handled, nor the
+denominator of any rate. Some measures need facts the logs did not carry distinctly: why a
+forced template was used, and which conflicts are only advisory.
+
+## Decision
+**Layout: one run directory per run, one file per record type.**
+
+| File | Contents |
+|---|---|
+| `manifest.json` | the run manifest, canonical JSON (decision 0008's encoding) |
+| `calls.jsonl` | one `CallRecord` per line |
+| `decisions.jsonl` | one `DecisionRecord` per line |
+| `studies.jsonl` | one `StudyRecord` per line |
+| `summary.json`, `summary.md` | written by `summarize` |
+
+- One file per type because volumes differ (calls far outnumber studies) and most
+  measures read only the study file. Every line still carries `record_type` and
+  `log_schema`, so a line is self-describing.
+- **Lines:** JSON with sorted keys, compact separators, UTF-8, LF; each line is flushed as
+  soon as it is written and `close()` syncs to disk.
+- **Run directories never go into the repository,** demo runs included, so the rule is
+  uniform. They hold dataset-derived text (§13 item 4: raw model output and report text).
+  `runs/` is in `.gitignore`.
+
+**Record models** (`tracing/records.py`; additive fields with defaults, so the executor's
+existing constructor calls are unchanged):
+- `record_type` (`"call"`, `"decision"`, `"study"`), `log_schema` (1) and `logged_at`,
+  stamped by the tracer from its clock.
+- **`RunManifest`:** `run_id`, `arm`, `split`, `graph_id`, `graph_sha256`,
+  `vocabulary_sha256`, `node_types` (node ID → type, for per-node measures), `config`,
+  `code_version` (passed in by the caller: **the tracer never runs git**), `started_at`,
+  `ended_at`, `log_schema`. Built with `RunManifest.for_run(...)`, which computes the hashes.
+- The `"<unhashed>"` marker for a vocabulary built without file bytes moved from the
+  executor into `tracing.records`; the executor imports it.
+
+**Writing** (`tracing/writers.py`). The `Tracer` protocol is unchanged.
+- `JsonlWriter(path)`: `write` appends one line and flushes; `close` syncs; writing after
+  close raises `TracingError("writer_closed")`.
+- `JsonlTracer(out_dir, *, manifest=None, clock=None)`:
+  - refuses a non-empty `out_dir` (`run_dir_not_empty`), creates it, and writes the
+    manifest with `started_at`;
+  - `close()` adds `ended_at`; it is idempotent and the tracer is a context manager;
+  - **clock:** any callable returning an ISO 8601 string; the default is UTC with
+    milliseconds. Tests inject a counter, and two runs then give byte-identical files;
+  - **without a manifest** (the Phase 0 call `JsonlTracer(out_dir)`), one is derived from
+    the first call or study record, with no config, code version or node types. A run that
+    logs nothing (or only decisions) then has no manifest.
+- **Hashed study IDs (§4.1):** the tracer rejects any `study_hash` that is not a SHA-256
+  hex digest (`study_id_not_hashed`). The models stay permissive, so in-memory tests keep
+  readable IDs. There is no hashing helper: hashing, and any salt, happens at data loading
+  (M0).
+
+**Reading** (`tracing/reader.py`): `load_run(run_dir) -> RunLog(manifest, calls,
+decisions, studies, problems)`. Each line is validated against the model of its file. A
+last line without its newline (a crash mid-write) is skipped and listed in `problems`.
+Anything else is a `RunLogError` with `code`, `file` and `line`: `manifest_missing`,
+`manifest_invalid`, `line_invalid` (bad JSON, wrong record type for the file, invalid
+fields), `schema_unsupported`.
+
+**Raw model output** is stored in full, never truncated (§12.3; needed to audit parse
+failures). A size cut-off can be added if P0 shows it is needed.
+
+**Summary** (`tracing/measures.py`): `summarize(run_dir, *, vocabulary=None) ->
+MeasureSummary`, also written as `summary.json` and `summary.md`. Studies are grouped by
+(`run_id`, `arm`, `graph_id`) from their records; calls join a group by the same three
+fields, decisions by run and study hash. Every rate keeps its numerator and denominator.
+
+| Measure | Definition (numerator / denominator) |
+|---|---|
+| Region coverage | (study, region) pairs `assessed` or `not_assessed` / all (study, region) pairs in the final state |
+| `not_assessed` rate, per region | studies with the region `not_assessed` / studies that have the region |
+| Limitation-sentence rate | `not_assessed` (study, region) pairs with their limitation sentence / `not_assessed` pairs; also limitation sentences per study |
+| Traceability, structural | final-report sentences citing entries (limitation sentences: a region) / all final-report sentences |
+| Traceability, verified | sentences whose cited entries all exist in the evidence (limitation sentences: the region is `not_assessed`) / all final-report sentences |
+| OTHER rate | OTHER entries / all entries, merged entries (`derived_from`) excluded; also studies with ≥ 1 |
+| Unanswered pertinent negatives (0005) | unanswered yes/no questions / yes/no questions of assessed regions; also studies with ≥ 1. Needs `vocabulary=`, hash-checked against the manifest (`vocabulary_mismatch`); otherwise "not computed" |
+| Failures, by `FailureCode` | every code, zeros included: total, mean per study, studies with ≥ 1 / studies. Covers the unmapped-concept rate (`concept_unmapped`) and unsupported-negative removals (`unsupported_negative`), plus `parse_fail`, `refused`, `budget_floor`, `system_fail`, `contradiction_unresolved`, … |
+| `forced_template` by cause (0010) | per cause `final_check`, `writer`, `budget`, `unknown`: total, studies with ≥ 1 / studies |
+| `certainty_mismatch` (0010) | conflicts of that type: total, studies with ≥ 1 / studies |
+| Conflicts | per type and status, in two groups: **advisory** (`ADVISORY_CONFLICT_TYPES`: `llm_flag`, `unsided_written_separately`) and **handled by the verifier** (every other type). Only the second group may feed the §7.2 conflict statistics |
+| Advice adherence (0007) | decisions that followed the suggested action / decisions with a suggested action |
+| Discarded advice (0007) | decisions with discarded advice / decisions where advice was generated (more than `proceed` admissible) |
+| Calls, tokens, latency, GPU-s per study | n, total, mean, median, max over studies (`StudyTotals`); GPU-s over studies that logged it |
+| Calls, tokens, latency per node | per `node_id`: totals and calls per study, from the call log |
+| Report length | final report words and sentences per study (studies with a report) |
+| `study_normal` distribution | counts of `true`, `false`, `undetermined`, `missing` (descriptive) |
+
+Out of scope: measures that need reference text (errors by category, check help/harm,
+advice help/harm) and §10.2's internal contradiction rate, which needs the outcome detector
+that must differ from the in-pipeline one (§5.5). `contradiction_unresolved` is reported only
+as an in-pipeline failure count.
+
+**CLI:** `python -m chestxpg.tracing summarize <run_dir> [--vocab PATH]` writes the summary
+files and prints the Markdown; exit status 2 for an unreadable run, a vocabulary that is
+not the run's, or an unreadable vocabulary file.
+
+**Changes outside tracing** (each its own commit; **flag for Ali in the PR**):
+- **`refactor(state)`:** `LLM_FLAG`, `UNSIDED_WRITTEN_SEPARATELY` and
+  `ADVISORY_CONFLICT_TYPES` are defined once, next to `Conflict` in `state/models.py`; the
+  verifier and the writer use them, and tracing imports them (tracing may import state,
+  decision 0002). `CERTAINTY_MISMATCH` was added the same way in the summary commit, for
+  the certainty-mismatch measure.
+- **`feat(executor)`:** `FailureRecord.cause: str | None = None`, set by every
+  `forced_template` site with a `ForcedTemplateCause` value (`final_check`, `writer`,
+  `budget`), and `NodeContext.report_failure(..., cause=)`.
+- **`fix(executor)`:** study records log every report version (`state.report_versions`),
+  plus the final report when a path set it without recording a version (the empty report
+  after `system_fail`). Before, only the final report was logged.
+
+**Forced-template cause for older logs.** The summary reads `cause`. For logs written before
+the field existed, it falls back to the failing node's type from the manifest's
+`node_types`: FINAL_CHECK → `final_check`, GENERATE_REPORT → `writer`, anything else →
+`unknown`.
+- **Limitation found while implementing:** the budget case is logged at the last node on the
+  path, not with `node_id = None` as the plan assumed. Usually that is GENERATE_REPORT, so a
+  legacy budget record is misread as `writer`. This is why the explicit field was needed;
+  the fallback is only for logs written before it.
+
+**DRAFT markers introduced:**
+- `# DRAFT(spec§5.5)` on `ForcedTemplateCause` (`state/models.py`): the cause values
+  `final_check`, `writer`, `budget`.
+
+## Alternatives considered
+- **A single log file with a type field** — one global order, but every reader filters the
+  large call stream to get at the study records.
+- **Inferring the forced-template cause from `node_id`** — no executor change, but
+  misattributes the budget case (above) and depends on node types.
+- **Truncating raw output** — smaller logs, but loses what parse-failure audits need.
+- **Documenting hashed study IDs only** — an unhashed ID would reach the logs unnoticed.
+- **Copying the advisory type strings into tracing** — two definitions that could drift.
+- **Computing unanswered pertinent negatives in the executor and logging them** — another
+  executor change; the summary can compute them from the state given the vocabulary.
+
+## Consequences
+- **Executor callers (P0 and later):** build `RunManifest.for_run(...)` with the frozen
+  graph and vocabulary, pass `code_version` (e.g. the commit ID), use a fresh run directory
+  under `runs/` (or outside the repo), and close the tracer.
+- **Data loading (M0):** produce the hashed study IDs the tracer requires.
+- **P0:** report the `budget_floor` rate (decision 0007) and check log size with raw output
+  kept in full.
+- **Evolution (§7.2):** take conflict statistics from the handled group only.
+- **Pre-registration:** freeze the cause values and the measure definitions; drop the
+  `spec§5.5` marker and set this record to final.
+- **Schema changes:** a new required field or changed meaning raises `log_schema`; the
+  reader rejects schemas it does not know.
+- **Ali (executor and state owner):** review `FailureRecord.cause`, the report-versions fix,
+  and the conflict-type constants.

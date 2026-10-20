@@ -25,6 +25,7 @@ from chestxpg.executor.runners._common import log_response
 from chestxpg.executor.runners._config import DECODING, WRITER_TEMPLATE_ID
 from chestxpg.state.models import (
     OTHER_CONCEPT_ID,
+    UNSIDED_WRITTEN_SEPARATELY,
     Conflict,
     ConflictStatus,
     EvidenceEntry,
@@ -149,8 +150,8 @@ def group_sentence(vocabulary: Vocabulary, key: GroupKey, entries: Sequence[Evid
 
 
 # Process measure (decision 0010): an unsided entry written in its own sentence although
-# its concept has a sided sentence. Logged like the advisory `llm_flag`, as a conflict.
-UNSIDED_SEPARATE = "unsided_written_separately"
+# its concept has a sided sentence. Logged like the advisory `llm_flag`, as a conflict of
+# type UNSIDED_WRITTEN_SEPARATELY (one of state's ADVISORY_CONFLICT_TYPES).
 
 
 def separately_written(state: State) -> list[str]:
@@ -169,13 +170,13 @@ def separately_written(state: State) -> list[str]:
 def log_separately_written(state: State) -> State:
     """Record the fallback once per study (a later writer call adds nothing new)."""
     ids = separately_written(state)
-    logged = {tuple(c.entry_ids) for c in state.conflicts if c.type == UNSIDED_SEPARATE}
+    logged = {tuple(c.entry_ids) for c in state.conflicts if c.type == UNSIDED_WRITTEN_SEPARATELY}
     if not ids or tuple(ids) in logged:
         return state
     new = state.model_copy(deep=True)
     new.conflicts = [
         *new.conflicts,
-        Conflict(entry_ids=ids, type=UNSIDED_SEPARATE, status=ConflictStatus.OPEN),
+        Conflict(entry_ids=ids, type=UNSIDED_WRITTEN_SEPARATELY, status=ConflictStatus.OPEN),
     ]
     return new
 

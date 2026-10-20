@@ -1,0 +1,79 @@
+.panel {
+  border: 1px solid #d0d5dd;
+  border-radius: 0.25rem;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.panel h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.summary {
+  margin: 0 0 0.4rem;
+  font-weight: 600;
+}
+
+.bounds {
+  margin: 0 0 0.6rem;
+  color: #555;
+}
+
+.checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checks > li {
+  padding: 0.25rem 0.4rem;
+  border-left: 4px solid transparent;
+  margin-bottom: 0.2rem;
+}
+
+.check {
+  font-family: ui-monospace, monospace;
+  font-weight: 700;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.reason {
+  color: #555;
+}
+
+.issues {
+  margin: 0.25rem 0 0;
+  padding-left: 1rem;
+}
+
+.location {
+  font-family: ui-monospace, monospace;
+}
+
+.active {
+  background: #fee2e2;
+}
+
+.passed {
+  border-left-color: #16a34a !important;
+}
+
+.failed {
+  border-left-color: #dc2626 !important;
+  background: #fef2f2;
+}
+
+/* the placeholder cap: neutral, never the error colour */
+.expected {
+  border-left-color: #6b7280 !important;
+  background: #f3f4f6;
+}
+
+.skipped {
+  border-left-color: #9ca3af !important;
+  color: #555;
+}

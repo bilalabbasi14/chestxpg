@@ -1,0 +1,29 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: baseline;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid #d0d5dd;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.nav {
+  display: flex;
+  gap: 1rem;
+}
+
+.versions {
+  margin-left: auto;
+  color: #555;
+  font-size: 0.85rem;
+  font-family: ui-monospace, monospace;
+}
+
+.main {
+  padding: 1rem;
+}

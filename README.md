@@ -1,0 +1,143 @@
+# ChestXPG — graph core
+
+Research code for a procedure-guided chest X-ray findings pipeline: a fixed vision-language
+model is steered through a **procedural graph** (region reads, triggered and advised checks,
+evidence verification, report writing and a final check), adapted from Procedural Graphs
+(PG). This repository holds the deterministic core: the vocabulary, the graph schema and
+validator, the condition language, the evidence record, the executor, run logging and graph
+rendering.
+
+> **Research use only.** This is not a medical device and must not be used for diagnosis or
+> any clinical decision. The repository contains no patient data, no images and no trained
+> models. Every model call goes through interfaces with stub or scripted implementations.
+
+The design is in [`docs/spec/methodology_spec_v0.6.md`](docs/spec/methodology_spec_v0.6.md)
+(read-only, checked against `docs/spec/SHA256SUMS`); implementation choices are recorded in
+[`docs/decisions/`](docs/decisions/). Everything here is a **draft**: the vocabulary is not
+frozen, the seed graph is `seed-v0-draft`, and the call cap is set from the P0 pilot.
+
+## Architecture
+
+```
+src/chestxpg/
+  enums.py      spec enums shared by all modules (decision 0001)
+  vocab/        load and validate the vocabulary YAML; region question sets, output schemas, hash
+  graph/        graph models (schema 1.1), canonical load/save and hash, graph registry
+  conditions/   restricted predicate language for edge conditions: parse and evaluate
+  validation/   invariants I1–I4, structural checks B1–B9, template manifest loader
+  state/        study state, evidence entries, hard rules R1–R7
+  backends/     model protocols, Phase 0 stubs, scripted backends
+  tracing/      JSONL per-call / per-study / per-decision logs, run manifest, process measures
+  executor/     execute(): control loop, DECIDE two-step, budget reserve, failure handling,
+                node runners
+  viz/          graph -> Markdown/Mermaid, trace overlay, structural diff
+graphs/         graph registry (`_index.json`, one canonical JSON per graph) and the
+                template manifest (`templates.txt`)
+config/         draft classifier label -> concept table
+scripts/        seed-graph builder, demo run, spec checksums
+```
+
+Modules import in one direction only (decision 0002):
+
+```
+enums ← state ← backends ← tracing ← executor
+enums ← vocab ← conditions
+graph ← validation, viz
+executor ← graph, vocab, state, backends, tracing
+```
+
+## Install and test
+
+Python 3.11 and [uv](https://docs.astral.sh/uv/) are required.
+
+```sh
+uv sync                                   # install from uv.lock
+uv run pytest                             # all tests
+uv run pytest -m integrity                # research-integrity tests only
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run python scripts/spec_checksums.py --check
+```
+
+## Validate and render a graph
+
+There is no validation command line; validate from Python with the real vocabulary and the
+template manifest:
+
+```python
+from pathlib import Path
+
+from chestxpg.graph.registry import GraphRegistry
+from chestxpg.validation import load_template_ids, validate
+from chestxpg.vocab import load_vocabulary
+
+graph = GraphRegistry(Path("graphs")).get("seed-v0-draft")
+vocabulary = load_vocabulary(Path("docs/spec/vocab_v0.1.yaml"))
+result = validate(graph, vocabulary, load_template_ids(Path("graphs/templates.txt")))
+for failure in result.failed:
+    print(failure.check.value, failure.message)
+```
+
+The seed graph fails only B5 until P0 sets the call cap (decision 0012).
+
+Render a graph as Markdown with a Mermaid diagram, optionally with one study's path from a
+run directory, or diff two graphs:
+
+```sh
+uv run python -m chestxpg.viz graphs/seed-v0-draft.json --out build/seed-v0-draft.md
+uv run python -m chestxpg.viz graphs/seed-v0-draft.json --trace runs/<run> --study <hash> --out trace.md
+uv run python -m chestxpg.viz diff old.json new.json --out diff.md
+```
+
+Summarise a run directory's process measures:
+
+```sh
+uv run python -m chestxpg.tracing summarize runs/<run> --vocab docs/spec/vocab_v0.1.yaml
+```
+
+The seed graph is built by `scripts/build_seed_graph.py`; review changes in the builder, not
+the JSON.
+
+## Demo run
+
+```sh
+uv run python scripts/demo_run.py                # writes runs/demo-<timestamp>/
+uv run python scripts/demo_run.py --out <dir> --code-version <id>
+```
+
+The demo runs five scripted studies through `seed-v0-draft` (normal; left effusion
+indeterminate; pneumothorax with unspecified side; right consolidation indeterminate;
+probable cardiomegaly) and writes the run logs, `summary.md` / `summary.json`, the rendered
+graph, one trace overlay and one report per study, and a README.
+
+It is a **SIMULATED** run: all model outputs are scripted, the call cap (33) is a demo-only
+value on an in-memory copy of the graph, and no real images or models are used. It
+demonstrates the procedure and the logging, **not results**. The manifest records
+`backend_kind: scripted` and every summary of such a run is headed
+**SIMULATED (scripted backends)**.
+
+## Data rules
+
+- **No datasets in the repository**: no images, reports, labels or derived text, in code,
+  tests or fixtures. Code and tests make no downloads or network calls.
+- **Run directories are never committed.** `runs/` is gitignored; run logs can hold
+  dataset-derived text (decision 0011), and demo runs are kept out too.
+- Logs carry hashed study IDs only.
+- `docs/spec/` is read-only; CI checks it against `docs/spec/SHA256SUMS`.
+
+## Decision records
+
+| # | Decision |
+|---|---|
+| [0001](docs/decisions/0001-enum-placement.md) | Spec enums live in code; vocabulary content stays in the vocabulary file |
+| [0002](docs/decisions/0002-module-boundaries.md) | Module boundaries, one-way dependency direction and mutability rules |
+| [0003](docs/decisions/0003-graph-schema-drafts.md) | Graph schema 1.1 drafts and the open items in the Phase 0 interfaces |
+| [0004](docs/decisions/0004-vocabulary-loading-and-schemas.md) | Vocabulary loading, validation, hashing and region schema generation |
+| [0005](docs/decisions/0005-state-rules-and-module-dependencies.md) | Evidence-record rules (R1–R7) and an amendment to module dependencies |
+| [0006](docs/decisions/0006-condition-language.md) | Condition language: grammar, draft predicate set and parser |
+| [0007](docs/decisions/0007-executor-core.md) | Executor core: control loop, DECIDE two-step, budget reserve, failure handling; scripted backends |
+| [0008](docs/decisions/0008-graph-io-and-registry.md) | Canonical graph files, graph hash and the graph registry |
+| [0009](docs/decisions/0009-graph-validator.md) | Graph validator: invariants I1–I4, checks B1–B9, B5 costs, template naming |
+| [0010](docs/decisions/0010-node-runners.md) | Node runners and the end-to-end study |
+| [0011](docs/decisions/0011-run-logging-and-measures.md) | Run logging, process measures and the SIMULATED flag for scripted runs |
+| [0012](docs/decisions/0012-seed-graph.md) | Seed graph `seed-v0-draft`: design decisions D1–D13, template manifest, classifier table |

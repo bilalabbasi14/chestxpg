@@ -1,0 +1,10 @@
+# Classifier label -> concept table for SECOND_READ (spec §9.2 "fixed per-label thresholds").
+#
+# DRAFT(spec§20#39): the classifier and its full label -> concept mapping are open (decision
+# 0012, open item O5). This draft holds one row, cardiomegaly, the only concept the seed
+# graph sends to a second read. The label string and the threshold 0.5 are placeholders:
+# the threshold is NOT evidence-based and is replaced when the classifier is chosen at M3.
+labels:
+  Cardiomegaly:
+    concept: CARDIOMEGALY
+    threshold: 0.5

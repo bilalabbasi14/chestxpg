@@ -44,14 +44,26 @@ def _join_calls(
 def _join_decisions(
     steps: list[StepRecord], decisions: list[DecisionRecord]
 ) -> tuple[dict[int, list[DecisionRecord]], list[DecisionRecord]]:
-    """Decisions by step-record index. A decision has no attempt, so each one takes the next
-    node record, in log order, with its step and DECIDE node: both files are written in
-    execution order, so a rerun's repeated steps are told apart by position."""
+    """Decisions by step-record index: the node record with the decision's attempt, step and
+    DECIDE node. A decision logged without `attempt` (older logs) takes the next node record,
+    in log order, with its step and node: both files are written in execution order, so a
+    rerun's repeated steps are told apart by position. A decision with an attempt never
+    falls back."""
+    keyed = {
+        (s.attempt, s.step, s.node_id): i for i, s in enumerate(steps) if s.kind is StepKind.NODE
+    }
     nodes = [i for i, s in enumerate(steps) if s.kind is StepKind.NODE]
     joined: dict[int, list[DecisionRecord]] = defaultdict(list)
     unjoined: list[DecisionRecord] = []
     position = 0
     for decision in decisions:
+        if decision.attempt is not None:
+            index = keyed.get((decision.attempt, decision.step, decision.decision_node))
+            if index is None:
+                unjoined.append(decision)
+            else:
+                joined[index].append(decision)
+            continue
         match = next(
             (
                 k

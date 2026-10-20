@@ -12,6 +12,7 @@ from chestxpg.tracing import StudyRecord, load_run
 from tests.unit.webapi.conftest import (
     DEMO_RUN,
     DEMO_SCENARIOS,
+    LEGACY_DECISIONS_RUN,
     NO_STEPS_RUN,
     RERUN_RUN,
     RERUN_STUDY,
@@ -139,6 +140,7 @@ def _check_join(body: dict[str, Any], run_dir: Path, study: str) -> None:
         for decision in item["decisions"]:
             assert decision["step"] == step
             assert decision["decision_node"] == item["record"]["node_id"]
+            assert decision["attempt"] in (attempt, None)  # None: logs before the field
 
 
 @pytest.mark.integrity
@@ -221,3 +223,43 @@ def test_run_without_step_records_says_so(fixture_client: Any) -> None:
     assert body["steps"] == []
     assert "steps.jsonl" in body["note"]
     assert listed["steps_available"] is False
+
+
+def _decision_keys(body: dict[str, Any]) -> list[tuple[Key, str]]:
+    return [(_key(i), d["chosen_action"]) for i in body["steps"] for d in i["decisions"]]
+
+
+@pytest.mark.integrity
+def test_decisions_join_by_attempt_step_and_node(fixture_client: Any) -> None:
+    body = get_json(fixture_client, f"/runs/{RERUN_RUN}/studies/{RERUN_STUDY}/steps")
+    joined = [(_key(i), d) for i in body["steps"] for d in i["decisions"]]
+
+    assert joined and all(d["attempt"] == key[0] for key, d in joined)
+    assert {key[0] for key, _ in joined} == {1, 2}
+
+
+@pytest.mark.integrity
+def test_decisions_without_attempt_fall_back_to_log_order(fixture_client: Any) -> None:
+    """Logs written before decision records carried `attempt` join to the same steps."""
+    keyed = get_json(fixture_client, f"/runs/{RERUN_RUN}/studies/{RERUN_STUDY}/steps")
+    legacy = get_json(fixture_client, f"/runs/{LEGACY_DECISIONS_RUN}/studies/{RERUN_STUDY}/steps")
+
+    assert all(d["attempt"] is None for i in legacy["steps"] for d in i["decisions"])
+    assert legacy["unjoined_decisions"] == []
+    assert _decision_keys(legacy) == _decision_keys(keyed)
+
+
+def test_a_decision_with_an_attempt_never_falls_back(fixture_dirs: tuple[Path, Path]) -> None:
+    """A decision whose (attempt, step, node) has no step record stays unjoined, even when
+    log-order matching would find a step for it."""
+    from chestxpg.webapi.steps import study_steps
+
+    run = load_run(fixture_dirs[1] / RERUN_RUN)
+    (study,) = run.studies
+    first = run.decisions[0]
+    moved = first.model_copy(update={"attempt": 7})
+    run = run.model_copy(update={"decisions": [moved, *run.decisions[1:]]})
+
+    body = study_steps(RERUN_RUN, run, study)
+    assert body.unjoined_decisions == [moved]
+    assert all(d != moved for item in body.steps for d in item.decisions)

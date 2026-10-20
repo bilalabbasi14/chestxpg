@@ -4,8 +4,9 @@
 Every record carries `record_type` and `log_schema` (defaults, so the executor's existing
 constructor calls are unchanged) and `logged_at`, stamped by the tracer from its clock.
 
-Log schema 2 (decision 0013) adds per-step records (`StepRecord`, `steps.jsonl`) and
-`CallRecord.attempt`; schema 1 logs still load.
+Log schema 2 (decision 0013) adds per-step records (`StepRecord`, `steps.jsonl`),
+`CallRecord.attempt` and `DecisionRecord.attempt`; schema 1 logs, and schema 2 logs written
+before decision records carried the attempt, still load.
 """
 
 from enum import StrEnum
@@ -115,6 +116,7 @@ class DecisionRecord(_Record):
     run_id: str
     study_hash: str
     step: int = Field(ge=0)
+    attempt: int | None = Field(default=None, ge=1)  # §5.2 rerun; None in older logs
     decision_node: str
     admissible: list[str]
     guidance_input_hash: str | None  # None when only "proceed" was admissible

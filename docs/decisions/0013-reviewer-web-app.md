@@ -302,9 +302,11 @@ written.
 `node` and `study_end` records share step numbers, and a rerun repeats them.
 - **Calls** carry `attempt` (decision 0011 amendment) and join on (attempt, step) to the
   `node` record of their node.
-- **Decisions** carry no attempt. Each one joins to the next `node` record, in log order,
-  with its step and DECIDE node. Both files are written in execution order, so a rerun's
-  repeated steps are told apart by position; this needs no change to the decision record.
+- **Decisions** carry `attempt` too (decision 0011 amendment) and join on (attempt, step,
+  DECIDE node). A decision from a log written before that field (attempt None) joins to the
+  next `node` record, in log order, with its step and DECIDE node: both files are written
+  in execution order, so a rerun's repeated steps are told apart by position. A decision
+  with an attempt never falls back to log order.
 - Anything that does not join is returned as `unjoined_calls` / `unjoined_decisions`
   (empty for every run the tests write), never dropped.
 - **State after each step**: each attempt replays from its own `study_start` (the logged

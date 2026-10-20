@@ -5,8 +5,9 @@
   `scripts/demo_run.py`, a folder without a manifest and a stray file.
 - **fixture**: a registry in tmp_path with validator fixture graphs (valid and invalid), the
   validator fixture vocabulary and template library, and runs written with scripted
-  runners: a recovered rerun (two attempts, decisions in both) and a copy without
-  `steps.jsonl`.
+  runners: a recovered rerun (two attempts, decisions in both), a copy without
+  `steps.jsonl` and a copy whose decision records lack `attempt` (logs written before
+  decision records carried it).
 
 `chestxpg.webapi` is imported inside the fixtures, so the tests collect before it exists.
 """
@@ -50,6 +51,7 @@ DEMO_SCENARIOS = [
 DEMO_RUN = "demo-20261020T000000Z"
 RERUN_RUN = "rerun"
 NO_STEPS_RUN = "no-steps"
+LEGACY_DECISIONS_RUN = "legacy-decisions"  # the rerun with `attempt` stripped from decisions
 RERUN_STUDY = hashlib.sha256(b"rerun-study").hexdigest()
 # Fixture registry: valid graphs, plus invalid ones with node locations and both B5 reasons.
 FIXTURE_GRAPHS = {
@@ -133,6 +135,11 @@ def fixture_dirs(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
     _rerun(runs / RERUN_RUN, registry.get("backbone"))
     shutil.copytree(runs / RERUN_RUN, runs / NO_STEPS_RUN)
     (runs / NO_STEPS_RUN / "steps.jsonl").unlink()
+    shutil.copytree(runs / RERUN_RUN, runs / LEGACY_DECISIONS_RUN)
+    decisions = runs / LEGACY_DECISIONS_RUN / "decisions.jsonl"
+    lines = [json.loads(line) for line in decisions.read_text(encoding="utf-8").splitlines()]
+    assert all(line.pop("attempt") is not None for line in lines)
+    decisions.write_bytes("".join(json.dumps(line) + "\n" for line in lines).encode("utf-8"))
     manifest = json.loads((runs / NO_STEPS_RUN / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["run_id"] == RERUN_RUN  # a copy: same records, its own folder name
     return graphs, runs

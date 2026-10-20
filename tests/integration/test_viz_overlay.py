@@ -1,7 +1,6 @@
 """Trace overlay from a run written by JsonlTracer for a 7b end-to-end study (spec §12.3,
 §14 M3: graph visualisation + example traces)."""
 
-import importlib
 import itertools
 import re
 from collections.abc import Sequence
@@ -12,17 +11,15 @@ import pytest
 
 from chestxpg.state import PathStep
 from chestxpg.tracing import CallRecord, StudyRecord
+from chestxpg.viz import render
+from chestxpg.viz.render import Fmt
 from tests.integration.test_pipeline_e2e import _graph, f, yn
 from tests.integration.test_tracing_e2e import Traced
 from tests.unit.viz.conftest import mermaid_block, section, table_rows
 
-pytestmark = pytest.mark.xfail(strict=True, reason="trace overlay is implemented in a later commit")
 
-
-def _render(record: StudyRecord, calls: Sequence[CallRecord] = (), fmt: str = "markdown") -> str:
-    render = importlib.import_module("chestxpg.viz").render
-    text: str = render(_graph(), fmt, trace=record, trace_calls=calls)
-    return text
+def _render(record: StudyRecord, calls: Sequence[CallRecord] = (), fmt: Fmt = "markdown") -> str:
+    return render(_graph(), fmt, trace=record, trace_calls=calls)
 
 
 def _ids(diagram: str) -> dict[str, str]:

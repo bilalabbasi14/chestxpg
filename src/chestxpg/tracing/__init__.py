@@ -3,7 +3,7 @@ decision 0011)."""
 
 from chestxpg.tracing.deltas import StateDelta, apply_delta, diff_states
 from chestxpg.tracing.errors import RunLogError, TracingError
-from chestxpg.tracing.measures import MeasureSummary, summarize
+from chestxpg.tracing.measures import MeasureSummary, measure_log, measure_run, summarize
 from chestxpg.tracing.reader import LogProblem, RunLog, load_run
 from chestxpg.tracing.records import (
     BACKEND_KIND,
@@ -44,6 +44,8 @@ __all__ = [
     "apply_delta",
     "diff_states",
     "load_run",
+    "measure_log",
+    "measure_run",
     "replay",
     "replay_study",
     "summarize",

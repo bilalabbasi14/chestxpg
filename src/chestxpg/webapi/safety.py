@@ -56,7 +56,8 @@ def run_dir(runs_dir: Path, run: str) -> Path:
     return runs_dir / run
 
 
-def study_hash(value: str) -> str:
+def checked_study_hash(value: str) -> str:
+    """`value` if it is a study hash (64 lowercase hex)."""
     if not STUDY_HASH.fullmatch(value):
         raise not_found("study")
     return value

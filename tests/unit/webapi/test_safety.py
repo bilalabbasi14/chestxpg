@@ -11,7 +11,6 @@ from tests.unit.webapi.conftest import API, DEMO_RUN
 
 pytestmark = pytest.mark.integrity
 
-RUNS_PENDING = pytest.mark.xfail(strict=True, reason="run endpoints land in a later commit")
 UNKNOWN_HASH = hashlib.sha256(b"no such study").hexdigest()
 DEMO_STUDY = hashlib.sha256(b"normal").hexdigest()
 
@@ -30,13 +29,16 @@ TRAVERSAL = [
 ]
 UNSAFE_GRAPH_IDS = [*TRAVERSAL, "_index", "Seed-v0-draft", "seed--v0", "con", "x" * 200]
 BAD_RUNS = [*TRAVERSAL, "no-manifest", "stray.txt", "missing-run", "demo-20261020T000000Z.."]
+# A literal ".." as the last segment is collapsed by the HTTP client before sending
+# ("/studies/.." becomes the run URL itself), so it never reaches the server; the encoded
+# spellings do and are rejected.
 BAD_HASHES = [
     "abc",
     DEMO_STUDY.upper(),
     DEMO_STUDY[:63],
     DEMO_STUDY + "0",
     "g" * 64,
-    *TRAVERSAL,
+    *(t for t in TRAVERSAL if t != ".."),
     UNKNOWN_HASH,
 ]
 
@@ -66,7 +68,6 @@ def test_unsafe_or_unknown_diff_ids_are_rejected(seed_client: Any, graph_id: str
     _rejected(seed_client, f"/graphs/diff?old=seed-v0-draft&new={graph_id}")
 
 
-@RUNS_PENDING
 @pytest.mark.parametrize("run", BAD_RUNS)
 def test_bad_run_names_are_rejected(seed_client: Any, run: str) -> None:
     _served(seed_client, f"/runs/{DEMO_RUN}/studies/{DEMO_STUDY}/steps")
@@ -76,7 +77,6 @@ def test_bad_run_names_are_rejected(seed_client: Any, run: str) -> None:
     _rejected(seed_client, f"/runs/{run}/studies/{DEMO_STUDY}/steps")
 
 
-@RUNS_PENDING
 @pytest.mark.parametrize("study", BAD_HASHES)
 def test_bad_or_unknown_study_hashes_are_rejected(seed_client: Any, study: str) -> None:
     _served(seed_client, f"/runs/{DEMO_RUN}/studies/{DEMO_STUDY}")
@@ -84,7 +84,6 @@ def test_bad_or_unknown_study_hashes_are_rejected(seed_client: Any, study: str) 
     _rejected(seed_client, f"/runs/{DEMO_RUN}/studies/{study}/steps")
 
 
-@RUNS_PENDING
 def test_absolute_run_dir_outside_the_runs_dir_is_rejected(seed_client: Any, tmp_path: Any) -> None:
     """A real run directory elsewhere on disk is not reachable by any spelling."""
     _served(seed_client, f"/runs/{DEMO_RUN}")

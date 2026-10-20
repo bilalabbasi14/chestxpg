@@ -274,6 +274,9 @@ expose; each is now a public function that the existing code path also uses:
   placeholder-cap message, used by B5 itself and by the API.
 - `executor.reserve_at_start(graph, vocabulary)`: the executor's reserve at START (Q1,
   decision 0007; None for a graph the executor refuses).
+- `tracing.measure_run(run_dir, vocabulary=)` and `tracing.measure_log(run, vocabulary=)`:
+  the process measures without writing `summary.json` / `summary.md`; `summarize` is
+  `measure_run` plus the writes.
 
 **Validation endpoint.** Every check I1–I4, B1–B9 in order, as `passed`, `failed` (with
 each message and location) or `skipped` (with the reason), plus the call cap as written,
@@ -285,3 +288,28 @@ the seed's only failure until P0); any other B5 failure has no reason.
 registered; `/graphs/diff` is declared before `/graphs/{graph_id}`, so "diff" is never read
 as an ID. Every rejection is `404` with no file-system detail; a missing query parameter is
 FastAPI's `422`.
+
+**Runs.** A run is a folder name, accepted only if it is an immediate child of the runs
+directory (one path segment, no leading dot, not a symbolic link) holding `manifest.json`;
+a study hash must be 64 lowercase hex and belong to the run. The run list shows every such
+folder with its manifest fields, `backend_kind` (with `simulated` for `scripted`), the
+number of studies, whether step records exist and the log problems; a run that cannot be
+read is listed with its error. The run detail computes the measures on request with
+`measure_log`, checking the vocabulary only when it is the run's (same hash); nothing is
+written.
+
+**Steps** (playback). Step records are keyed by (attempt, kind, step): `study_start`,
+`node` and `study_end` records share step numbers, and a rerun repeats them.
+- **Calls** carry `attempt` (decision 0011 amendment) and join on (attempt, step) to the
+  `node` record of their node.
+- **Decisions** carry no attempt. Each one joins to the next `node` record, in log order,
+  with its step and DECIDE node. Both files are written in execution order, so a rerun's
+  repeated steps are told apart by position; this needs no change to the decision record.
+- Anything that does not join is returned as `unjoined_calls` / `unjoined_decisions`
+  (empty for every run the tests write), never dropped.
+- **State after each step**: each attempt replays from its own `study_start` (the logged
+  initial state) with `tracing.apply_delta`; `study_end` applies to the final attempt's
+  last state. `replay_matches_final` compares `replay_study` with the study record's final
+  state; a replay error is reported, not hidden.
+- A run without `steps.jsonl` (log schema 1) returns `available: false` with a note, so the
+  frontend falls back to the path and the final state.

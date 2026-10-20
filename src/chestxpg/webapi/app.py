@@ -4,7 +4,7 @@ the configured frontend origins."""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from chestxpg.webapi import graphs
+from chestxpg.webapi import graphs, runs
 from chestxpg.webapi.models import API_PREFIX, DISCLAIMER
 from chestxpg.webapi.settings import Resources, Settings, app_version
 
@@ -28,4 +28,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=[],
     )
     app.include_router(graphs.router, prefix=API_PREFIX)
+    app.include_router(runs.router, prefix=API_PREFIX)
     return app

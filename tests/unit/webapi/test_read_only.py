@@ -11,8 +11,6 @@ from tests.unit.webapi.conftest import API, SEED_GRAPHS_DIR, file_hashes, get_js
 
 pytestmark = pytest.mark.integrity
 
-PENDING = pytest.mark.xfail(strict=True, reason="run endpoints land in a later commit")
-
 
 def _every_endpoint(client: Any) -> list[str]:
     """Every URL the API serves for this data set, discovered through the API itself."""
@@ -31,7 +29,6 @@ def _every_endpoint(client: Any) -> list[str]:
     return urls
 
 
-@PENDING
 def test_calling_every_endpoint_changes_no_file(seed_client: Any, seed_runs_dir: Path) -> None:
     before = file_hashes(SEED_GRAPHS_DIR, seed_runs_dir)
     urls = _every_endpoint(seed_client)
@@ -42,7 +39,6 @@ def test_calling_every_endpoint_changes_no_file(seed_client: Any, seed_runs_dir:
     assert file_hashes(SEED_GRAPHS_DIR, seed_runs_dir) == before
 
 
-@PENDING
 def test_fixture_data_is_unchanged_too(
     fixture_client: Any, fixture_dirs: tuple[Path, Path]
 ) -> None:
@@ -53,20 +49,21 @@ def test_fixture_data_is_unchanged_too(
     assert file_hashes(*fixture_dirs) == before
 
 
-@PENDING
 def test_routes_are_get_only_and_take_no_file_paths(seed_client: Any) -> None:
-    from fastapi.routing import APIRoute
+    """Checked on the app's own OpenAPI schema, the contract the frontend is built from."""
+    paths = {p: ops for p, ops in seed_client.app.openapi()["paths"].items() if p.startswith(API)}
 
-    routes = [r for r in seed_client.app.routes if isinstance(r, APIRoute)]
-    api_routes = [r for r in routes if r.path.startswith(API)]
-
-    assert len(api_routes) == 10
-    for route in api_routes:
-        assert route.methods == {"GET"}, route.path
-        params = {p.name for p in route.dependant.path_params}
-        queries = {p.name for p in route.dependant.query_params}
-        assert params <= {"graph_id", "run", "study_hash"}, route.path
-        assert queries <= {"old", "new"}, route.path
+    assert len(paths) == 10
+    for path, operations in paths.items():
+        assert set(operations) == {"get"}, path
+        parameters = operations["get"].get("parameters", [])
+        assert {p["name"] for p in parameters if p["in"] == "path"} <= {
+            "graph_id",
+            "run",
+            "study_hash",
+        }, path
+        assert {p["name"] for p in parameters if p["in"] == "query"} <= {"old", "new"}, path
+        assert {p["in"] for p in parameters} <= {"path", "query"}, path
 
 
 def test_write_methods_are_not_allowed(seed_client: Any) -> None:

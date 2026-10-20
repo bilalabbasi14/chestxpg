@@ -1,11 +1,13 @@
 """Graph invariants I1-I4 and structural checks B1-B9 (spec §3.4).
 
 Also exports the draft relation vocabulary, optional node types, per-node worst-case call
-costs and the input -> crop-side map (decision 0009), the B8 text linter (`lint_text`,
-`lint_terms`), which the executor reads too (decisions 0007, 0010), and the template
-manifest loader (`load_template_ids`) for B7.
+costs, the B5 worst case (`worst_case_calls`) and the input -> crop-side map (decision 0009),
+the B8 text linter (`lint_text`, `lint_terms`), which the executor reads too (decisions 0007,
+0010), and the template manifest loader (`load_template_ids`) for B7.
 """
 
+from chestxpg.validation._budget import PLACEHOLDER_CAP_MESSAGE
+from chestxpg.validation._budget import graph_worst_case_calls as worst_case_calls
 from chestxpg.validation._budget import node_calls as worst_case_node_calls
 from chestxpg.validation._lint import _terms as lint_terms
 from chestxpg.validation._lint import lint_text
@@ -32,6 +34,7 @@ __all__ = [
     "NEXT",
     "OPTION",
     "OPTIONAL_TYPES",
+    "PLACEHOLDER_CAP_MESSAGE",
     "RELATIONS",
     "TRIGGERS",
     "CheckFailure",
@@ -46,5 +49,6 @@ __all__ = [
     "validate",
     "validate_and_freeze",
     "validate_file",
+    "worst_case_calls",
     "worst_case_node_calls",
 ]

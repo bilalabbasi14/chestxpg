@@ -69,7 +69,6 @@ def test_routes_are_get_only_and_take_no_file_paths(seed_client: Any) -> None:
         assert queries <= {"old", "new"}, route.path
 
 
-@PENDING
 def test_write_methods_are_not_allowed(seed_client: Any) -> None:
     for method in ("post", "put", "patch", "delete"):
         response = getattr(seed_client, method)(API + "/graphs/seed-v0-draft")

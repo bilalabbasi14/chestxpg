@@ -136,3 +136,14 @@ def _reserves(
         return own + max(ahead, default=0)
 
     return {node_id: best(node_id, frozenset()) for node_id in nodes}
+
+
+def reserve_at_start(graph: Graph, vocabulary: Vocabulary) -> int | None:
+    """The reserve for invariant-guaranteed steps at START (Q1, decision 0007): the calls
+    held back from optional checks when a study begins. None for a graph the executor
+    refuses to run (`GraphNotRunnableError`)."""
+    try:
+        view = GraphView.build(graph, vocabulary)
+    except GraphNotRunnableError:
+        return None
+    return view.reserve[view.start]

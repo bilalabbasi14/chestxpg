@@ -21,6 +21,10 @@ from chestxpg.validation import _rules as r
 from chestxpg.validation._paths import Topology
 from chestxpg.validation.result import CheckFailure, CheckId
 
+# Start of B5's message for an unresolved placeholder cap (decision 0012: the seed's only
+# failure until P0); the reviewer API labels such a failure "placeholder_cap".
+PLACEHOLDER_CAP_MESSAGE = "call cap is the placeholder"
+
 
 class WalkLimitExceeded(Exception):
     pass
@@ -118,7 +122,7 @@ def check_b5(graph: Graph, topo: Topology, *, paths_available: bool) -> list[Che
     if not isinstance(cap, int):
         known = "" if worst is None else f" (worst case {worst} calls)"
         out.append(
-            CheckFailure(check=CheckId.B5, message=f"call cap is the placeholder {cap!r}{known}")
+            CheckFailure(check=CheckId.B5, message=f"{PLACEHOLDER_CAP_MESSAGE} {cap!r}{known}")
         )
     elif worst is not None and worst > cap:
         out.append(
@@ -127,3 +131,18 @@ def check_b5(graph: Graph, topo: Topology, *, paths_available: bool) -> list[Che
             )
         )
     return out
+
+
+def graph_worst_case_calls(graph: Graph) -> int | None:
+    """B5's worst-case call count for `graph` (the same walk and cost table), or None when it
+    cannot be computed: no well-formed topology, END unreachable, or the walk limit. A bound
+    for the validator, not a realised count (§9.3)."""
+    topo = Topology.of(graph)
+    if not topo.well_formed:
+        return None
+    try:
+        return worst_case_calls(
+            topo, *walk_model(graph, topo), 1 + graph.cycle_policy.max_revisits_per_node
+        )
+    except WalkLimitExceeded:
+        return None

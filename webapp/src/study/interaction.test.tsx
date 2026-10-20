@@ -9,7 +9,7 @@ import { playbackSteps, stepLabel } from "./playback";
 import { StudyView } from "./StudyView";
 import type { StudySteps } from "./types";
 
-// jsdom has no layout: React Flow needs these two (its testing guide stubs them the same way).
+// jsdom has no layout: React Flow needs these (its testing guide stubs them the same way).
 beforeAll(() => {
   class ResizeObserverStub {
     observe(): void {}
@@ -21,6 +21,10 @@ beforeAll(() => {
   }
   Object.assign(globalThis, { ResizeObserver: ResizeObserverStub });
   Object.assign(globalThis, { DOMMatrixReadOnly: DOMMatrixStub });
+  Object.defineProperty(SVGElement.prototype, "getBBox", {
+    configurable: true,
+    value: () => ({ x: 0, y: 0, width: 0, height: 0 }),
+  });
 });
 
 afterEach(cleanup);
@@ -51,7 +55,7 @@ function emphasis(container: HTMLElement, nodeId: string): string | null {
 }
 
 describe("playback interaction", () => {
-  it.fails("moving the slider updates the step panel and the current node", () => {
+  it("moving the slider updates the step panel and the current node", () => {
     const { container } = show("normal");
     const sequence = playbackSteps(scenario("normal").steps.steps, 1);
     const index = sequence.findIndex((v) => v.record.node_id === "assess_pleura");
@@ -65,7 +69,7 @@ describe("playback interaction", () => {
     expect(emphasis(container, "assess_heart")).not.toBe("current");
   });
 
-  it.fails("next, previous and the arrow keys move one step", () => {
+  it("next, previous and the arrow keys move one step", () => {
     show("normal");
     const sequence = playbackSteps(scenario("normal").steps.steps, 1);
     const label = (i: number) => stepLabel(sequence[i] as (typeof sequence)[number]);
@@ -80,7 +84,7 @@ describe("playback interaction", () => {
     expect(panelTitle()).toBe(label(0));
   });
 
-  it.fails("switching attempts plays that attempt; the final attempt is the default", () => {
+  it("switching attempts plays that attempt; the final attempt is the default", () => {
     const rerun = withRerun(scenario("normal").steps);
     show("normal", rerun);
     const attempt = screen.getByRole("combobox", { name: "Attempt" });

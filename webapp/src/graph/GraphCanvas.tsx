@@ -23,6 +23,8 @@ export interface GraphCanvasProps {
   edges: FlowEdge[];
   selection?: Selection | null;
   highlight?: Highlight | null;
+  /** Study playback: the node of the step being shown, emphasised above the highlight. */
+  current?: string | null;
   onSelect?: (selection: Selection | null) => void;
 }
 
@@ -33,6 +35,7 @@ export function GraphCanvas({
   edges,
   selection = null,
   highlight = null,
+  current = null,
   onSelect,
 }: GraphCanvasProps) {
   const [flow, setFlow] = useState<ReactFlowInstance<FlowNode, FlowEdge> | null>(null);
@@ -45,9 +48,10 @@ export function GraphCanvas({
           ...n.data,
           selected: selection?.kind === "node" && selection.id === n.id,
           highlighted: highlight?.nodes.includes(n.id) === true,
+          current: current === n.id,
         },
       })),
-    [nodes, selection, highlight],
+    [nodes, selection, highlight, current],
   );
   const shownEdges = useMemo(
     () =>

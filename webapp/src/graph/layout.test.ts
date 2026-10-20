@@ -66,7 +66,7 @@ describe("layoutGraph", () => {
     }
   });
 
-  it.fails.each(DIFFS.map((d) => [d.new, d] as const))(
+  it.each(DIFFS.map((d) => [d.new, d] as const))(
     "lays out the union graph of the diff to %s with no overlaps",
     (_name, fixture) => {
       const union = unionGraph(detail(fixture.old).graph, detail(fixture.new).graph);

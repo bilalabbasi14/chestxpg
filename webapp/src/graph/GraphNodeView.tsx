@@ -2,12 +2,16 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 
 import type { FlowNode } from "./elements";
 import styles from "./graph.module.css";
-import { HIGHLIGHT_COLOUR, SELECTED_COLOUR, nodeStyle } from "./styles";
+import { DIFF_STATUS_STYLES, HIGHLIGHT_COLOUR, SELECTED_COLOUR, boxStyle, nodeStyle } from "./styles";
 
 /** One graph node, shaped by its role (pill, rectangle, diamond, parallelogram). The
  * selection and validation emphasis come in `data` (decorated by the canvas). */
 export function GraphNodeView({ data }: NodeProps<FlowNode>) {
-  const box = nodeStyle(data.kind);
+  // on the diff page the viz diff colours replace the role colours, as in its diagram
+  const box =
+    data.diffStatus === undefined
+      ? nodeStyle(data.kind)
+      : boxStyle(DIFF_STATUS_STYLES[data.diffStatus] ?? "");
   const emphasis = data.highlighted === true ? "highlighted" : data.selected === true ? "selected" : null;
   const lines = (
     <div className={styles.lines}>

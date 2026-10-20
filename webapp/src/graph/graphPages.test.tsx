@@ -3,11 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 
+import { AppRoutes } from "../routes";
 import { Layout } from "../shell/Layout";
 import { DISCLAIMER } from "../shell/DisclaimerBar";
 import { DIFFS, SEED_ID, detail, report } from "../test-fixtures";
 import { GraphDiffView } from "./GraphDiffView";
 import { GraphExplorer } from "./GraphExplorer";
+import { diffLink } from "./GraphHeaderView";
 import { EXPECTED_UNTIL_P0 } from "./validation";
 
 function inShell(page: ReactNode): string {
@@ -51,7 +53,7 @@ describe("graph explorer, server-rendered", () => {
 });
 
 describe("graph diff, server-rendered", () => {
-  it.fails("shows both graphs, the change list and the disclaimer", () => {
+  it("shows both graphs, the change list and the disclaimer", () => {
     const fixture = DIFFS.find((d) => d.new === "merged-lungs");
     if (fixture === undefined) throw new Error("no merged-lungs diff fixture");
     const html = inShell(
@@ -62,5 +64,25 @@ describe("graph diff, server-rendered", () => {
     expect(html).toContain("Nodes removed");
     expect(html).toContain("assess_lung_left");
     expect(html).toContain("covers");
+  });
+});
+
+describe("graph routes", () => {
+  it("serve the diff page under /graphs/diff, not as a graph ID", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter initialEntries={["/graphs/diff?old=backbone&new=merged-lungs"]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain(DISCLAIMER);
+    expect(html).toContain("Graph diff");
+    expect(html).toContain("Loading");
+  });
+
+  it("link each graph to its diff with the parent, or to the picker", () => {
+    expect(diffLink(detail(SEED_ID).header)).toBe(`/graphs/diff?old=${SEED_ID}&new=${SEED_ID}`);
+    const child = { ...detail("backbone").header, graph_id: "child", parent_id: "backbone" };
+    expect(diffLink(child)).toBe("/graphs/diff?old=backbone&new=child");
   });
 });

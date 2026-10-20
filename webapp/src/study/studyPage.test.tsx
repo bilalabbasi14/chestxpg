@@ -92,7 +92,7 @@ describe("study page, server-rendered", () => {
     expect(steps).toContain("zoom_pneumothorax_right");
   });
 
-  it.fails("consolidation: the DECIDE step shows advice, choice and adherence", () => {
+  it("consolidation: the DECIDE step shows advice, choice and adherence", () => {
     const name = "consolidation-right-indeterminate";
     const html = page(name, { at: keyOf(name, "decide_lung_right") });
 
@@ -105,7 +105,7 @@ describe("study page, server-rendered", () => {
     expect(stepList(html)).toContain("zoom_consolidation_right");
   });
 
-  it.fails("cardiomegaly: the second read is a step with its classifier call", () => {
+  it("cardiomegaly: the second read is a step with its classifier call", () => {
     const name = "cardiomegaly-probable";
     const html = page(name, { at: keyOf(name, "second_read_heart") });
 
@@ -113,7 +113,7 @@ describe("study page, server-rendered", () => {
     expect(html).toContain("second_read_v1");
   });
 
-  it.fails("shows a step's calls with the full raw output", () => {
+  it("shows a step's calls with the full raw output", () => {
     const name = "normal";
     const view = playbackSteps(scenario(name).steps.steps, 1).find(
       (v) => v.record.node_id === "assess_heart",

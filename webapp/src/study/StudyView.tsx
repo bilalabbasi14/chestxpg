@@ -4,7 +4,7 @@ import type { GraphDetail } from "../graph/types";
 import type { RunDetail } from "../run/types";
 import type { AsyncState } from "../ui/useAsync";
 import { Playback } from "./PlaybackView";
-import { noStepsNotice, replayWarning } from "./playback";
+import { conflictClasses, noStepsNotice, replayWarning } from "./playback";
 import { RegionStripView } from "./RegionStripView";
 import { StudyHeader } from "./StudyHeader";
 import local from "./study.module.css";
@@ -60,6 +60,7 @@ export function StudyView({ detail, study, steps, graph, initialStep }: StudyVie
           steps={steps}
           graph={graph}
           coverage={coverage}
+          conflicts={conflictClasses(detail.summary)}
           highlight={null}
           {...(initialStep === undefined ? {} : { initialStep })}
         />

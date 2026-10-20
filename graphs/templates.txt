@@ -1,0 +1,75 @@
+# Template manifest: every template ID the seed graph and evolution may use (spec §3.2,
+# §3.4 B7; decisions 0009 amendment, 0012). IDs only; text is written on PILOT (§3.2, §9.4).
+# One ID per line. Naming convention: decision 0009, amendment 2026-10-20.
+
+# Quality check, DECIDE two-step, second read, writer (runner IDs, decisions 0007, 0010)
+quality_v1
+guidance_v1
+controller_v1
+second_read_v1
+report_writer_v1
+
+# Verifier and final-check variants (verifier:<code>, final_check:<code>)
+verifier:V1
+verifier:V2
+verifier:V3
+final_check:F1
+final_check:F2
+final_check:F3
+final_check:F4
+
+# ASSESS_REGION, single regions on the full image (assess_region:<region>)
+assess_region:airway_mediastinum
+assess_region:lung_right
+assess_region:lung_left
+assess_region:pleura
+assess_region:heart
+assess_region:bones_soft_tissue
+assess_region:devices
+
+# ASSESS_REGION, allowed merges (covers joined by +)
+assess_region:lung_right+lung_left
+assess_region:pleura+lung_right+lung_left
+
+# ASSESS_REGION, side crops (assess_region:<covers>:crop_<side>)
+assess_region:lung_right:crop_right
+assess_region:lung_left:crop_left
+assess_region:pleura:crop_right
+assess_region:pleura:crop_left
+
+# ASSESS_REGION stricter parse retry (<id>:strict; decision 0010)
+assess_region:airway_mediastinum:strict
+assess_region:lung_right:strict
+assess_region:lung_left:strict
+assess_region:pleura:strict
+assess_region:heart:strict
+assess_region:bones_soft_tissue:strict
+assess_region:devices:strict
+assess_region:lung_right+lung_left:strict
+assess_region:pleura+lung_right+lung_left:strict
+assess_region:lung_right:crop_right:strict
+assess_region:lung_left:crop_left:strict
+assess_region:pleura:crop_right:strict
+assess_region:pleura:crop_left:strict
+
+# ZOOM: zoom:<concept> for every active concept asked by the lung or pleura regions
+zoom:LUNG_OPACITY
+zoom:CONSOLIDATION
+zoom:ATELECTASIS
+zoom:EDEMA
+zoom:LUNG_LESION
+zoom:PNEUMOTHORAX
+zoom:PLEURAL_EFFUSION
+
+# PROBE: probe:<concept> for every active concept
+probe:CARDIOMEGALY
+probe:ENLARGED_CARDIOMEDIASTINUM
+probe:LUNG_OPACITY
+probe:CONSOLIDATION
+probe:ATELECTASIS
+probe:EDEMA
+probe:LUNG_LESION
+probe:PNEUMOTHORAX
+probe:PLEURAL_EFFUSION
+probe:FRACTURE
+probe:SUPPORT_DEVICE

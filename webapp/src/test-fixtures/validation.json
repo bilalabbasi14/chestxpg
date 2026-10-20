@@ -1,0 +1,466 @@
+{
+  "b5-cap-too-low": {
+    "call_cap": 20,
+    "checks": [
+      {
+        "check": "I1",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I2",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I3",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I4",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B1",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B2",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B3",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B4",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B5",
+        "failures": [
+          {
+            "location": null,
+            "message": "worst-case path needs 22 calls; cap is 20",
+            "reason": null
+          }
+        ],
+        "skipped_reason": null,
+        "status": "failed"
+      },
+      {
+        "check": "B6",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B7",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B8",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B9",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      }
+    ],
+    "graph_id": "b5-cap-too-low",
+    "note": "Worst-case calls and the reserve are bounds from the shared cost table (decisions 0007, 0009), not realised calls.",
+    "ok": false,
+    "reserve_at_start": 13,
+    "worst_case_calls": 22
+  },
+  "b6-condition-syntax": {
+    "call_cap": 40,
+    "checks": [
+      {
+        "check": "I1",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I2",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I3",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I4",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B1",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B2",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B3",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B4",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B5",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B6",
+        "failures": [
+          {
+            "location": "edge:assess_lung_right->zoom_lung_right",
+            "message": "condition: syntax: not a valid expression: '(' was never closed (<unknown>, line 1) (column 4)",
+            "reason": null
+          }
+        ],
+        "skipped_reason": null,
+        "status": "failed"
+      },
+      {
+        "check": "B7",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B8",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B9",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      }
+    ],
+    "graph_id": "b6-condition-syntax",
+    "note": "Worst-case calls and the reserve are bounds from the shared cost table (decisions 0007, 0009), not realised calls.",
+    "ok": false,
+    "reserve_at_start": null,
+    "worst_case_calls": 22
+  },
+  "b7-template-missing": {
+    "call_cap": 40,
+    "checks": [
+      {
+        "check": "I1",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I2",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I3",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I4",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B1",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B2",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B3",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B4",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B5",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B6",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B7",
+        "failures": [
+          {
+            "location": "node:assess_heart",
+            "message": "template 'assess_region:heart_v9' not in the library",
+            "reason": null
+          }
+        ],
+        "skipped_reason": null,
+        "status": "failed"
+      },
+      {
+        "check": "B8",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B9",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      }
+    ],
+    "graph_id": "b7-template-missing",
+    "note": "Worst-case calls and the reserve are bounds from the shared cost table (decisions 0007, 0009), not realised calls.",
+    "ok": false,
+    "reserve_at_start": 13,
+    "worst_case_calls": 22
+  },
+  "backbone": {
+    "call_cap": 40,
+    "checks": [
+      {
+        "check": "I1",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I2",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I3",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I4",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B1",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B2",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B3",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B4",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B5",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B6",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B7",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B8",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B9",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      }
+    ],
+    "graph_id": "backbone",
+    "note": "Worst-case calls and the reserve are bounds from the shared cost table (decisions 0007, 0009), not realised calls.",
+    "ok": true,
+    "reserve_at_start": 13,
+    "worst_case_calls": 22
+  },
+  "seed-v0-draft": {
+    "call_cap": "<set from P0>",
+    "checks": [
+      {
+        "check": "I1",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I2",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I3",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "I4",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B1",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B2",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B3",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B4",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B5",
+        "failures": [
+          {
+            "location": null,
+            "message": "call cap is the placeholder '<set from P0>' (worst case 33 calls)",
+            "reason": "placeholder_cap"
+          }
+        ],
+        "skipped_reason": null,
+        "status": "failed"
+      },
+      {
+        "check": "B6",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B7",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B8",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      },
+      {
+        "check": "B9",
+        "failures": [],
+        "skipped_reason": null,
+        "status": "passed"
+      }
+    ],
+    "graph_id": "seed-v0-draft",
+    "note": "Worst-case calls and the reserve are bounds from the shared cost table (decisions 0007, 0009), not realised calls.",
+    "ok": false,
+    "reserve_at_start": 19,
+    "worst_case_calls": 33
+  }
+}

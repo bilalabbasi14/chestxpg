@@ -14,7 +14,6 @@ Group A (graph `backbone`) has two studies:
 Group B (graph `other-graph`) has one study (S3) without a report.
 """
 
-import importlib
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +33,7 @@ from chestxpg.state import (
     State,
     StudyNormal,
 )
-from chestxpg.tracing import JsonlTracer, StudyTotals
+from chestxpg.tracing import JsonlTracer, MeasureSummary, StudyTotals, summarize
 from tests.unit.tracing.conftest import (
     VOCAB,
     bare_state,
@@ -45,11 +44,9 @@ from tests.unit.tracing.conftest import (
     study,
 )
 
-pytestmark = pytest.mark.xfail(strict=True, reason="summary is implemented in a later commit")
 
-
-def _summarize(run_dir: Path, **kwargs: Any) -> Any:
-    return importlib.import_module("chestxpg.tracing.measures").summarize(run_dir, **kwargs)
+def _summarize(run_dir: Path, **kwargs: Any) -> MeasureSummary:
+    return summarize(run_dir, **kwargs)
 
 
 def _entry(entry_id: str, concept: str, region: str, **overrides: Any) -> EvidenceEntry:

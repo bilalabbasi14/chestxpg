@@ -2,6 +2,7 @@
 decision 0011)."""
 
 from chestxpg.tracing.errors import RunLogError, TracingError
+from chestxpg.tracing.measures import MeasureSummary, summarize
 from chestxpg.tracing.reader import LogProblem, RunLog, load_run
 from chestxpg.tracing.records import (
     LOG_SCHEMA,
@@ -20,6 +21,7 @@ __all__ = [
     "JsonlTracer",
     "JsonlWriter",
     "LogProblem",
+    "MeasureSummary",
     "RunLog",
     "RunLogError",
     "RunManifest",
@@ -28,5 +30,6 @@ __all__ = [
     "Tracer",
     "TracingError",
     "load_run",
+    "summarize",
     "utc_now",
 ]

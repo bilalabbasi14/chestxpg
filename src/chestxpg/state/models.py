@@ -130,6 +130,9 @@ class RegionState(_StateModel):
 LLM_FLAG = "llm_flag"
 UNSIDED_WRITTEN_SEPARATELY = "unsided_written_separately"
 ADVISORY_CONFLICT_TYPES = frozenset({LLM_FLAG, UNSIDED_WRITTEN_SEPARATELY})
+# A conflict the verifier resolves (decision 0010): sided and unsided entries of one concept
+# disagree on certainty. Reported as its own process measure (decision 0011).
+CERTAINTY_MISMATCH = "certainty_mismatch"
 
 
 class Conflict(_StateModel):

@@ -1,0 +1,10 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 0.4rem 1rem;
+  background: #1f2a44;
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+}

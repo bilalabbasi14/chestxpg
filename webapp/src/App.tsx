@@ -1,3 +1,11 @@
+import { BrowserRouter } from "react-router";
+
+import { AppRoutes } from "./routes";
+
 export function App() {
-  return <h1>ChestXPG reviewer</h1>;
+  return (
+    <BrowserRouter>
+      <AppRoutes />
+    </BrowserRouter>
+  );
 }

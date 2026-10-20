@@ -40,6 +40,8 @@ class Settings(BaseModel):
     port: int = DEFAULT_PORT
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
     code_version: str | None = None  # the CLI passes `git describe`; None shows "unknown"
+    # A built frontend (webapp/dist) to serve next to the API; None: the API only.
+    frontend_dir: Path | None = None
 
     @property
     def is_localhost(self) -> bool:

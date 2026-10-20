@@ -23,6 +23,7 @@ from chestxpg.executor import NodeRunners, StudyInput, execute
 from chestxpg.executor.runners import standard_runners
 from chestxpg.graph import Graph
 from chestxpg.state import SentenceKind, State, StudyNormal, SupportSource, stateable_negatives
+from chestxpg.tracing import Tracer
 from chestxpg.validation import validate
 from chestxpg.vocab import Vocabulary, load_vocabulary
 from tests.conftest import FIXTURES_DIR
@@ -113,6 +114,8 @@ class Study:
         cap: int | None = None,
         zoom: list | None = None,
         runners: NodeRunners | None = None,
+        tracer: Tracer | None = None,
+        study_id: str = "study",
         **reads: Any,
     ) -> None:
         scripts: dict[str, list] = {"quality_v1": [QUALITY]}
@@ -124,10 +127,10 @@ class Study:
             scripts["zoom:AIR_LEAK"] = zoom
         self.vlm = ScriptedVLM(scripts)
         self.text_llm = ScriptedTextLLM({TextLLMRole.REPORT_WRITER: [plan_writer(VOCAB)]})
-        self.tracer = InMemoryTracer()
+        self.tracer: Tracer = tracer if tracer is not None else InMemoryTracer()
         self.state: State = execute(
             _graph(cap),
-            StudyInput(study_id="study", split=Split.DEV, arm=Arm.D, image_ref="img"),
+            StudyInput(study_id=study_id, split=Split.DEV, arm=Arm.D, image_ref="img"),
             vocabulary=VOCAB,
             backends=make_backends(
                 ScriptedGuidance(["Suggested action: none"]),

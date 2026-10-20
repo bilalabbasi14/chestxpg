@@ -73,7 +73,7 @@ const rate = (numerator: number, denominator: number, value: number | null) => (
 });
 
 describe("measureSections", () => {
-  it.fails("has the five dashboard groups in order", () => {
+  it("has the five dashboard groups in order", () => {
     expect(measureSections(group()).map((s) => s.id)).toEqual([
       "coverage",
       "failures",
@@ -83,7 +83,7 @@ describe("measureSections", () => {
     ]);
   });
 
-  it.fails("shows every measure of the fixture summary exactly once, in its group", () => {
+  it("shows every measure of the fixture summary exactly once, in its group", () => {
     const g = group();
     const primary = rowsBySection(g).filter(([, r]) => !r.ref);
     const fields = Object.keys(EXPECTED) as MeasureField[];
@@ -102,7 +102,7 @@ describe("measureSections", () => {
     expect(primary.every(([, r]) => r.field in EXPECTED)).toBe(true);
   });
 
-  it.fails("lists every FailureCode of the API schema, zeros included", () => {
+  it("lists every FailureCode of the API schema, zeros included", () => {
     const codes = openapi.components.schemas.FailureCode.enum;
     const failures = rowsBySection(group()).filter(
       ([s, r]) => s === "failures" && r.field === "failures_by_code",
@@ -112,7 +112,7 @@ describe("measureSections", () => {
     expect(failures.some(([, r]) => r.text.startsWith("0 total"))).toBe(true);
   });
 
-  it.fails("shows the unmapped-concept rate in coverage as a reference to its failure row", () => {
+  it("shows the unmapped-concept rate in coverage as a reference to its failure row", () => {
     const rows = rowsBySection(group());
     const refs = rows.filter(([, r]) => r.ref);
     const unmapped = refs.find(([, r]) => r.item === "concept_unmapped");
@@ -127,7 +127,7 @@ describe("measureSections", () => {
     }
   });
 
-  it.fails("shows decisions with and without a suggested action", () => {
+  it("shows decisions with and without a suggested action", () => {
     const g = group();
     const guidance = measureSections(g).find((s) => s.id === "guidance");
     const texts = guidance?.blocks.flatMap((b) => b.rows.map((r) => `${r.label}: ${r.text}`));
@@ -138,7 +138,7 @@ describe("measureSections", () => {
     expect(texts?.join("\n")).toContain(`without: ${String(advised - suggested)}`);
   });
 
-  it.fails("shows 'not computed' for measures the summary did not compute", () => {
+  it("shows 'not computed' for measures the summary did not compute", () => {
     const g = { ...group(), unanswered_pertinent_negatives: null, studies_with_unanswered: null };
     const coverage = rowsBySection(g).filter(([s]) => s === "coverage");
     const unanswered = coverage.filter(([, r]) =>
@@ -165,7 +165,7 @@ describe("conflict groups (decision 0011: advisory vs handled)", () => {
     return conflicts.blocks;
   }
 
-  it.fails("puts advisory types only in the labelled advisory group", () => {
+  it("puts advisory types only in the labelled advisory group", () => {
     const advisory = blocks().filter((b) => b.tone === "advisory");
 
     expect(advisory).toHaveLength(1);
@@ -174,7 +174,7 @@ describe("conflict groups (decision 0011: advisory vs handled)", () => {
     expect(advisory[0]?.rows.every((r) => r.field === "conflicts_advisory")).toBe(true);
   });
 
-  it.fails("never puts an advisory type among the resolved ones, and vice versa", () => {
+  it("never puts an advisory type among the resolved ones, and vice versa", () => {
     const resolved = blocks().filter((b) => b.tone === "resolved");
     const resolvedItems = resolved.flatMap((b) => b.rows.map((r) => r.item));
 
@@ -186,7 +186,7 @@ describe("conflict groups (decision 0011: advisory vs handled)", () => {
     expect(resolved[0]?.rows.some((r) => r.field === "conflicts_advisory")).toBe(false);
   });
 
-  it.fails("says so when a conflict group is empty", () => {
+  it("says so when a conflict group is empty", () => {
     const empty = { ...g, conflicts_advisory: {} };
     const advisory = measureSections(empty)
       .find((s) => s.id === "conflicts")
@@ -198,27 +198,27 @@ describe("conflict groups (decision 0011: advisory vs handled)", () => {
 });
 
 describe("formatRate", () => {
-  it.fails("shows the value with numerator and denominator", () => {
+  it("shows the value with numerator and denominator", () => {
     expect(formatRate(rate(35, 35, 1))).toBe("100.0% (35 / 35)");
     expect(formatRate(rate(1, 8, 0.125))).toBe("12.5% (1 / 8)");
     expect(formatRate(rate(0, 2, 0))).toBe("0.0% (0 / 2)");
   });
 
-  it.fails("shows a zero denominator as n/a, never 0%", () => {
+  it("shows a zero denominator as n/a, never 0%", () => {
     const text = formatRate(rate(0, 0, null));
 
     expect(text).toBe("n/a (0 / 0)");
     expect(text).not.toContain("%");
   });
 
-  it.fails("passes 'not computed' through", () => {
+  it("passes 'not computed' through", () => {
     expect(formatRate(null)).toBe(NOT_COMPUTED);
     expect(formatRate(undefined)).toBe(NOT_COMPUTED);
   });
 });
 
 describe("formatStats and formatCodeCount", () => {
-  it.fails("shows mean, median and max over n studies", () => {
+  it("shows mean, median and max over n studies", () => {
     expect(formatStats({ n: 5, total: 66, mean: 13.2, median: 13, max: 15 })).toBe(
       "mean 13.2 · median 13 · max 15 (n = 5)",
     );
@@ -227,13 +227,13 @@ describe("formatStats and formatCodeCount", () => {
     );
   });
 
-  it.fails("shows no values as n/a", () => {
+  it("shows no values as n/a", () => {
     expect(formatStats({ n: 0, total: null, mean: null, median: null, max: null })).toBe(
       "n/a (n = 0)",
     );
   });
 
-  it.fails("shows a code count with its studies rate", () => {
+  it("shows a code count with its studies rate", () => {
     expect(formatCodeCount({ total: 0, per_study: 0, studies: rate(0, 5, 0) })).toBe(
       "0 total · 0 per study · studies 0.0% (0 / 5)",
     );

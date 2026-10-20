@@ -50,7 +50,7 @@ describe("run page, server-rendered", () => {
     }
   });
 
-  it.fails("links the graph to its explorer and shows the run's identity fields", () => {
+  it("links the graph to its explorer and shows the run's identity fields", () => {
     const html = page();
     const m = RUN.detail.manifest;
 
@@ -65,19 +65,19 @@ describe("run page, server-rendered", () => {
     expect(html).toContain(`log schema ${String(m.log_schema)}`);
   });
 
-  it.fails("shows SIMULATED for a scripted run, which no prop can hide", () => {
+  it("shows SIMULATED for a scripted run, which no prop can hide", () => {
     expect(RUN.detail.backend_kind).toBe("scripted");
     expect(page()).toContain("SIMULATED");
   });
 
-  it.fails("shows an unknown or unrecorded backend as such", () => {
+  it("shows an unknown or unrecorded backend as such", () => {
     const unknown = { ...RUN.detail, backend_kind: null, simulated: false };
 
     expect(page(unknown)).toContain("backend: not recorded");
     expect(page(unknown)).not.toContain("SIMULATED");
   });
 
-  it.fails("does not claim the vocabulary version when the run's hash differs", () => {
+  it("does not claim the vocabulary version when the run's hash differs", () => {
     const other = {
       ...RUN.detail,
       manifest: { ...RUN.detail.manifest, vocabulary_sha256: "f".repeat(64) },
@@ -88,7 +88,7 @@ describe("run page, server-rendered", () => {
     expect(html).not.toContain(String(RUN.meta.vocabulary_version));
   });
 
-  it.fails("lists log problems with file:line and message", () => {
+  it("lists log problems with file:line and message", () => {
     const problem = { file: "steps.jsonl", line: 12, message: "truncated last line" };
     const html = page({ ...RUN.detail, problems: [problem] });
 

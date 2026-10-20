@@ -1,0 +1,60 @@
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0 0 1rem;
+}
+
+.facts dt {
+  font-weight: 600;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.groupTitle {
+  margin-top: 1.5rem;
+  border-bottom: 1px solid #d0d5dd;
+}
+
+.sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(28rem, 1fr));
+  gap: 1rem 1.5rem;
+}
+
+.section h4 {
+  margin: 0.75rem 0 0.25rem;
+}
+
+.blockTitle {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 0.85rem;
+  color: #344054;
+}
+
+.resolved {
+  border-left: 3px solid #12b76a;
+  padding-left: 0.5rem;
+}
+
+.advisory {
+  border-left: 3px dashed #b54708;
+  padding-left: 0.5rem;
+}
+
+.measure {
+  width: 55%;
+}
+
+.ref {
+  font-style: italic;
+  color: #475467;
+}
+
+.note {
+  color: #555;
+  font-size: 0.85rem;
+}

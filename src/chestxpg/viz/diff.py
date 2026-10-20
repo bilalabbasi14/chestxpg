@@ -1,5 +1,6 @@
 """Structural diff old -> new graph (spec §11.6 item 4: "cumulative structural diff seed ->
-F_r"), as Markdown with a Mermaid diagram colouring what changed.
+F_r"): `graph_diff` as data (the reviewer API serves it, decision 0013) and `render_diff` as
+Markdown with a Mermaid diagram colouring what changed.
 
 Nodes are matched by ID and compared field by field (type included). Edges are matched by
 (source, target), the n-th edge of a pair with the n-th; they are compared on relation,
@@ -9,6 +10,9 @@ compared too, and a change in node order is noted, since region order is evolvab
 
 from collections import Counter
 from collections.abc import Iterable
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
 
 from chestxpg.graph.models import Edge, Graph, Node
 from chestxpg.viz.render import (
@@ -37,6 +41,66 @@ EDGE_FIELDS = ("relation", "condition", "guidance", "pitfalls")
 EdgeKey = tuple[str, str, int]  # (source, target, n-th edge of that pair)
 
 
+class _DiffModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class FieldChange(_DiffModel):
+    """One field that differs, with its JSON values; a field missing on one side is None."""
+
+    field: str
+    old: Any = None
+    new: Any = None
+
+
+class NodeChange(_DiffModel):
+    node_id: str
+    changes: list[FieldChange]
+
+
+class EdgeEntry(_DiffModel):
+    """An edge with its match key: the `index`-th edge from `source` to `target`."""
+
+    source: str
+    target: str
+    index: int
+    edge: Edge
+
+
+class EdgeChange(_DiffModel):
+    source: str
+    target: str
+    index: int
+    changes: list[FieldChange]
+
+
+class GraphDiff(_DiffModel):
+    """What `render_diff` renders, as data."""
+
+    old_id: str
+    new_id: str
+    graph_fields: list[FieldChange]
+    nodes_added: list[Node]
+    nodes_removed: list[Node]
+    nodes_changed: list[NodeChange]
+    node_order_changed: bool
+    edges_added: list[EdgeEntry]
+    edges_removed: list[EdgeEntry]
+    edges_changed: list[EdgeChange]
+
+    def is_empty(self) -> bool:
+        return not (
+            self.graph_fields
+            or self.nodes_added
+            or self.nodes_removed
+            or self.nodes_changed
+            or self.node_order_changed
+            or self.edges_added
+            or self.edges_removed
+            or self.edges_changed
+        )
+
+
 def _edge_keys(edges: Iterable[Edge]) -> dict[EdgeKey, Edge]:
     seen: Counter[tuple[str, str]] = Counter()
     keyed: dict[EdgeKey, Edge] = {}
@@ -51,20 +115,13 @@ def _node_record(node: Node) -> dict[str, object]:
     return {"type": node.type.value, **node_fields(node)}
 
 
-def _changes(old: dict[str, object], new: dict[str, object]) -> list[tuple[str, str, str]]:
-    """(field, old, new) for every field that differs; a missing field shows as empty."""
-    out = []
-    for name in dict.fromkeys([*old, *new]):
-        before, after = old.get(name), new.get(name)
-        if before != after:
-            out.append(
-                (
-                    name,
-                    "" if before is None else _value(before),
-                    "" if after is None else _value(after),
-                )
-            )
-    return out
+def _changes(old: dict[str, object], new: dict[str, object]) -> list[FieldChange]:
+    """Every field that differs, in first-seen order."""
+    return [
+        FieldChange(field=name, old=old.get(name), new=new.get(name))
+        for name in dict.fromkeys([*old, *new])
+        if old.get(name) != new.get(name)
+    ]
 
 
 def _graph_fields(graph: Graph) -> dict[str, object]:
@@ -72,102 +129,123 @@ def _graph_fields(graph: Graph) -> dict[str, object]:
     return {k: v for k, v in data.items() if k not in ("nodes", "edges")}
 
 
-def render_diff(old: Graph, new: Graph) -> str:
-    """Markdown listing graph fields, nodes and edges added, removed and changed between
-    `old` and `new`, with a Mermaid diagram of both graphs together."""
+def _entry(key: EdgeKey, edge: Edge) -> EdgeEntry:
+    return EdgeEntry(source=key[0], target=key[1], index=key[2], edge=edge)
+
+
+def graph_diff(old: Graph, new: Graph) -> GraphDiff:
+    """Graph fields, nodes and edges added, removed and changed between `old` and `new`,
+    and whether the order of the nodes both graphs have changed."""
     old_nodes = {n.id: n for n in old.nodes}
     new_nodes = {n.id: n for n in new.nodes}
-    added_nodes = [n for n in new.nodes if n.id not in old_nodes]
-    removed_nodes = [n for n in old.nodes if n.id not in new_nodes]
-    changed_nodes = {
-        n.id: _changes(_node_record(old_nodes[n.id]), _node_record(n))
-        for n in new.nodes
-        if n.id in old_nodes and _node_record(old_nodes[n.id]) != _node_record(n)
-    }
     common_old = [n.id for n in old.nodes if n.id in new_nodes]
     common_new = [n.id for n in new.nodes if n.id in old_nodes]
-    order_changed = common_old != common_new
-
     old_edges, new_edges = _edge_keys(old.edges), _edge_keys(new.edges)
-    added_edges = [k for k in new_edges if k not in old_edges]
-    removed_edges = [k for k in old_edges if k not in new_edges]
-    changed_edges = {
-        k: changes
-        for k in new_edges
-        if k in old_edges
-        and (
-            changes := _changes(
-                {f: getattr(old_edges[k], f) for f in EDGE_FIELDS},
-                {f: getattr(new_edges[k], f) for f in EDGE_FIELDS},
-            )
+    edges_changed = []
+    for key, edge in new_edges.items():
+        if key not in old_edges:
+            continue
+        changes = _changes(
+            {f: getattr(old_edges[key], f) for f in EDGE_FIELDS},
+            {f: getattr(edge, f) for f in EDGE_FIELDS},
         )
-    }
-    graph_changes = _changes(_graph_fields(old), _graph_fields(new))
+        if changes:
+            edges_changed.append(
+                EdgeChange(source=key[0], target=key[1], index=key[2], changes=changes)
+            )
+    return GraphDiff(
+        old_id=old.graph_id,
+        new_id=new.graph_id,
+        graph_fields=_changes(_graph_fields(old), _graph_fields(new)),
+        nodes_added=[n for n in new.nodes if n.id not in old_nodes],
+        nodes_removed=[n for n in old.nodes if n.id not in new_nodes],
+        nodes_changed=[
+            NodeChange(
+                node_id=n.id, changes=_changes(_node_record(old_nodes[n.id]), _node_record(n))
+            )
+            for n in new.nodes
+            if n.id in old_nodes and _node_record(old_nodes[n.id]) != _node_record(n)
+        ],
+        node_order_changed=common_old != common_new,
+        edges_added=[_entry(k, e) for k, e in new_edges.items() if k not in old_edges],
+        edges_removed=[_entry(k, e) for k, e in old_edges.items() if k not in new_edges],
+        edges_changed=edges_changed,
+    )
 
+
+def _shown(value: object) -> str:
+    return "" if value is None else _value(value)
+
+
+def _change_cells(change: FieldChange) -> list[str]:
+    return [change.field, _shown(change.old), _shown(change.new)]
+
+
+def render_diff(old: Graph, new: Graph) -> str:
+    """Markdown listing graph fields, nodes and edges added, removed and changed between
+    `old` and `new` (`graph_diff`), with a Mermaid diagram of both graphs together."""
+    diff = graph_diff(old, new)
     lines = [
         f"# Graph diff: {md_cell(old.graph_id)} -> {md_cell(new.graph_id)}",
         "",
         "## Summary",
         "",
-        f"- nodes added: {len(added_nodes)}",
-        f"- nodes removed: {len(removed_nodes)}",
-        f"- nodes changed: {len(changed_nodes)}",
-        f"- node order changed: {'yes' if order_changed else 'no'}",
-        f"- edges added: {len(added_edges)}",
-        f"- edges removed: {len(removed_edges)}",
-        f"- edges changed: {len(changed_edges)}",
-        f"- graph fields changed: {len(graph_changes)}",
+        f"- nodes added: {len(diff.nodes_added)}",
+        f"- nodes removed: {len(diff.nodes_removed)}",
+        f"- nodes changed: {len(diff.nodes_changed)}",
+        f"- node order changed: {'yes' if diff.node_order_changed else 'no'}",
+        f"- edges added: {len(diff.edges_added)}",
+        f"- edges removed: {len(diff.edges_removed)}",
+        f"- edges changed: {len(diff.edges_changed)}",
+        f"- graph fields changed: {len(diff.graph_fields)}",
         "",
     ]
-    if not (
-        added_nodes
-        or removed_nodes
-        or changed_nodes
-        or order_changed
-        or added_edges
-        or removed_edges
-        or changed_edges
-        or graph_changes
-    ):
+    if diff.is_empty():
         lines += ["No structural differences.", ""]
     diagram = _diagram(
-        new, removed_nodes, added_nodes, set(changed_nodes), old_edges, new_edges, changed_edges
+        new,
+        diff.nodes_removed,
+        diff.nodes_added,
+        {c.node_id for c in diff.nodes_changed},
+        _edge_keys(old.edges),
+        _edge_keys(new.edges),
+        {(c.source, c.target, c.index) for c in diff.edges_changed},
     )
     lines += ["## Diagram", "", "```mermaid", diagram, "```", ""]
     lines += _table(
         "Graph fields changed",
         ["field", "old", "new"],
-        [[name, before, after] for name, before, after in graph_changes],
+        [_change_cells(c) for c in diff.graph_fields],
     )
     lines += _table(
         "Nodes added",
         ["id", "type", "fields"],
-        [[n.id, n.type.value, _fields_text(n)] for n in added_nodes],
+        [[n.id, n.type.value, _fields_text(n)] for n in diff.nodes_added],
     )
     lines += _table(
         "Nodes removed",
         ["id", "type", "fields"],
-        [[n.id, n.type.value, _fields_text(n)] for n in removed_nodes],
+        [[n.id, n.type.value, _fields_text(n)] for n in diff.nodes_removed],
     )
     lines += _table(
         "Nodes changed",
         ["id", "field", "old", "new"],
-        [[node_id, *change] for node_id, changes in changed_nodes.items() for change in changes],
+        [[c.node_id, *_change_cells(x)] for c in diff.nodes_changed for x in c.changes],
     )
     lines += _table(
         "Edges added",
         ["source", "target", *EDGE_FIELDS],
-        [_edge_row(new_edges[k]) for k in added_edges],
+        [_edge_row(e.edge) for e in diff.edges_added],
     )
     lines += _table(
         "Edges removed",
         ["source", "target", *EDGE_FIELDS],
-        [_edge_row(old_edges[k]) for k in removed_edges],
+        [_edge_row(e.edge) for e in diff.edges_removed],
     )
     lines += _table(
         "Edges changed",
         ["source", "target", "field", "old", "new"],
-        [[k[0], k[1], *change] for k, changes in changed_edges.items() for change in changes],
+        [[c.source, c.target, *_change_cells(x)] for c in diff.edges_changed for x in c.changes],
     )
     return "\n".join(lines) + "\n"
 
@@ -196,7 +274,7 @@ def _diagram(
     changed: set[str],
     old_edges: dict[EdgeKey, Edge],
     new_edges: dict[EdgeKey, Edge],
-    changed_edges: dict[EdgeKey, list[tuple[str, str, str]]],
+    changed_edges: set[EdgeKey],
 ) -> str:
     """Both graphs in one flowchart: the new graph's nodes, then the removed ones."""
     diagram = Diagram()

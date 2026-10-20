@@ -254,3 +254,34 @@ Each step is one branch and pull request.
   the replay integrity test then fails until it is.
 - The record models gain `StepRecord`; decision 0011 gets an amendment for schema 2,
   `steps.jsonl` and `CallRecord.attempt`.
+
+## Amendments
+
+### 2026-10-20 — Backend API (build step 3–4): implementation choices
+**Package.** `src/chestxpg/webapi/` sits above every other module (it imports the graph
+registry, `validation`, `executor`, `tracing` and `viz`; nothing imports it). `Settings`
+fixes the runs directory, graphs directory, vocabulary, template manifest, host, port, CORS
+origins and code version at start-up; the data files are read on first use, so the app and
+its OpenAPI schema can be built without them. CORS allows `GET` from the configured origins
+only (default: the Vite dev server, `http://localhost:5173`).
+
+**Shared logic, no copies** (W2). The API needs values the pipeline computed but did not
+expose; each is now a public function that the existing code path also uses:
+- `viz.graph_diff(old, new) -> GraphDiff`: the structural diff as data. `render_diff` is
+  rebuilt on it (its output is byte-identical for every pair of fixture and seed graphs).
+- `validation.worst_case_calls(graph)`: B5's walk and cost table for one graph (None when
+  B5 cannot walk it). `validation.PLACEHOLDER_CAP_MESSAGE` is the start of B5's
+  placeholder-cap message, used by B5 itself and by the API.
+- `executor.reserve_at_start(graph, vocabulary)`: the executor's reserve at START (Q1,
+  decision 0007; None for a graph the executor refuses).
+
+**Validation endpoint.** Every check I1–I4, B1–B9 in order, as `passed`, `failed` (with
+each message and location) or `skipped` (with the reason), plus the call cap as written,
+`worst_case_calls`, `reserve_at_start` and a note that both are bounds. A B5 failure whose
+cause is an unset (placeholder) cap carries `reason: "placeholder_cap"` (decision 0012:
+the seed's only failure until P0); any other B5 failure has no reason.
+
+**Path safety.** A graph ID must pass the registry's safe-ID rule (decision 0008) and be
+registered; `/graphs/diff` is declared before `/graphs/{graph_id}`, so "diff" is never read
+as an ID. Every rejection is `404` with no file-system detail; a missing query parameter is
+FastAPI's `422`.

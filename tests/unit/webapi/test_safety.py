@@ -11,7 +11,6 @@ from tests.unit.webapi.conftest import API, DEMO_RUN
 
 pytestmark = pytest.mark.integrity
 
-GRAPHS_PENDING = pytest.mark.xfail(strict=True, reason="graph endpoints land in a later commit")
 RUNS_PENDING = pytest.mark.xfail(strict=True, reason="run endpoints land in a later commit")
 UNKNOWN_HASH = hashlib.sha256(b"no such study").hexdigest()
 DEMO_STUDY = hashlib.sha256(b"normal").hexdigest()
@@ -42,22 +41,27 @@ BAD_HASHES = [
 ]
 
 
+def _served(client: Any, path: str) -> None:
+    """Positive control: the valid spelling is served, so a 404 below is a rejection."""
+    assert client.get(API + path).status_code == 200, path
+
+
 def _rejected(client: Any, path: str) -> None:
     response = client.get(API + path)
     assert response.status_code == 404, (path, response.status_code, response.text)
     assert "root:" not in response.text and "[graphs]" not in response.text
 
 
-@GRAPHS_PENDING
 @pytest.mark.parametrize("graph_id", [*UNSAFE_GRAPH_IDS, "no-such-graph"])
 def test_unsafe_or_unknown_graph_ids_are_rejected(seed_client: Any, graph_id: str) -> None:
+    _served(seed_client, "/graphs/seed-v0-draft/validation")
     _rejected(seed_client, f"/graphs/{graph_id}")
     _rejected(seed_client, f"/graphs/{graph_id}/validation")
 
 
-@GRAPHS_PENDING
 @pytest.mark.parametrize("graph_id", [*UNSAFE_GRAPH_IDS, "no-such-graph"])
 def test_unsafe_or_unknown_diff_ids_are_rejected(seed_client: Any, graph_id: str) -> None:
+    _served(seed_client, "/graphs/diff?old=seed-v0-draft&new=seed-v0-draft")
     _rejected(seed_client, f"/graphs/diff?old={graph_id}&new=seed-v0-draft")
     _rejected(seed_client, f"/graphs/diff?old=seed-v0-draft&new={graph_id}")
 
@@ -65,6 +69,7 @@ def test_unsafe_or_unknown_diff_ids_are_rejected(seed_client: Any, graph_id: str
 @RUNS_PENDING
 @pytest.mark.parametrize("run", BAD_RUNS)
 def test_bad_run_names_are_rejected(seed_client: Any, run: str) -> None:
+    _served(seed_client, f"/runs/{DEMO_RUN}/studies/{DEMO_STUDY}/steps")
     _rejected(seed_client, f"/runs/{run}")
     _rejected(seed_client, f"/runs/{run}/studies")
     _rejected(seed_client, f"/runs/{run}/studies/{DEMO_STUDY}")
@@ -74,6 +79,7 @@ def test_bad_run_names_are_rejected(seed_client: Any, run: str) -> None:
 @RUNS_PENDING
 @pytest.mark.parametrize("study", BAD_HASHES)
 def test_bad_or_unknown_study_hashes_are_rejected(seed_client: Any, study: str) -> None:
+    _served(seed_client, f"/runs/{DEMO_RUN}/studies/{DEMO_STUDY}")
     _rejected(seed_client, f"/runs/{DEMO_RUN}/studies/{study}")
     _rejected(seed_client, f"/runs/{DEMO_RUN}/studies/{study}/steps")
 
@@ -81,6 +87,7 @@ def test_bad_or_unknown_study_hashes_are_rejected(seed_client: Any, study: str) 
 @RUNS_PENDING
 def test_absolute_run_dir_outside_the_runs_dir_is_rejected(seed_client: Any, tmp_path: Any) -> None:
     """A real run directory elsewhere on disk is not reachable by any spelling."""
+    _served(seed_client, f"/runs/{DEMO_RUN}")
     outside = tmp_path / "elsewhere"
     outside.mkdir()
     (outside / "manifest.json").write_bytes(b"{}")

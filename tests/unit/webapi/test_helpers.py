@@ -12,7 +12,6 @@ from chestxpg.vocab import load_vocabulary
 from tests.conftest import FIXTURES_DIR
 from tests.unit.webapi.conftest import DEMO_RUN, FIXTURE_VOCAB, file_hashes
 
-GRAPHS_PENDING = pytest.mark.xfail(strict=True, reason="graph helpers land in a later commit")
 RUNS_PENDING = pytest.mark.xfail(strict=True, reason="run helpers land in a later commit")
 VALID = FIXTURES_DIR / "graphs" / "valid"
 
@@ -35,7 +34,6 @@ def test_measure_run_writes_nothing_and_equals_summarize(
     assert summarize(copy) == measured
 
 
-@GRAPHS_PENDING
 def test_graph_diff_is_what_render_diff_renders() -> None:
     from chestxpg.viz import graph_diff, render_diff
 
@@ -50,7 +48,6 @@ def test_graph_diff_is_what_render_diff_renders() -> None:
     assert graph_diff(old, old).is_empty()
 
 
-@GRAPHS_PENDING
 @pytest.mark.parametrize(("name", "worst"), [("backbone", 22), ("merged_lungs", 20)])
 def test_worst_case_calls_is_the_b5_bound(name: str, worst: int) -> None:
     from chestxpg.validation import worst_case_calls
@@ -58,7 +55,6 @@ def test_worst_case_calls_is_the_b5_bound(name: str, worst: int) -> None:
     assert worst_case_calls(load_graph(VALID / f"{name}.json")) == worst
 
 
-@GRAPHS_PENDING
 def test_worst_case_calls_is_none_without_a_walkable_graph() -> None:
     from chestxpg.validation import worst_case_calls
 
@@ -66,7 +62,6 @@ def test_worst_case_calls_is_none_without_a_walkable_graph() -> None:
     assert worst_case_calls(graph) is None
 
 
-@GRAPHS_PENDING
 def test_reserve_at_start_is_the_executor_reserve() -> None:
     from chestxpg.executor import reserve_at_start
 

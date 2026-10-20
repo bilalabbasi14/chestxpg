@@ -14,7 +14,6 @@ from chestxpg.vocab import load_vocabulary
 from tests.conftest import SPEC_VOCAB_PATH
 from tests.unit.webapi.conftest import API, SEED_GRAPHS_DIR, get_json
 
-PENDING = pytest.mark.xfail(strict=True, reason="graph endpoints land in a later commit")
 ALL_CHECKS = [c.value for c in CheckId]
 
 
@@ -23,7 +22,6 @@ ALL_CHECKS = [c.value for c in CheckId]
 # ---------------------------------------------------------------------------
 
 
-@PENDING
 def test_meta_has_versions_vocabulary_hash_and_disclaimer(seed_client: Any) -> None:
     meta = get_json(seed_client, "/meta")
 
@@ -35,7 +33,6 @@ def test_meta_has_versions_vocabulary_hash_and_disclaimer(seed_client: Any) -> N
     assert "not a diagnostic device" in meta["disclaimer"]
 
 
-@PENDING
 def test_cors_allows_only_the_frontend_dev_origin(seed_client: Any) -> None:
     allowed = seed_client.get(API + "/meta", headers={"Origin": "http://localhost:5173"})
     other = seed_client.get(API + "/meta", headers={"Origin": "http://evil.example"})
@@ -49,7 +46,6 @@ def test_cors_allows_only_the_frontend_dev_origin(seed_client: Any) -> None:
 # ---------------------------------------------------------------------------
 
 
-@PENDING
 def test_graph_list_is_the_registry_index(seed_client: Any) -> None:
     graphs = get_json(seed_client, "/graphs")["graphs"]
     index = json.loads((SEED_GRAPHS_DIR / "_index.json").read_text(encoding="utf-8"))
@@ -59,7 +55,6 @@ def test_graph_list_is_the_registry_index(seed_client: Any) -> None:
     assert graphs[0]["status"] == "draft"
 
 
-@PENDING
 def test_fixture_registry_lists_every_registered_graph(fixture_client: Any) -> None:
     ids = [g["graph_id"] for g in get_json(fixture_client, "/graphs")["graphs"]]
 
@@ -74,7 +69,6 @@ def test_fixture_registry_lists_every_registered_graph(fixture_client: Any) -> N
     }
 
 
-@PENDING
 def test_seed_graph_detail_has_header_and_graph(seed_client: Any) -> None:
     detail = get_json(seed_client, "/graphs/seed-v0-draft")
     header, graph = detail["header"], detail["graph"]
@@ -91,7 +85,6 @@ def test_seed_graph_detail_has_header_and_graph(seed_client: Any) -> None:
     assert graph == json.loads((SEED_GRAPHS_DIR / "seed-v0-draft.json").read_text("utf-8"))
 
 
-@PENDING
 @pytest.mark.parametrize("graph_id", ["backbone", "merged-lungs", "split-pleura"])
 def test_fixture_graph_detail(fixture_client: Any, graph_id: str) -> None:
     detail = get_json(fixture_client, f"/graphs/{graph_id}")
@@ -109,7 +102,6 @@ def _by_check(report: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {c["check"]: c for c in report["checks"]}
 
 
-@PENDING
 @pytest.mark.integrity
 def test_seed_validation_fails_only_b5_for_the_placeholder_cap(seed_client: Any) -> None:
     report = get_json(seed_client, "/graphs/seed-v0-draft/validation")
@@ -127,7 +119,6 @@ def test_seed_validation_fails_only_b5_for_the_placeholder_cap(seed_client: Any)
     assert "bound" in report["note"]
 
 
-@PENDING
 def test_valid_fixture_passes_every_check(fixture_client: Any) -> None:
     report = get_json(fixture_client, "/graphs/backbone/validation")
 
@@ -137,16 +128,14 @@ def test_valid_fixture_passes_every_check(fixture_client: Any) -> None:
     assert report["call_cap"] == 40
 
 
-@PENDING
 def test_failures_carry_messages_and_locations(fixture_client: Any) -> None:
     checks = _by_check(get_json(fixture_client, "/graphs/b3-zoom-after-verify/validation"))
 
     assert checks["B3"]["status"] == "failed"
-    assert any(f["location"].startswith("node:") for f in checks["B3"]["failures"])
+    assert [f["location"] for f in checks["B3"]["failures"]] == ["edge:verify->zoom_late"]
     assert all(f["message"] and f["reason"] is None for f in checks["B3"]["failures"])
 
 
-@PENDING
 def test_b5_reason_only_for_a_placeholder_cap(fixture_client: Any) -> None:
     low = _by_check(get_json(fixture_client, "/graphs/b5-cap-too-low/validation"))["B5"]
     placeholder = _by_check(get_json(fixture_client, "/graphs/b5-placeholder-cap/validation"))["B5"]
@@ -165,7 +154,6 @@ def _summary_counts(markdown: str) -> dict[str, str]:
     return dict(line.removeprefix("- ").split(": ") for line in lines if line.startswith("- "))
 
 
-@PENDING
 def test_diff_of_a_graph_with_itself_is_empty(seed_client: Any) -> None:
     diff = get_json(seed_client, "/graphs/diff?old=seed-v0-draft&new=seed-v0-draft")
 
@@ -183,7 +171,6 @@ def test_diff_of_a_graph_with_itself_is_empty(seed_client: Any) -> None:
     assert diff["node_order_changed"] is False
 
 
-@PENDING
 @pytest.mark.parametrize(
     ("old", "new"), [("backbone", "merged-lungs"), ("backbone", "split-pleura")]
 )
@@ -206,7 +193,6 @@ def test_structured_diff_matches_the_markdown_diff(
     assert diff["nodes_added"] or diff["nodes_removed"] or diff["nodes_changed"]
 
 
-@PENDING
 def test_diff_names_changed_fields_with_raw_values(fixture_client: Any) -> None:
     diff = get_json(fixture_client, "/graphs/diff?old=backbone&new=merged-lungs")
     fields = {c["field"]: c for c in diff["graph_fields"]}
@@ -215,6 +201,5 @@ def test_diff_names_changed_fields_with_raw_values(fixture_client: Any) -> None:
     assert fields["graph_id"]["new"] == "merged-lungs"
 
 
-@PENDING
 def test_diff_needs_both_ids(seed_client: Any) -> None:
     assert seed_client.get(API + "/graphs/diff?old=seed-v0-draft").status_code == 422

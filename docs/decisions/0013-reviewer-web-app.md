@@ -177,7 +177,8 @@ replay would make playback show a history the study did not have.
 
 A change a delta cannot express (an identity field, reordered or removed conflicts,
 removed failure records, reordered evidence or regions) is an error
-(`delta_unrepresentable`), never dropped.
+(`delta_unrepresentable`), never dropped. Tracing errors abort the run; they are never
+recorded as study failures. The error names the study, attempt, step and node.
 
 **Budget fields.** `calls_used` is the study's calls so far; `budget_remaining` is exactly
 `max_calls − calls_used`. The reserve for guaranteed steps is in the budget snapshot

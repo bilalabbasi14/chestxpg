@@ -15,6 +15,7 @@ import pytest
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR
 from chestxpg.tracing import BACKEND_KIND, BackendKind, load_run
 from tests.conftest import REPO_ROOT
+from tests.fakes.tracer import assert_replays
 from tests.unit.tracing.conftest import counting_clock
 
 pytestmark = pytest.mark.integrity
@@ -119,6 +120,15 @@ def test_overlays_have_no_trace_problems_and_reports_are_written(run_dir: Path) 
     for name in SCENARIOS:
         assert "## Trace problems" not in (run_dir / f"trace-{name}.md").read_text("utf-8")
     assert (run_dir / "report-normal.txt").read_text("utf-8").startswith("No ")
+
+
+@pytest.mark.xfail(strict=True, reason="step emission lands in feat(executor)")
+def test_every_demo_study_replays_from_its_step_records(run_dir: Path) -> None:
+    """Decision 0013 integrity rule, on the logs as written to disk."""
+    run = load_run(run_dir)
+
+    assert run.steps is not None
+    assert_replays(run.steps, run.studies)
 
 
 def test_two_runs_with_the_same_clock_are_byte_identical(tmp_path: Path) -> None:

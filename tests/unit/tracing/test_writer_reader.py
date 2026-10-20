@@ -8,13 +8,16 @@ import pytest
 
 from chestxpg.graph import NodeType
 from chestxpg.tracing import (
+    LOG_SCHEMA,
     CallRecord,
     JsonlTracer,
     JsonlWriter,
     RunLogError,
+    StepTracer,
     TracingError,
     load_run,
 )
+from tests.fakes.tracer import InMemoryTracer, StepRecordingTracer
 from tests.unit.tracing.conftest import (
     GRAPH,
     VOCAB,
@@ -85,7 +88,7 @@ def test_lines_are_sorted_utf8_lf_json_with_type_and_schema(
             data = json.loads(line)
             assert list(data) == sorted(data)
             assert data["record_type"] == record_type
-            assert data["log_schema"] == 1
+            assert data["log_schema"] == LOG_SCHEMA
     assert "≥" in (tmp_path / "run" / "decisions.jsonl").read_text(encoding="utf-8")
 
 
@@ -255,7 +258,7 @@ def test_unsupported_log_schema_is_an_error(tmp_path: Path, clock: Callable[[], 
     run_dir = tmp_path / "run"
     _write_run(run_dir, clock)
     line = json.loads((run_dir / "calls.jsonl").read_text(encoding="utf-8"))
-    line["log_schema"] = 2
+    line["log_schema"] = LOG_SCHEMA + 1
     (run_dir / "calls.jsonl").write_text(json.dumps(line) + "\n", encoding="utf-8")
 
     with pytest.raises(RunLogError) as exc:
@@ -274,3 +277,9 @@ def test_same_records_and_clock_give_byte_identical_runs(tmp_path: Path) -> None
     _write_run(tmp_path / "b", counting_clock())
 
     assert run_files(tmp_path / "a") == run_files(tmp_path / "b")
+
+
+def test_step_records_are_an_optional_tracer_method(tmp_path: Path) -> None:
+    """Decision 0013: `Tracer` is unchanged; `StepTracer` adds `log_step`."""
+    assert isinstance(StepRecordingTracer(), StepTracer)
+    assert not isinstance(InMemoryTracer(), StepTracer)  # still a valid Tracer

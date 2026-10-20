@@ -21,7 +21,7 @@ from chestxpg.state import EvidenceEntry, State
 from chestxpg.vocab import Vocabulary, load_vocabulary
 from tests.conftest import FIXTURES_DIR
 from tests.fakes.runners import ScriptedRunners
-from tests.fakes.tracer import InMemoryTracer
+from tests.fakes.tracer import StepRecordingTracer
 
 BACKBONE = FIXTURES_DIR / "graphs" / "valid" / "backbone.json"
 VOCAB_PATH = FIXTURES_DIR / "vocab" / "validator.yaml"
@@ -104,7 +104,7 @@ class Run:
         self.runners = runners or ScriptedRunners()
         self.guidance = guidance or ScriptedGuidance()
         self.controller = controller or ScriptedController()
-        self.tracer = InMemoryTracer()
+        self.tracer = StepRecordingTracer()
         self.state: State = execute(
             self.graph,
             STUDY,

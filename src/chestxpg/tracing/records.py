@@ -117,6 +117,18 @@ class DecisionRecord(_Record):
     discarded: bool  # advice discarded for asserting findings (spec §4.3)
 
 
+class StepKind(StrEnum):
+    STUDY_START = "study_start"
+    NODE = "node"
+    STUDY_END = "study_end"
+
+
+class StepRecord(_Record):
+    """Per-step log (decision 0013). Stub."""
+
+    record_type: Literal["step"] = "step"
+
+
 class RunManifest(_Record):
     """One per run directory (§12.3, §12.4). `code_version` is passed in by the caller: the
     tracer never runs git. `node_types` maps node IDs to types for per-node measures."""

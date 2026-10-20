@@ -1,6 +1,7 @@
 """JSONL per-call, per-study and per-decision logs and the run manifest (spec §12.3;
 decision 0011)."""
 
+from chestxpg.tracing.deltas import StateDelta, apply_delta, diff_states
 from chestxpg.tracing.errors import RunLogError, TracingError
 from chestxpg.tracing.measures import MeasureSummary, summarize
 from chestxpg.tracing.reader import LogProblem, RunLog, load_run
@@ -11,10 +12,13 @@ from chestxpg.tracing.records import (
     CallRecord,
     DecisionRecord,
     RunManifest,
+    StepKind,
+    StepRecord,
     StudyRecord,
     StudyTotals,
 )
-from chestxpg.tracing.writers import JsonlTracer, JsonlWriter, Tracer, utc_now
+from chestxpg.tracing.replay import replay, replay_study
+from chestxpg.tracing.writers import JsonlTracer, JsonlWriter, StepTracer, Tracer, utc_now
 
 __all__ = [
     "BACKEND_KIND",
@@ -29,11 +33,19 @@ __all__ = [
     "RunLog",
     "RunLogError",
     "RunManifest",
+    "StateDelta",
+    "StepKind",
+    "StepRecord",
+    "StepTracer",
     "StudyRecord",
     "StudyTotals",
     "Tracer",
     "TracingError",
+    "apply_delta",
+    "diff_states",
     "load_run",
+    "replay",
+    "replay_study",
     "summarize",
     "utc_now",
 ]

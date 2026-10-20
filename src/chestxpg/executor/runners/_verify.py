@@ -17,6 +17,7 @@ from chestxpg.executor.runners._common import log_response, polarity
 from chestxpg.executor.runners._config import DECODING, VERIFIER_TEMPLATE_PREFIX
 from chestxpg.graph.models import VerifyEvidenceNode
 from chestxpg.state.models import (
+    CERTAINTY_MISMATCH,
     LLM_FLAG,
     Conflict,
     ConflictStatus,
@@ -29,7 +30,7 @@ from chestxpg.state.models import (
 INDEPENDENT = (SupportSource.VLM_CROP, SupportSource.CLASSIFIER, SupportSource.PROBE)
 READS = (SupportSource.VLM_CROP, SupportSource.PROBE)  # a disagreeing read makes a conflict
 # conflicts between entries, resolved with each variant's group rule
-GROUP_TYPES = ("finding_vs_yes_no", "assertion_conflict", "certainty_mismatch")
+GROUP_TYPES = ("finding_vs_yes_no", "assertion_conflict", CERTAINTY_MISMATCH)
 # certainty order of findings, most certain first (as the writer, decision 0010)
 FINDINGS = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE, Assertion.INDETERMINATE)
 PROBE_SPLIT = "probe_split"
@@ -178,7 +179,7 @@ class _Work:
             ids = [e.entry_id for e in sided] + [e.entry_id for e in surer]
             if surer and not set(ids) & linked:
                 self.conflicts.append(
-                    Conflict(entry_ids=ids, type="certainty_mismatch", status=ConflictStatus.OPEN)
+                    Conflict(entry_ids=ids, type=CERTAINTY_MISMATCH, status=ConflictStatus.OPEN)
                 )
 
     def _resolve_group(self, ids: list[str]) -> ConflictStatus:

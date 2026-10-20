@@ -2,6 +2,7 @@
 
 from chestxpg.state.models import (
     ADVISORY_CONFLICT_TYPES,
+    CERTAINTY_MISMATCH,
     LLM_FLAG,
     OTHER_CONCEPT_ID,
     UNSIDED_WRITTEN_SEPARATELY,
@@ -43,6 +44,7 @@ from chestxpg.state.rules import (
 
 __all__ = [
     "ADVISORY_CONFLICT_TYPES",
+    "CERTAINTY_MISMATCH",
     "LLM_FLAG",
     "OTHER_CONCEPT_ID",
     "UNSIDED_WRITTEN_SEPARATELY",

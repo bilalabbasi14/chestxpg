@@ -156,6 +156,20 @@ def test_calls_carry_their_attempt(vocab: Vocabulary) -> None:
         assert f":a{record.attempt}:" in record.call_id
 
 
+def test_decisions_carry_their_attempt(vocab: Vocabulary) -> None:
+    """A rerun repeats every DECIDE step; the attempt tells the two apart (decision 0011)."""
+    run = _recovered_rerun(vocab)
+    by_attempt = {
+        attempt: [(d.step, d.decision_node) for d in run.tracer.decisions if d.attempt == attempt]
+        for attempt in (1, 2)
+    }
+
+    assert {d.attempt for d in run.tracer.decisions} == {1, 2}
+    assert by_attempt[1] and by_attempt[2][: len(by_attempt[1])] == by_attempt[1]
+    nodes = {(s.attempt, s.step, s.node_id) for s in _of(run, StepKind.NODE)}
+    assert all((d.attempt, d.step, d.decision_node) in nodes for d in run.tracer.decisions)
+
+
 # ---------------------------------------------------------------------------
 # where executor bookkeeping lands
 # ---------------------------------------------------------------------------

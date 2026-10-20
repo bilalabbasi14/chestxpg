@@ -169,8 +169,9 @@ class StepView(_Response):
 
     Step records are keyed by (attempt, kind, step): study_start, node and study_end records
     share step numbers, and a rerun repeats them. Calls join on (attempt, step) to the node
-    record of their node. Decisions carry no attempt; they join to node records of their
-    DECIDE node and step in log order (both files are chronological)."""
+    record of their node; decisions on (attempt, step, DECIDE node). Decisions from logs
+    written before they carried `attempt` join in log order (both files are
+    chronological)."""
 
     record: StepRecord
     calls: list[CallRecord]

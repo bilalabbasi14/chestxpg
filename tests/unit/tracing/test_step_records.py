@@ -28,6 +28,7 @@ from tests.unit.tracing.conftest import (
     RUN_ID,
     bare_state,
     call,
+    decision,
     manifest,
     run_files,
     study,
@@ -201,6 +202,13 @@ def test_call_records_carry_the_attempt() -> None:
     assert call("s1", attempt=2).attempt == 2
 
 
+def test_decision_records_carry_the_attempt() -> None:
+    assert decision("s1").attempt is None  # older logs
+    assert decision("s1", attempt=2).attempt == 2
+    with pytest.raises(ValidationError):
+        decision("s1", attempt=0)
+
+
 # ---------------------------------------------------------------------------
 # reading old and new runs
 # ---------------------------------------------------------------------------
@@ -210,6 +218,7 @@ def _v1_run(run_dir: Path, clock: Callable[[], str]) -> None:
     """A run written before step records: no steps.jsonl, log_schema 1 everywhere."""
     with JsonlTracer(run_dir, manifest=manifest(), clock=clock) as tracer:
         tracer.log_call(call("s1"))
+        tracer.log_decision(decision("s1"))
         tracer.log_study(study(bare_state("s1")))
     for path in run_dir.iterdir():
         if path.suffix == ".jsonl":
@@ -235,6 +244,7 @@ def test_a_run_without_steps_reports_their_absence(
     assert run.problems == []
     assert len(run.calls) == len(run.studies) == 1
     assert run.calls[0].log_schema == 1 and run.calls[0].attempt is None
+    assert run.decisions[0].log_schema == 1 and run.decisions[0].attempt is None
 
 
 def test_a_schema_1_step_line_is_unsupported(tmp_path: Path, clock: Callable[[], str]) -> None:

@@ -199,6 +199,10 @@ the study record has only the final state. Step records are specified in decisio
 - **`CallRecord.attempt`** (default None, the value in schema 1 logs): the §5.2 attempt
   the call belongs to, so calls join steps by study, attempt and step without parsing
   `call_id`.
+- **`DecisionRecord.attempt`** (added 2026-10-20 with the reviewer API; default None in
+  schema 1 logs and in schema 2 logs written before it): set by the executor like
+  `CallRecord.attempt`, so a decision joins its step by study, attempt, step and DECIDE
+  node even when a rerun repeats the step. Additive, so the log schema stays 2.
 - **Replay:** `replay_study(steps, study_hash)` rebuilds a study's final state from its
   final attempt; `diff_states` and `apply_delta` are the delta primitives.
 - Tracing errors abort the run; they are never recorded as study failures. The executor

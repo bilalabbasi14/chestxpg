@@ -366,6 +366,7 @@ class Attempt:
                 run_id=self.trace.run_id,
                 study_hash=self.study.study_id,
                 step=step,
+                attempt=self.attempt,
                 decision_node=node.id,
                 admissible=admissible,
                 guidance_input_hash=input_hash,

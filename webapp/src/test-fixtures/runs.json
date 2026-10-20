@@ -1,0 +1,590 @@
+{
+  "detail": {
+    "backend_kind": "scripted",
+    "manifest": {
+      "arm": "D",
+      "code_version": "fixtures",
+      "config": {
+        "backend_kind": "scripted",
+        "demo_max_calls": 33,
+        "demo_reserved_for_guaranteed": 19,
+        "registered_graph_sha256": "907e5f393b7c456a4fe1686f66aa4b0f95f60be44be1eba76097d02f2e95cbbc"
+      },
+      "ended_at": "2026-10-20T00:00:226Z",
+      "graph_id": "seed-v0-draft",
+      "graph_sha256": "9088d3636ffab43326ccbe2f22bf6e5a327751cd7e4c7269d7df1ab921430d15",
+      "log_schema": 2,
+      "node_types": {
+        "assess_airway_mediastinum": "ASSESS_REGION",
+        "assess_bones_soft_tissue": "ASSESS_REGION",
+        "assess_devices": "ASSESS_REGION",
+        "assess_heart": "ASSESS_REGION",
+        "assess_lung_left": "ASSESS_REGION",
+        "assess_lung_right": "ASSESS_REGION",
+        "assess_pleura": "ASSESS_REGION",
+        "decide_airway_mediastinum": "DECIDE",
+        "decide_bones_soft_tissue": "DECIDE",
+        "decide_devices": "DECIDE",
+        "decide_heart": "DECIDE",
+        "decide_lung_left": "DECIDE",
+        "decide_lung_right": "DECIDE",
+        "decide_pleura": "DECIDE",
+        "end": "END",
+        "final_check": "FINAL_CHECK",
+        "generate_report": "GENERATE_REPORT",
+        "quality_check": "QUALITY_CHECK",
+        "record": "RECORD",
+        "second_read_heart": "SECOND_READ",
+        "start": "START",
+        "verify": "VERIFY_EVIDENCE",
+        "zoom_consolidation_left": "ZOOM",
+        "zoom_consolidation_right": "ZOOM",
+        "zoom_effusion_left": "ZOOM",
+        "zoom_effusion_right": "ZOOM",
+        "zoom_lesion_left": "ZOOM",
+        "zoom_lesion_right": "ZOOM",
+        "zoom_pneumothorax_left": "ZOOM",
+        "zoom_pneumothorax_right": "ZOOM"
+      },
+      "record_type": "manifest",
+      "run_id": "demo-20261020T000000Z",
+      "split": "DEV",
+      "started_at": "2026-10-20T00:00:01Z",
+      "vocabulary_sha256": "5546e2e86b6f23fa0caa82148fb9528a9457da3a46ae388131503d120c76482b"
+    },
+    "problems": [],
+    "run": "demo-20261020T000000Z",
+    "simulated": true,
+    "steps_available": true,
+    "summary": {
+      "backend_kind": "scripted",
+      "groups": [
+        {
+          "advice_adherence": {
+            "denominator": 2,
+            "numerator": 2,
+            "value": 1.0
+          },
+          "calls_per_study": {
+            "max": 14.0,
+            "mean": 12.8,
+            "median": 13.0,
+            "n": 5,
+            "total": 64.0
+          },
+          "certainty_mismatch": {
+            "per_study": 0.0,
+            "studies": {
+              "denominator": 5,
+              "numerator": 0,
+              "value": 0.0
+            },
+            "total": 0
+          },
+          "conflicts_advisory": {},
+          "conflicts_handled": {
+            "support_disagreement": {
+              "by_status": {
+                "downgraded": 5
+              },
+              "total": 5
+            }
+          },
+          "discarded_advice": {
+            "denominator": 2,
+            "numerator": 0,
+            "value": 0.0
+          },
+          "failures_by_code": {
+            "advice_discarded": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "budget_floor": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "concept_unmapped": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "contradiction_unresolved": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "forced_template": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "guidance_fail": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "invalid_choice": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "parse_fail": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "refused": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "system_fail": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "unsupported_negative": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            }
+          },
+          "forced_template_by_cause": {
+            "budget": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "final_check": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "unknown": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "writer": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            }
+          },
+          "gpu_seconds_per_study": {
+            "max": null,
+            "mean": null,
+            "median": null,
+            "n": 0,
+            "total": null
+          },
+          "key": {
+            "arm": "D",
+            "graph_id": "seed-v0-draft",
+            "run_id": "demo-20261020T000000Z"
+          },
+          "latency_s_per_study": {
+            "max": 0.13999999999999999,
+            "mean": 0.12799999999999997,
+            "median": 0.12999999999999998,
+            "n": 5,
+            "total": 0.64
+          },
+          "limitation_sentence_rate": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "limitation_sentences_per_study": {
+            "max": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "n": 5,
+            "total": 0.0
+          },
+          "n_studies": 5,
+          "not_assessed_by_region": {
+            "airway_mediastinum": {
+              "denominator": 5,
+              "numerator": 0,
+              "value": 0.0
+            },
+            "bones_soft_tissue": {
+              "denominator": 5,
+              "numerator": 0,
+              "value": 0.0
+            },
+            "devices": {
+              "denominator": 5,
+              "numerator": 0,
+              "value": 0.0
+            },
+            "heart": {
+              "denominator": 5,
+              "numerator": 0,
+              "value": 0.0
+            },
+            "lung_left": {
+              "denominator": 5,
+              "numerator": 0,
+              "value": 0.0
+            },
+            "lung_right": {
+              "denominator": 5,
+              "numerator": 0,
+              "value": 0.0
+            },
+            "pleura": {
+              "denominator": 5,
+              "numerator": 0,
+              "value": 0.0
+            }
+          },
+          "other_rate": {
+            "denominator": 38,
+            "numerator": 0,
+            "value": 0.0
+          },
+          "per_node": {
+            "assess_airway_mediastinum": {
+              "calls": 5,
+              "calls_per_study": 1.0,
+              "latency_s": 0.05,
+              "tokens_in": 50,
+              "tokens_out": 25
+            },
+            "assess_bones_soft_tissue": {
+              "calls": 5,
+              "calls_per_study": 1.0,
+              "latency_s": 0.05,
+              "tokens_in": 50,
+              "tokens_out": 25
+            },
+            "assess_devices": {
+              "calls": 5,
+              "calls_per_study": 1.0,
+              "latency_s": 0.05,
+              "tokens_in": 50,
+              "tokens_out": 25
+            },
+            "assess_heart": {
+              "calls": 5,
+              "calls_per_study": 1.0,
+              "latency_s": 0.05,
+              "tokens_in": 50,
+              "tokens_out": 25
+            },
+            "assess_lung_left": {
+              "calls": 5,
+              "calls_per_study": 1.0,
+              "latency_s": 0.05,
+              "tokens_in": 50,
+              "tokens_out": 25
+            },
+            "assess_lung_right": {
+              "calls": 5,
+              "calls_per_study": 1.0,
+              "latency_s": 0.05,
+              "tokens_in": 50,
+              "tokens_out": 25
+            },
+            "assess_pleura": {
+              "calls": 5,
+              "calls_per_study": 1.0,
+              "latency_s": 0.05,
+              "tokens_in": 50,
+              "tokens_out": 25
+            },
+            "decide_heart": {
+              "calls": 2,
+              "calls_per_study": 0.4,
+              "latency_s": 0.02,
+              "tokens_in": 20,
+              "tokens_out": 10
+            },
+            "decide_lung_right": {
+              "calls": 2,
+              "calls_per_study": 0.4,
+              "latency_s": 0.02,
+              "tokens_in": 20,
+              "tokens_out": 10
+            },
+            "final_check": {
+              "calls": 5,
+              "calls_per_study": 1.0,
+              "latency_s": 0.05,
+              "tokens_in": 50,
+              "tokens_out": 25
+            },
+            "generate_report": {
+              "calls": 5,
+              "calls_per_study": 1.0,
+              "latency_s": 0.05,
+              "tokens_in": 50,
+              "tokens_out": 25
+            },
+            "quality_check": {
+              "calls": 5,
+              "calls_per_study": 1.0,
+              "latency_s": 0.05,
+              "tokens_in": 50,
+              "tokens_out": 25
+            },
+            "second_read_heart": {
+              "calls": 1,
+              "calls_per_study": 0.2,
+              "latency_s": 0.01,
+              "tokens_in": 10,
+              "tokens_out": 5
+            },
+            "verify": {
+              "calls": 5,
+              "calls_per_study": 1.0,
+              "latency_s": 0.05,
+              "tokens_in": 50,
+              "tokens_out": 25
+            },
+            "zoom_consolidation_right": {
+              "calls": 1,
+              "calls_per_study": 0.2,
+              "latency_s": 0.01,
+              "tokens_in": 10,
+              "tokens_out": 5
+            },
+            "zoom_effusion_left": {
+              "calls": 1,
+              "calls_per_study": 0.2,
+              "latency_s": 0.01,
+              "tokens_in": 10,
+              "tokens_out": 5
+            },
+            "zoom_pneumothorax_left": {
+              "calls": 1,
+              "calls_per_study": 0.2,
+              "latency_s": 0.01,
+              "tokens_in": 10,
+              "tokens_out": 5
+            },
+            "zoom_pneumothorax_right": {
+              "calls": 1,
+              "calls_per_study": 0.2,
+              "latency_s": 0.01,
+              "tokens_in": 10,
+              "tokens_out": 5
+            }
+          },
+          "region_coverage": {
+            "denominator": 35,
+            "numerator": 35,
+            "value": 1.0
+          },
+          "report_sentences": {
+            "max": 4.0,
+            "mean": 4.0,
+            "median": 4.0,
+            "n": 5,
+            "total": 20.0
+          },
+          "report_words": {
+            "max": 10.0,
+            "mean": 9.4,
+            "median": 9.0,
+            "n": 5,
+            "total": 47.0
+          },
+          "studies_with_other": {
+            "denominator": 5,
+            "numerator": 0,
+            "value": 0.0
+          },
+          "studies_with_unanswered": {
+            "denominator": 5,
+            "numerator": 0,
+            "value": 0.0
+          },
+          "study_normal": {
+            "false": 4,
+            "missing": 0,
+            "true": 1,
+            "undetermined": 0
+          },
+          "tokens_in_per_study": {
+            "max": 140.0,
+            "mean": 128.0,
+            "median": 130.0,
+            "n": 5,
+            "total": 640.0
+          },
+          "tokens_out_per_study": {
+            "max": 70.0,
+            "mean": 64.0,
+            "median": 65.0,
+            "n": 5,
+            "total": 320.0
+          },
+          "traceability_structural": {
+            "denominator": 20,
+            "numerator": 20,
+            "value": 1.0
+          },
+          "traceability_verified": {
+            "denominator": 20,
+            "numerator": 20,
+            "value": 1.0
+          },
+          "unanswered_pertinent_negatives": {
+            "denominator": 35,
+            "numerator": 0,
+            "value": 0.0
+          }
+        }
+      ],
+      "log_schema": 1,
+      "problems": [],
+      "run_id": "demo-20261020T000000Z",
+      "vocabulary_checked": true
+    }
+  },
+  "meta": {
+    "api_version": "v1",
+    "app_version": "0.2.0",
+    "code_version": "fixtures",
+    "disclaimer": "Research use only — not a diagnostic device. This tool displays artefacts of a research pipeline; it is not for diagnosis or any clinical decision.",
+    "vocabulary_sha256": "5546e2e86b6f23fa0caa82148fb9528a9457da3a46ae388131503d120c76482b",
+    "vocabulary_version": "0.1.0-draft"
+  },
+  "run": "demo-20261020T000000Z",
+  "studies": {
+    "run": "demo-20261020T000000Z",
+    "studies": [
+      {
+        "attempts": 1,
+        "calls": 11,
+        "failure_codes": [],
+        "final_outcome": "ok",
+        "graph_id": "seed-v0-draft",
+        "path_steps": 21,
+        "regions_assessed": 7,
+        "regions_not_assessed": 0,
+        "report_sentences": 4,
+        "study_hash": "317b32c143692b9939c197f6a5df54f9698df9a4882fe8bf19608968662be4fa",
+        "study_normal": "true"
+      },
+      {
+        "attempts": 1,
+        "calls": 12,
+        "failure_codes": [],
+        "final_outcome": "ok",
+        "graph_id": "seed-v0-draft",
+        "path_steps": 22,
+        "regions_assessed": 7,
+        "regions_not_assessed": 0,
+        "report_sentences": 4,
+        "study_hash": "8b9023e743c0277aa39687dab207a73ff307851ab46132b4d0176f3bcf8fb60d",
+        "study_normal": "false"
+      },
+      {
+        "attempts": 1,
+        "calls": 13,
+        "failure_codes": [],
+        "final_outcome": "ok",
+        "graph_id": "seed-v0-draft",
+        "path_steps": 23,
+        "regions_assessed": 7,
+        "regions_not_assessed": 0,
+        "report_sentences": 4,
+        "study_hash": "98150bc9aacb549154d59cd7de2dc30dd5d93bcddfa5ddf0e0c5abaa2de418f3",
+        "study_normal": "false"
+      },
+      {
+        "attempts": 1,
+        "calls": 14,
+        "failure_codes": [],
+        "final_outcome": "ok",
+        "graph_id": "seed-v0-draft",
+        "path_steps": 22,
+        "regions_assessed": 7,
+        "regions_not_assessed": 0,
+        "report_sentences": 4,
+        "study_hash": "94cc85fe7c80c02e67b1a3b93af2ac69ded49fb96bee61d7cb33c47e7d496cbc",
+        "study_normal": "false"
+      },
+      {
+        "attempts": 1,
+        "calls": 14,
+        "failure_codes": [],
+        "final_outcome": "ok",
+        "graph_id": "seed-v0-draft",
+        "path_steps": 22,
+        "regions_assessed": 7,
+        "regions_not_assessed": 0,
+        "report_sentences": 4,
+        "study_hash": "2af1755168764aa22c892f22f2a1c169862da1982c64d0e008ff0d6f08562623",
+        "study_normal": "false"
+      }
+    ]
+  }
+}

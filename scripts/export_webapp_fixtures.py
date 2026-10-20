@@ -9,7 +9,9 @@ API serves, exported here into webapp/src/test-fixtures/:
   backbone, and invalid fixtures failing at an edge, a node and the graph (B6, B7, B5);
 - diffs.json: GET /graphs/diff for the viz diff test pairs;
 - viz_styles.json: the viz colour tables (node kinds, diff statuses, diff links), which the
-  app's styles must match.
+  app's styles must match;
+- runs.json: GET /meta, /runs/{run} and /runs/{run}/studies for a SIMULATED demo run written
+  by scripts/demo_run.py into a temporary runs directory (fixed clock and code version).
 
     uv run python scripts/export_webapp_fixtures.py          # write the files
     uv run python scripts/export_webapp_fixtures.py --check  # exit 1 if any is stale
@@ -18,6 +20,8 @@ A Python integrity test runs the check, so the fixtures cannot drift from the AP
 """
 
 import argparse
+import importlib.util
+import itertools
 import json
 import sys
 import tempfile
@@ -65,6 +69,35 @@ def _guidance_changed(backbone: Graph) -> Graph:
     data["graph_id"] = GUIDANCE_CHANGED
     data["edges"][3]["guidance"] = "Re-examine the right lung on the crop."
     return Graph.model_validate(data)
+
+
+def _demo_run(runs_dir: Path) -> str:
+    """Write the demo run into `runs_dir` with a fixed clock; returns its folder name."""
+    spec = importlib.util.spec_from_file_location("demo_run", ROOT / "scripts" / "demo_run.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses resolve their module by name
+    spec.loader.exec_module(module)
+    ticks = itertools.count()
+    run_dir: Path = module.run_demo(
+        runs_dir,
+        clock=lambda: f"2026-10-20T00:00:{next(ticks):02d}Z",
+        code_version="fixtures",
+    )
+    return run_dir.name
+
+
+def _runs() -> dict[str, Any]:
+    """What the API serves for the demo run: meta, run detail and study list."""
+    with tempfile.TemporaryDirectory() as tmp:
+        run = _demo_run(Path(tmp))
+        client = TestClient(create_app(Settings(runs_dir=Path(tmp), code_version="fixtures")))
+        return {
+            "run": run,
+            "meta": _get(client, "/meta"),
+            "detail": _get(client, f"/runs/{run}"),
+            "studies": _get(client, f"/runs/{run}/studies"),
+        }
 
 
 def _register_all(registry: GraphRegistry, graphs: Sequence[Graph]) -> None:
@@ -138,6 +171,7 @@ def build() -> dict[str, bytes]:
         "validation.json": _encode(validation),
         "diffs.json": _encode(diffs),
         "viz_styles.json": _encode(styles),
+        "runs.json": _encode(_runs()),
     }
 
 

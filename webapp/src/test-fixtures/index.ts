@@ -1,9 +1,11 @@
 // Typed access to the fixtures exported by scripts/export_webapp_fixtures.py: exactly what
-// the API serves for the registered seed and the repository's fixture graphs. A Python
-// integrity test keeps them equal to a fresh export.
+// the API serves for the registered seed, the repository's fixture graphs and a SIMULATED
+// demo run. A Python integrity test keeps them equal to a fresh export.
 import type { GraphDetail, GraphDiff, ValidationReport } from "../graph/types";
+import type { Meta, RunDetail, StudyList } from "../run/types";
 import diffsJson from "./diffs.json";
 import graphsJson from "./graphs.json";
+import runsJson from "./runs.json";
 import validationJson from "./validation.json";
 import vizStylesJson from "./viz_styles.json";
 
@@ -50,3 +52,13 @@ export function report(graphId: string): ValidationReport {
   }
   return found;
 }
+
+/** The demo run: GET /meta, /runs/{run} and /runs/{run}/studies. */
+export interface RunFixture {
+  run: string;
+  meta: Meta;
+  detail: RunDetail;
+  studies: StudyList;
+}
+
+export const RUN = runsJson as unknown as RunFixture;

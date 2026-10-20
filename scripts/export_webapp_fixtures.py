@@ -11,7 +11,10 @@ API serves, exported here into webapp/src/test-fixtures/:
 - viz_styles.json: the viz colour tables (node kinds, diff statuses, diff links), which the
   app's styles must match;
 - runs.json: GET /meta, /runs/{run} and /runs/{run}/studies for a SIMULATED demo run written
-  by scripts/demo_run.py into a temporary runs directory (fixed clock and code version).
+  by scripts/demo_run.py into a temporary runs directory (fixed clock and code version);
+- studies.json: GET /runs/{run}/studies/{hash} and .../steps for each of the demo run's
+  scenarios, keyed by scenario name (compact JSON: the steps carry the state after each
+  step).
 
     uv run python scripts/export_webapp_fixtures.py          # write the files
     uv run python scripts/export_webapp_fixtures.py --check  # exit 1 if any is stale
@@ -71,33 +74,53 @@ def _guidance_changed(backbone: Graph) -> Graph:
     return Graph.model_validate(data)
 
 
-def _demo_run(runs_dir: Path) -> str:
-    """Write the demo run into `runs_dir` with a fixed clock; returns its folder name."""
+def _demo_module() -> Any:
     spec = importlib.util.spec_from_file_location("demo_run", ROOT / "scripts" / "demo_run.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # dataclasses resolve their module by name
     spec.loader.exec_module(module)
+    return module
+
+
+def _demo() -> tuple[dict[str, Any], dict[str, Any]]:
+    """What the API serves for the demo run, written into a temporary runs directory with a
+    fixed clock: (meta, run detail and study list; each scenario's study and steps)."""
+    module = _demo_module()
     ticks = itertools.count()
-    run_dir: Path = module.run_demo(
-        runs_dir,
-        clock=lambda: f"2026-10-20T00:00:{next(ticks):02d}Z",
-        code_version="fixtures",
-    )
-    return run_dir.name
 
+    def clock() -> str:  # one second per call, as valid UTC timestamps
+        minutes, seconds = divmod(next(ticks), 60)
+        return f"2026-10-20T00:{minutes:02d}:{seconds:02d}Z"
 
-def _runs() -> dict[str, Any]:
-    """What the API serves for the demo run: meta, run detail and study list."""
     with tempfile.TemporaryDirectory() as tmp:
-        run = _demo_run(Path(tmp))
+        run_dir: Path = module.run_demo(
+            Path(tmp),
+            clock=clock,
+            code_version="fixtures",
+        )
+        run = run_dir.name
         client = TestClient(create_app(Settings(runs_dir=Path(tmp), code_version="fixtures")))
-        return {
+        runs = {
             "run": run,
             "meta": _get(client, "/meta"),
             "detail": _get(client, f"/runs/{run}"),
             "studies": _get(client, f"/runs/{run}/studies"),
         }
+        scenarios = {}
+        for scenario in module.SCENARIOS:
+            base = f"/runs/{run}/studies/{scenario.study_id}"
+            scenarios[scenario.name] = {
+                "study_hash": scenario.study_id,
+                "study": _get(client, base),
+                "steps": _get(client, f"{base}/steps"),
+            }
+        return runs, {"run": run, "scenarios": scenarios}
+
+
+def _compact(data: Any) -> bytes:
+    text = json.dumps(data, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
+    return (text + "\n").encode()
 
 
 def _register_all(registry: GraphRegistry, graphs: Sequence[Graph]) -> None:
@@ -159,6 +182,7 @@ def build() -> dict[str, bytes]:
             }
             for target in targets
         ]
+    runs, studies = _demo()
     styles = {"node_kinds": CLASS_STYLES, "diff_statuses": STATUS_STYLES, "diff_links": LINK_STYLES}
     index = {
         "seed": SEED_ID,
@@ -171,7 +195,8 @@ def build() -> dict[str, bytes]:
         "validation.json": _encode(validation),
         "diffs.json": _encode(diffs),
         "viz_styles.json": _encode(styles),
-        "runs.json": _encode(_runs()),
+        "runs.json": _encode(runs),
+        "studies.json": _compact(studies),
     }
 
 

@@ -1,0 +1,20 @@
+import type { Schemas } from "../api/client";
+
+export type StudyRecord = Schemas["StudyRecord"];
+export type StudySteps = Schemas["StudySteps"];
+export type StepView = Schemas["StepView"];
+export type StepRecord = Schemas["StepRecord"];
+export type StepKind = StepRecord["kind"];
+export type StateDelta = Schemas["StateDelta"];
+export type State = Schemas["State"];
+export type EvidenceEntry = Schemas["EvidenceEntry"];
+export type Support = Schemas["Support"];
+export type Conflict = Schemas["Conflict"];
+export type FailureRecord = Schemas["FailureRecord"];
+export type Report = Schemas["Report"];
+export type ReportSentence = Schemas["ReportSentence"];
+export type FinalCheckResult = Schemas["FinalCheckResult"];
+export type CallRecord = Schemas["CallRecord"];
+export type DecisionRecord = Schemas["DecisionRecord"];
+export type RegionState = Schemas["RegionState"];
+export type PathStep = Schemas["PathStep"];

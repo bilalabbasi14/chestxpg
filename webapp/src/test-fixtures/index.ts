@@ -3,9 +3,11 @@
 // demo run. A Python integrity test keeps them equal to a fresh export.
 import type { GraphDetail, GraphDiff, ValidationReport } from "../graph/types";
 import type { Meta, RunDetail, StudyList } from "../run/types";
+import type { StudyRecord, StudySteps } from "../study/types";
 import diffsJson from "./diffs.json";
 import graphsJson from "./graphs.json";
 import runsJson from "./runs.json";
+import studiesJson from "./studies.json";
 import validationJson from "./validation.json";
 import vizStylesJson from "./viz_styles.json";
 
@@ -62,3 +64,29 @@ export interface RunFixture {
 }
 
 export const RUN = runsJson as unknown as RunFixture;
+
+/** The demo run's scenarios: GET /runs/{run}/studies/{hash} and .../steps for each. */
+export interface StudyFixture {
+  study_hash: string;
+  study: StudyRecord;
+  steps: StudySteps;
+}
+
+export const SCENARIOS = [
+  "normal",
+  "effusion-left-indeterminate",
+  "pneumothorax-side-unspecified",
+  "consolidation-right-indeterminate",
+  "cardiomegaly-probable",
+] as const;
+export type ScenarioName = (typeof SCENARIOS)[number];
+
+const studies = studiesJson as unknown as { run: string; scenarios: Record<string, StudyFixture> };
+
+export function scenario(name: ScenarioName): StudyFixture {
+  const found = studies.scenarios[name];
+  if (found === undefined) {
+    throw new Error(`no fixture study ${name}`);
+  }
+  return found;
+}

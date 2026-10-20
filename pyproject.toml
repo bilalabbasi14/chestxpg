@@ -60,6 +60,11 @@ markers = [
     "integrity: research-integrity checks (vocab validity, invariant fixtures, hard rules R1-R7, seed graph); separate CI job",
     "integration: end-to-end runs of the executor on stub models",
 ]
+filterwarnings = [
+    # Starlette's test client (used through FastAPI's) asks for httpx2 instead of httpx.
+    # httpx stays for now; revisit when the test client changes.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+]
 
 [tool.coverage.run]
 source = ["chestxpg"]

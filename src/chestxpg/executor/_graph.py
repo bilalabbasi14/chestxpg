@@ -35,7 +35,7 @@ class GraphView:
     conditions: dict[tuple[str, str], Condition]
     start: str
     max_visits: int
-    cost: dict[str, int]  # worst-case calls per visit (decision 0009 table)
+    cost: dict[str, int]  # worst-case calls per visit (decision 0009 table and amendment)
     reserve: dict[str, int]  # guaranteed calls from this node (inclusive) to END
 
     @classmethod
@@ -57,7 +57,12 @@ class GraphView:
                     raise GraphNotRunnableError(
                         f"edge {edge.source}->{edge.target}: condition does not parse: {e}"
                     ) from e
-        cost = {node_id: worst_case_node_calls(node) for node_id, node in nodes.items()}
+        cost = {
+            node_id: worst_case_node_calls(
+                node, has_option_edge=any(e.relation == OPTION for e in out[node_id])
+            )
+            for node_id, node in nodes.items()
+        }
         return cls(
             graph=graph,
             nodes=nodes,

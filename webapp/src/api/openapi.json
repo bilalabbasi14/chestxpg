@@ -1,0 +1,4444 @@
+{
+  "components": {
+    "schemas": {
+      "Arm": {
+        "description": "Experimental arms (spec §9.1). The evolution run number of F is a separate field.",
+        "enum": [
+          "A",
+          "B",
+          "D",
+          "F"
+        ],
+        "title": "Arm",
+        "type": "string"
+      },
+      "Assertion": {
+        "description": "Entry-level assertion states (spec §4.1, §4.5; vocab `enums.assertion`).",
+        "enum": [
+          "present_definite",
+          "present_probable",
+          "indeterminate",
+          "absent"
+        ],
+        "title": "Assertion",
+        "type": "string"
+      },
+      "AssessRegionNode": {
+        "additionalProperties": false,
+        "properties": {
+          "covers": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Covers",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "max_calls": {
+            "minimum": 1.0,
+            "title": "Max Calls",
+            "type": "integer"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "output_schema": {
+            "title": "Output Schema",
+            "type": "string"
+          },
+          "prompt_template": {
+            "title": "Prompt Template",
+            "type": "string"
+          },
+          "type": {
+            "const": "ASSESS_REGION",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "covers",
+          "operation",
+          "input",
+          "prompt_template",
+          "output_schema",
+          "max_calls"
+        ],
+        "title": "AssessRegionNode",
+        "type": "object"
+      },
+      "BackendKind": {
+        "enum": [
+          "scripted",
+          "model"
+        ],
+        "title": "BackendKind",
+        "type": "string"
+      },
+      "Budget": {
+        "additionalProperties": false,
+        "properties": {
+          "max_calls": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "pattern": "^<.+>$",
+                "type": "string"
+              }
+            ],
+            "title": "Max Calls"
+          },
+          "reserved_for_guaranteed": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "pattern": "^<.+>$",
+                "type": "string"
+              }
+            ],
+            "title": "Reserved For Guaranteed"
+          }
+        },
+        "required": [
+          "max_calls",
+          "reserved_for_guaranteed"
+        ],
+        "title": "Budget",
+        "type": "object"
+      },
+      "BudgetUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "calls_reserved": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Calls Reserved",
+            "type": "integer"
+          },
+          "calls_used": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Calls Used",
+            "type": "integer"
+          },
+          "tokens_in": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "title": "BudgetUsage",
+        "type": "object"
+      },
+      "CallRecord": {
+        "additionalProperties": false,
+        "description": "Per-call log.",
+        "properties": {
+          "arm": {
+            "$ref": "#/components/schemas/Arm"
+          },
+          "attempt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "decoding_params": {
+            "$ref": "#/components/schemas/DecodingParams"
+          },
+          "gpu_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Seconds"
+          },
+          "graph_hash": {
+            "title": "Graph Hash",
+            "type": "string"
+          },
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "input_hash": {
+            "title": "Input Hash",
+            "type": "string"
+          },
+          "latency_s": {
+            "minimum": 0.0,
+            "title": "Latency S",
+            "type": "number"
+          },
+          "log_schema": {
+            "default": 2,
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Log Schema",
+            "type": "integer"
+          },
+          "logged_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logged At"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "model_revision": {
+            "title": "Model Revision",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "parsed_output": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parsed Output"
+          },
+          "quantisation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantisation"
+          },
+          "raw_output": {
+            "title": "Raw Output",
+            "type": "string"
+          },
+          "record_type": {
+            "const": "call",
+            "default": "call",
+            "title": "Record Type",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "split": {
+            "$ref": "#/components/schemas/Split"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "step": {
+            "minimum": 0.0,
+            "title": "Step",
+            "type": "integer"
+          },
+          "study_hash": {
+            "title": "Study Hash",
+            "type": "string"
+          },
+          "template_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Hash"
+          },
+          "template_id": {
+            "title": "Template Id",
+            "type": "string"
+          },
+          "tokens_in": {
+            "minimum": 0.0,
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "minimum": 0.0,
+            "title": "Tokens Out",
+            "type": "integer"
+          },
+          "vocabulary_hash": {
+            "title": "Vocabulary Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "arm",
+          "split",
+          "graph_id",
+          "graph_hash",
+          "vocabulary_hash",
+          "study_hash",
+          "node_id",
+          "step",
+          "call_id",
+          "template_id",
+          "template_hash",
+          "input_hash",
+          "model_id",
+          "model_revision",
+          "quantisation",
+          "decoding_params",
+          "seed",
+          "raw_output",
+          "parsed_output",
+          "status",
+          "tokens_in",
+          "tokens_out",
+          "latency_s",
+          "gpu_seconds"
+        ],
+        "title": "CallRecord",
+        "type": "object"
+      },
+      "CheckId": {
+        "enum": [
+          "I1",
+          "I2",
+          "I3",
+          "I4",
+          "B1",
+          "B2",
+          "B3",
+          "B4",
+          "B5",
+          "B6",
+          "B7",
+          "B8",
+          "B9"
+        ],
+        "title": "CheckId",
+        "type": "string"
+      },
+      "CheckIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "message",
+          "location"
+        ],
+        "title": "CheckIssue",
+        "type": "object"
+      },
+      "CheckReport": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/CheckId"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/CheckIssue"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "skipped_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped Reason"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckStatus"
+          }
+        },
+        "required": [
+          "check",
+          "status",
+          "failures"
+        ],
+        "title": "CheckReport",
+        "type": "object"
+      },
+      "CheckStatus": {
+        "enum": [
+          "passed",
+          "failed",
+          "skipped"
+        ],
+        "title": "CheckStatus",
+        "type": "string"
+      },
+      "CodeCount": {
+        "additionalProperties": false,
+        "description": "Occurrences, mean per study, and studies with at least one.",
+        "properties": {
+          "per_study": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Study"
+          },
+          "studies": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "per_study",
+          "studies"
+        ],
+        "title": "CodeCount",
+        "type": "object"
+      },
+      "Conflict": {
+        "additionalProperties": false,
+        "properties": {
+          "entry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Entry Ids",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConflictStatus"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry_ids",
+          "type",
+          "status"
+        ],
+        "title": "Conflict",
+        "type": "object"
+      },
+      "ConflictChange": {
+        "additionalProperties": false,
+        "description": "Conflicts have no ID; they are matched by position.",
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/Conflict"
+          },
+          "before": {
+            "$ref": "#/components/schemas/Conflict"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "before",
+          "after"
+        ],
+        "title": "ConflictChange",
+        "type": "object"
+      },
+      "ConflictCount": {
+        "additionalProperties": false,
+        "properties": {
+          "by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Status",
+            "type": "object"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "by_status"
+        ],
+        "title": "ConflictCount",
+        "type": "object"
+      },
+      "ConflictStatus": {
+        "enum": [
+          "open",
+          "resolved",
+          "downgraded"
+        ],
+        "title": "ConflictStatus",
+        "type": "string"
+      },
+      "CyclePolicy": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_cycles": {
+            "title": "Allow Cycles",
+            "type": "boolean"
+          },
+          "max_revisits_per_node": {
+            "minimum": 0.0,
+            "title": "Max Revisits Per Node",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allow_cycles",
+          "max_revisits_per_node"
+        ],
+        "title": "CyclePolicy",
+        "type": "object"
+      },
+      "DecideNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "DECIDE",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "DecideNode",
+        "type": "object"
+      },
+      "DecisionRecord": {
+        "additionalProperties": false,
+        "description": "Per-decision log.",
+        "properties": {
+          "adherence": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adherence"
+          },
+          "admissible": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Admissible",
+            "type": "array"
+          },
+          "advice_text": {
+            "title": "Advice Text",
+            "type": "string"
+          },
+          "attempt": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
+          "chosen_action": {
+            "title": "Chosen Action",
+            "type": "string"
+          },
+          "decision_node": {
+            "title": "Decision Node",
+            "type": "string"
+          },
+          "discarded": {
+            "title": "Discarded",
+            "type": "boolean"
+          },
+          "guidance_input_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guidance Input Hash"
+          },
+          "log_schema": {
+            "default": 2,
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Log Schema",
+            "type": "integer"
+          },
+          "logged_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logged At"
+          },
+          "record_type": {
+            "const": "decision",
+            "default": "decision",
+            "title": "Record Type",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "step": {
+            "minimum": 0.0,
+            "title": "Step",
+            "type": "integer"
+          },
+          "study_hash": {
+            "title": "Study Hash",
+            "type": "string"
+          },
+          "suggested_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Action"
+          }
+        },
+        "required": [
+          "run_id",
+          "study_hash",
+          "step",
+          "decision_node",
+          "admissible",
+          "guidance_input_hash",
+          "advice_text",
+          "suggested_action",
+          "chosen_action",
+          "adherence",
+          "discarded"
+        ],
+        "title": "DecisionRecord",
+        "type": "object"
+      },
+      "DecodingParams": {
+        "additionalProperties": false,
+        "properties": {
+          "max_new_tokens": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max New Tokens"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "temperature": {
+            "minimum": 0.0,
+            "title": "Temperature",
+            "type": "number"
+          }
+        },
+        "required": [
+          "temperature"
+        ],
+        "title": "DecodingParams",
+        "type": "object"
+      },
+      "Derived": {
+        "additionalProperties": false,
+        "properties": {
+          "study_normal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudyNormal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "Derived",
+        "type": "object"
+      },
+      "DerivedChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/Derived"
+          },
+          "before": {
+            "$ref": "#/components/schemas/Derived"
+          }
+        },
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "DerivedChange",
+        "type": "object"
+      },
+      "Edge": {
+        "additionalProperties": false,
+        "properties": {
+          "condition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guidance"
+          },
+          "pitfalls": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pitfalls"
+          },
+          "relation": {
+            "title": "Relation",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "relation"
+        ],
+        "title": "Edge",
+        "type": "object"
+      },
+      "EdgeChange": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "index",
+          "changes"
+        ],
+        "title": "EdgeChange",
+        "type": "object"
+      },
+      "EdgeEntry": {
+        "additionalProperties": false,
+        "description": "An edge with its match key: the `index`-th edge from `source` to `target`.",
+        "properties": {
+          "edge": {
+            "$ref": "#/components/schemas/Edge"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "index",
+          "edge"
+        ],
+        "title": "EdgeEntry",
+        "type": "object"
+      },
+      "EndNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "END",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "EndNode",
+        "type": "object"
+      },
+      "EntryChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/EvidenceEntry"
+          },
+          "before": {
+            "$ref": "#/components/schemas/EvidenceEntry"
+          },
+          "entry_id": {
+            "title": "Entry Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry_id",
+          "before",
+          "after"
+        ],
+        "title": "EntryChange",
+        "type": "object"
+      },
+      "EvidenceEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "assertion": {
+            "$ref": "#/components/schemas/Assertion"
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id"
+          },
+          "concept": {
+            "title": "Concept",
+            "type": "string"
+          },
+          "derived_from": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Derived From",
+            "type": "array"
+          },
+          "entry_id": {
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "other_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Text"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "source_node": {
+            "title": "Source Node",
+            "type": "string"
+          },
+          "support": {
+            "items": {
+              "$ref": "#/components/schemas/Support"
+            },
+            "title": "Support",
+            "type": "array"
+          },
+          "zone": {
+            "$ref": "#/components/schemas/Zone"
+          }
+        },
+        "required": [
+          "entry_id",
+          "concept",
+          "assertion",
+          "side",
+          "zone",
+          "severity",
+          "region",
+          "source_node",
+          "input"
+        ],
+        "title": "EvidenceEntry",
+        "type": "object"
+      },
+      "FailureAdded": {
+        "additionalProperties": false,
+        "description": "`at` is the record's position in the failure list after the step (the recovered-rerun\n`system_fail` is inserted first, decision 0007; every other record is appended).",
+        "properties": {
+          "at": {
+            "minimum": 0.0,
+            "title": "At",
+            "type": "integer"
+          },
+          "record": {
+            "$ref": "#/components/schemas/FailureRecord"
+          }
+        },
+        "required": [
+          "at",
+          "record"
+        ],
+        "title": "FailureAdded",
+        "type": "object"
+      },
+      "FailureCode": {
+        "description": "Failure log codes (spec §5.2 \"Logged as\", §5.5 FINAL_CHECK).",
+        "enum": [
+          "parse_fail",
+          "concept_unmapped",
+          "refused",
+          "invalid_choice",
+          "guidance_fail",
+          "advice_discarded",
+          "budget_floor",
+          "forced_template",
+          "system_fail",
+          "unsupported_negative",
+          "contradiction_unresolved"
+        ],
+        "title": "FailureCode",
+        "type": "string"
+      },
+      "FailureRecord": {
+        "additionalProperties": false,
+        "description": "One §5.2 failure, \"logged as\" `code` (decision 0007). `node_id` is None for a\nstudy-level failure (e.g. `system_fail` after the rerun). `cause` is set for\n`forced_template` (a `ForcedTemplateCause` value, decision 0011) and None otherwise.",
+        "properties": {
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "code": {
+            "$ref": "#/components/schemas/FailureCode"
+          },
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "step": {
+            "minimum": 0.0,
+            "title": "Step",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "node_id",
+          "code"
+        ],
+        "title": "FailureRecord",
+        "type": "object"
+      },
+      "FieldChange": {
+        "additionalProperties": false,
+        "description": "One field that differs, with its JSON values; a field missing on one side is None.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "new": {
+            "title": "New"
+          },
+          "old": {
+            "title": "Old"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "title": "FieldChange",
+        "type": "object"
+      },
+      "FinalCheckNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "FINAL_CHECK",
+            "title": "Type",
+            "type": "string"
+          },
+          "variant": {
+            "title": "Variant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "variant"
+        ],
+        "title": "FinalCheckNode",
+        "type": "object"
+      },
+      "FinalCheckResult": {
+        "additionalProperties": false,
+        "description": "Per-check pass/fail; None = check not run (e.g., laterality in variant F3).",
+        "properties": {
+          "contradiction": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contradiction"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
+          },
+          "laterality": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Laterality"
+          },
+          "negative_provenance": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Provenance"
+          },
+          "traceability": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Traceability"
+          }
+        },
+        "title": "FinalCheckResult",
+        "type": "object"
+      },
+      "GenerateReportNode": {
+        "additionalProperties": false,
+        "description": "No input field: the writer reads the evidence record only (I3).",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "GENERATE_REPORT",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "GenerateReportNode",
+        "type": "object"
+      },
+      "Graph": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
+          "coverage_list": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Coverage List",
+            "type": "array"
+          },
+          "cycle_policy": {
+            "$ref": "#/components/schemas/CyclePolicy"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "ASSESS_REGION": "#/components/schemas/AssessRegionNode",
+                  "DECIDE": "#/components/schemas/DecideNode",
+                  "END": "#/components/schemas/EndNode",
+                  "FINAL_CHECK": "#/components/schemas/FinalCheckNode",
+                  "GENERATE_REPORT": "#/components/schemas/GenerateReportNode",
+                  "PROBE": "#/components/schemas/ProbeNode",
+                  "QUALITY_CHECK": "#/components/schemas/QualityCheckNode",
+                  "RECORD": "#/components/schemas/RecordNode",
+                  "SECOND_READ": "#/components/schemas/SecondReadNode",
+                  "START": "#/components/schemas/StartNode",
+                  "VERIFY_EVIDENCE": "#/components/schemas/VerifyEvidenceNode",
+                  "ZOOM": "#/components/schemas/ZoomNode"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/StartNode"
+                },
+                {
+                  "$ref": "#/components/schemas/EndNode"
+                },
+                {
+                  "$ref": "#/components/schemas/QualityCheckNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AssessRegionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/DecideNode"
+                },
+                {
+                  "$ref": "#/components/schemas/ZoomNode"
+                },
+                {
+                  "$ref": "#/components/schemas/SecondReadNode"
+                },
+                {
+                  "$ref": "#/components/schemas/ProbeNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RecordNode"
+                },
+                {
+                  "$ref": "#/components/schemas/VerifyEvidenceNode"
+                },
+                {
+                  "$ref": "#/components/schemas/GenerateReportNode"
+                },
+                {
+                  "$ref": "#/components/schemas/FinalCheckNode"
+                }
+              ]
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "schema_version": {
+            "const": "1.1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "vocabulary_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocabulary Sha256"
+          },
+          "vocabulary_version": {
+            "title": "Vocabulary Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "graph_id",
+          "parent_id",
+          "schema_version",
+          "vocabulary_version",
+          "cycle_policy",
+          "coverage_list",
+          "budget",
+          "nodes",
+          "edges"
+        ],
+        "title": "Graph",
+        "type": "object"
+      },
+      "GraphDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/Graph"
+          },
+          "header": {
+            "$ref": "#/components/schemas/GraphHeader"
+          }
+        },
+        "required": [
+          "header",
+          "graph"
+        ],
+        "title": "GraphDetail",
+        "type": "object"
+      },
+      "GraphDiff": {
+        "additionalProperties": false,
+        "description": "What `render_diff` renders, as data.",
+        "properties": {
+          "edges_added": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeEntry"
+            },
+            "title": "Edges Added",
+            "type": "array"
+          },
+          "edges_changed": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeChange"
+            },
+            "title": "Edges Changed",
+            "type": "array"
+          },
+          "edges_removed": {
+            "items": {
+              "$ref": "#/components/schemas/EdgeEntry"
+            },
+            "title": "Edges Removed",
+            "type": "array"
+          },
+          "graph_fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Graph Fields",
+            "type": "array"
+          },
+          "new_id": {
+            "title": "New Id",
+            "type": "string"
+          },
+          "node_order_changed": {
+            "title": "Node Order Changed",
+            "type": "boolean"
+          },
+          "nodes_added": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "ASSESS_REGION": "#/components/schemas/AssessRegionNode",
+                  "DECIDE": "#/components/schemas/DecideNode",
+                  "END": "#/components/schemas/EndNode",
+                  "FINAL_CHECK": "#/components/schemas/FinalCheckNode",
+                  "GENERATE_REPORT": "#/components/schemas/GenerateReportNode",
+                  "PROBE": "#/components/schemas/ProbeNode",
+                  "QUALITY_CHECK": "#/components/schemas/QualityCheckNode",
+                  "RECORD": "#/components/schemas/RecordNode",
+                  "SECOND_READ": "#/components/schemas/SecondReadNode",
+                  "START": "#/components/schemas/StartNode",
+                  "VERIFY_EVIDENCE": "#/components/schemas/VerifyEvidenceNode",
+                  "ZOOM": "#/components/schemas/ZoomNode"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/StartNode"
+                },
+                {
+                  "$ref": "#/components/schemas/EndNode"
+                },
+                {
+                  "$ref": "#/components/schemas/QualityCheckNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AssessRegionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/DecideNode"
+                },
+                {
+                  "$ref": "#/components/schemas/ZoomNode"
+                },
+                {
+                  "$ref": "#/components/schemas/SecondReadNode"
+                },
+                {
+                  "$ref": "#/components/schemas/ProbeNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RecordNode"
+                },
+                {
+                  "$ref": "#/components/schemas/VerifyEvidenceNode"
+                },
+                {
+                  "$ref": "#/components/schemas/GenerateReportNode"
+                },
+                {
+                  "$ref": "#/components/schemas/FinalCheckNode"
+                }
+              ]
+            },
+            "title": "Nodes Added",
+            "type": "array"
+          },
+          "nodes_changed": {
+            "items": {
+              "$ref": "#/components/schemas/NodeChange"
+            },
+            "title": "Nodes Changed",
+            "type": "array"
+          },
+          "nodes_removed": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "ASSESS_REGION": "#/components/schemas/AssessRegionNode",
+                  "DECIDE": "#/components/schemas/DecideNode",
+                  "END": "#/components/schemas/EndNode",
+                  "FINAL_CHECK": "#/components/schemas/FinalCheckNode",
+                  "GENERATE_REPORT": "#/components/schemas/GenerateReportNode",
+                  "PROBE": "#/components/schemas/ProbeNode",
+                  "QUALITY_CHECK": "#/components/schemas/QualityCheckNode",
+                  "RECORD": "#/components/schemas/RecordNode",
+                  "SECOND_READ": "#/components/schemas/SecondReadNode",
+                  "START": "#/components/schemas/StartNode",
+                  "VERIFY_EVIDENCE": "#/components/schemas/VerifyEvidenceNode",
+                  "ZOOM": "#/components/schemas/ZoomNode"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/StartNode"
+                },
+                {
+                  "$ref": "#/components/schemas/EndNode"
+                },
+                {
+                  "$ref": "#/components/schemas/QualityCheckNode"
+                },
+                {
+                  "$ref": "#/components/schemas/AssessRegionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/DecideNode"
+                },
+                {
+                  "$ref": "#/components/schemas/ZoomNode"
+                },
+                {
+                  "$ref": "#/components/schemas/SecondReadNode"
+                },
+                {
+                  "$ref": "#/components/schemas/ProbeNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RecordNode"
+                },
+                {
+                  "$ref": "#/components/schemas/VerifyEvidenceNode"
+                },
+                {
+                  "$ref": "#/components/schemas/GenerateReportNode"
+                },
+                {
+                  "$ref": "#/components/schemas/FinalCheckNode"
+                }
+              ]
+            },
+            "title": "Nodes Removed",
+            "type": "array"
+          },
+          "old_id": {
+            "title": "Old Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "old_id",
+          "new_id",
+          "graph_fields",
+          "nodes_added",
+          "nodes_removed",
+          "nodes_changed",
+          "node_order_changed",
+          "edges_added",
+          "edges_removed",
+          "edges_changed"
+        ],
+        "title": "GraphDiff",
+        "type": "object"
+      },
+      "GraphHeader": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
+          "coverage_list": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Coverage List",
+            "type": "array"
+          },
+          "cycle_policy": {
+            "$ref": "#/components/schemas/CyclePolicy"
+          },
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GraphStatus"
+          },
+          "vocabulary_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocabulary Sha256"
+          },
+          "vocabulary_version": {
+            "title": "Vocabulary Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "graph_id",
+          "parent_id",
+          "sha256",
+          "status",
+          "schema_version",
+          "vocabulary_version",
+          "vocabulary_sha256",
+          "cycle_policy",
+          "budget",
+          "coverage_list"
+        ],
+        "title": "GraphHeader",
+        "type": "object"
+      },
+      "GraphList": {
+        "additionalProperties": false,
+        "description": "The registry index (decision 0008), sorted by graph ID.",
+        "properties": {
+          "graphs": {
+            "items": {
+              "$ref": "#/components/schemas/RegistryEntry"
+            },
+            "title": "Graphs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "graphs"
+        ],
+        "title": "GraphList",
+        "type": "object"
+      },
+      "GraphStatus": {
+        "enum": [
+          "draft",
+          "frozen"
+        ],
+        "title": "GraphStatus",
+        "type": "string"
+      },
+      "GroupKey": {
+        "additionalProperties": false,
+        "properties": {
+          "arm": {
+            "$ref": "#/components/schemas/Arm"
+          },
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "arm",
+          "graph_id"
+        ],
+        "title": "GroupKey",
+        "type": "object"
+      },
+      "GroupMeasures": {
+        "additionalProperties": false,
+        "properties": {
+          "advice_adherence": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "calls_per_study": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "certainty_mismatch": {
+            "$ref": "#/components/schemas/CodeCount"
+          },
+          "conflicts_advisory": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ConflictCount"
+            },
+            "title": "Conflicts Advisory",
+            "type": "object"
+          },
+          "conflicts_handled": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ConflictCount"
+            },
+            "title": "Conflicts Handled",
+            "type": "object"
+          },
+          "discarded_advice": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "failures_by_code": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CodeCount"
+            },
+            "title": "Failures By Code",
+            "type": "object"
+          },
+          "forced_template_by_cause": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CodeCount"
+            },
+            "title": "Forced Template By Cause",
+            "type": "object"
+          },
+          "gpu_seconds_per_study": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "key": {
+            "$ref": "#/components/schemas/GroupKey"
+          },
+          "latency_s_per_study": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "limitation_sentence_rate": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "limitation_sentences_per_study": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "n_studies": {
+            "title": "N Studies",
+            "type": "integer"
+          },
+          "not_assessed_by_region": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Rate"
+            },
+            "title": "Not Assessed By Region",
+            "type": "object"
+          },
+          "other_rate": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "per_node": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NodeCost"
+            },
+            "title": "Per Node",
+            "type": "object"
+          },
+          "region_coverage": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "report_sentences": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "report_words": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "studies_with_other": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "studies_with_unanswered": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "study_normal": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Study Normal",
+            "type": "object"
+          },
+          "tokens_in_per_study": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "tokens_out_per_study": {
+            "$ref": "#/components/schemas/Stats"
+          },
+          "traceability_structural": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "traceability_verified": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "unanswered_pertinent_negatives": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "n_studies",
+          "region_coverage",
+          "not_assessed_by_region",
+          "limitation_sentence_rate",
+          "limitation_sentences_per_study",
+          "traceability_structural",
+          "traceability_verified",
+          "other_rate",
+          "studies_with_other",
+          "unanswered_pertinent_negatives",
+          "studies_with_unanswered",
+          "failures_by_code",
+          "forced_template_by_cause",
+          "certainty_mismatch",
+          "conflicts_advisory",
+          "conflicts_handled",
+          "advice_adherence",
+          "discarded_advice",
+          "calls_per_study",
+          "tokens_in_per_study",
+          "tokens_out_per_study",
+          "latency_s_per_study",
+          "gpu_seconds_per_study",
+          "per_node",
+          "report_words",
+          "report_sentences",
+          "study_normal"
+        ],
+        "title": "GroupMeasures",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "LogProblem": {
+        "additionalProperties": false,
+        "description": "A tolerated problem in a run directory (a truncated last line).",
+        "properties": {
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "line",
+          "message"
+        ],
+        "title": "LogProblem",
+        "type": "object"
+      },
+      "MeasureSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "backend_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackendKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupMeasures"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "log_schema": {
+            "const": 1,
+            "default": 1,
+            "title": "Log Schema",
+            "type": "integer"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/LogProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "vocabulary_checked": {
+            "title": "Vocabulary Checked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "run_id",
+          "vocabulary_checked",
+          "problems",
+          "groups"
+        ],
+        "title": "MeasureSummary",
+        "type": "object"
+      },
+      "Meta": {
+        "additionalProperties": false,
+        "properties": {
+          "api_version": {
+            "title": "Api Version",
+            "type": "string"
+          },
+          "app_version": {
+            "title": "App Version",
+            "type": "string"
+          },
+          "code_version": {
+            "title": "Code Version",
+            "type": "string"
+          },
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "vocabulary_sha256": {
+            "title": "Vocabulary Sha256",
+            "type": "string"
+          },
+          "vocabulary_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocabulary Version"
+          }
+        },
+        "required": [
+          "api_version",
+          "app_version",
+          "code_version",
+          "vocabulary_version",
+          "vocabulary_sha256",
+          "disclaimer"
+        ],
+        "title": "Meta",
+        "type": "object"
+      },
+      "NodeChange": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "changes"
+        ],
+        "title": "NodeChange",
+        "type": "object"
+      },
+      "NodeCost": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "calls_per_study": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calls Per Study"
+          },
+          "latency_s": {
+            "title": "Latency S",
+            "type": "number"
+          },
+          "tokens_in": {
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "tokens_in",
+          "tokens_out",
+          "latency_s",
+          "calls_per_study"
+        ],
+        "title": "NodeCost",
+        "type": "object"
+      },
+      "NodeType": {
+        "description": "Node library (spec §3.2).",
+        "enum": [
+          "START",
+          "END",
+          "QUALITY_CHECK",
+          "ASSESS_REGION",
+          "DECIDE",
+          "ZOOM",
+          "SECOND_READ",
+          "PROBE",
+          "RECORD",
+          "VERIFY_EVIDENCE",
+          "GENERATE_REPORT",
+          "FINAL_CHECK"
+        ],
+        "title": "NodeType",
+        "type": "string"
+      },
+      "Outcome": {
+        "description": "Node run outcome (spec §4.2).",
+        "enum": [
+          "ok",
+          "parse_fail",
+          "refused",
+          "budget_exhausted",
+          "error"
+        ],
+        "title": "Outcome",
+        "type": "string"
+      },
+      "PathStep": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "step": {
+            "minimum": 0.0,
+            "title": "Step",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "node_id",
+          "outcome"
+        ],
+        "title": "PathStep",
+        "type": "object"
+      },
+      "ProbeNode": {
+        "additionalProperties": false,
+        "properties": {
+          "concept": {
+            "title": "Concept",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "k": {
+            "minimum": 1.0,
+            "title": "K",
+            "type": "integer"
+          },
+          "type": {
+            "const": "PROBE",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "concept",
+          "k"
+        ],
+        "title": "ProbeNode",
+        "type": "object"
+      },
+      "Quality": {
+        "additionalProperties": false,
+        "properties": {
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "inspiration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inspiration"
+          },
+          "penetration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Penetration"
+          },
+          "projection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projection"
+          },
+          "rotation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotation"
+          }
+        },
+        "title": "Quality",
+        "type": "object"
+      },
+      "QualityChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/Quality"
+          },
+          "before": {
+            "$ref": "#/components/schemas/Quality"
+          }
+        },
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "QualityChange",
+        "type": "object"
+      },
+      "QualityCheckNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "QUALITY_CHECK",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "QualityCheckNode",
+        "type": "object"
+      },
+      "Rate": {
+        "additionalProperties": false,
+        "properties": {
+          "denominator": {
+            "title": "Denominator",
+            "type": "integer"
+          },
+          "numerator": {
+            "title": "Numerator",
+            "type": "integer"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "numerator",
+          "denominator",
+          "value"
+        ],
+        "title": "Rate",
+        "type": "object"
+      },
+      "RecordNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "RECORD",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "RecordNode",
+        "type": "object"
+      },
+      "RegionChange": {
+        "additionalProperties": false,
+        "description": "`before` None: the region was added (after the others); `after` None: removed.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          }
+        },
+        "required": [
+          "region",
+          "before",
+          "after"
+        ],
+        "title": "RegionChange",
+        "type": "object"
+      },
+      "RegionState": {
+        "additionalProperties": false,
+        "properties": {
+          "n_calls": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "N Calls",
+            "type": "integer"
+          },
+          "not_assessed_concepts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Assessed Concepts",
+            "type": "array"
+          },
+          "queried_concepts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Queried Concepts",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RegionStatus"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "RegionState",
+        "type": "object"
+      },
+      "RegionStatus": {
+        "description": "Region assessment status (spec §4.1; vocab `enums.region_status`).",
+        "enum": [
+          "pending",
+          "assessed",
+          "not_assessed"
+        ],
+        "title": "RegionStatus",
+        "type": "string"
+      },
+      "RegistryEntry": {
+        "additionalProperties": false,
+        "description": "One index row. Status lives only here, so freezing never changes a graph's hash.",
+        "properties": {
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GraphStatus"
+          },
+          "vocabulary_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocabulary Sha256"
+          },
+          "vocabulary_version": {
+            "title": "Vocabulary Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "graph_id",
+          "parent_id",
+          "sha256",
+          "vocabulary_version",
+          "vocabulary_sha256",
+          "status"
+        ],
+        "title": "RegistryEntry",
+        "type": "object"
+      },
+      "Report": {
+        "additionalProperties": false,
+        "properties": {
+          "final_check": {
+            "$ref": "#/components/schemas/FinalCheckResult"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/ReportSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "text",
+          "version"
+        ],
+        "title": "Report",
+        "type": "object"
+      },
+      "ReportChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Report"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Report"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "ReportChange",
+        "type": "object"
+      },
+      "ReportSentence": {
+        "additionalProperties": false,
+        "properties": {
+          "entry_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Entry Ids",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SentenceKind"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "kind"
+        ],
+        "title": "ReportSentence",
+        "type": "object"
+      },
+      "ReportVersionsChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            },
+            "title": "After",
+            "type": "array"
+          },
+          "before": {
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            },
+            "title": "Before",
+            "type": "array"
+          }
+        },
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "ReportVersionsChange",
+        "type": "object"
+      },
+      "RunDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "backend_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackendKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/RunManifest"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/LogProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "run": {
+            "title": "Run",
+            "type": "string"
+          },
+          "simulated": {
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "steps_available": {
+            "title": "Steps Available",
+            "type": "boolean"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/MeasureSummary"
+          }
+        },
+        "required": [
+          "run",
+          "manifest",
+          "backend_kind",
+          "simulated",
+          "steps_available",
+          "problems",
+          "summary"
+        ],
+        "title": "RunDetail",
+        "type": "object"
+      },
+      "RunList": {
+        "additionalProperties": false,
+        "properties": {
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RunListItem"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs"
+        ],
+        "title": "RunList",
+        "type": "object"
+      },
+      "RunListItem": {
+        "additionalProperties": false,
+        "description": "One run folder. Manifest fields are None when the run cannot be read (`error`).",
+        "properties": {
+          "arm": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Arm"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "backend_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackendKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "code_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Version"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "graph_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Graph Id"
+          },
+          "graph_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Graph Sha256"
+          },
+          "log_schema": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Schema"
+          },
+          "n_studies": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Studies"
+          },
+          "problems": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LogProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "run": {
+            "title": "Run",
+            "type": "string"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "simulated": {
+            "default": false,
+            "title": "Simulated",
+            "type": "boolean"
+          },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Split"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "steps_available": {
+            "default": false,
+            "title": "Steps Available",
+            "type": "boolean"
+          },
+          "vocabulary_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocabulary Sha256"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "title": "RunListItem",
+        "type": "object"
+      },
+      "RunManifest": {
+        "additionalProperties": false,
+        "description": "One per run directory (§12.3, §12.4). `code_version` is passed in by the caller: the\ntracer never runs git. `node_types` maps node IDs to types for per-node measures.",
+        "properties": {
+          "arm": {
+            "$ref": "#/components/schemas/Arm"
+          },
+          "code_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code Version"
+          },
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "graph_sha256": {
+            "title": "Graph Sha256",
+            "type": "string"
+          },
+          "log_schema": {
+            "default": 2,
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Log Schema",
+            "type": "integer"
+          },
+          "node_types": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NodeType"
+            },
+            "title": "Node Types",
+            "type": "object"
+          },
+          "record_type": {
+            "const": "manifest",
+            "default": "manifest",
+            "title": "Record Type",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "split": {
+            "$ref": "#/components/schemas/Split"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "vocabulary_sha256": {
+            "title": "Vocabulary Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "arm",
+          "split",
+          "graph_id",
+          "graph_sha256",
+          "vocabulary_sha256"
+        ],
+        "title": "RunManifest",
+        "type": "object"
+      },
+      "SecondReadNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "SECOND_READ",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "SecondReadNode",
+        "type": "object"
+      },
+      "SentenceKind": {
+        "enum": [
+          "finding",
+          "negative",
+          "limitation"
+        ],
+        "title": "SentenceKind",
+        "type": "string"
+      },
+      "Side": {
+        "description": "Patient side (spec §4.1; vocab `enums.side`).",
+        "enum": [
+          "right",
+          "left",
+          "bilateral",
+          "midline",
+          "n/a"
+        ],
+        "title": "Side",
+        "type": "string"
+      },
+      "Split": {
+        "description": "Data splits (spec §8.4; DEV and VAL are drawn from POOL per run, §7.1).",
+        "enum": [
+          "PILOT",
+          "TEST",
+          "CONFIRM",
+          "POOL",
+          "DEV",
+          "VAL"
+        ],
+        "title": "Split",
+        "type": "string"
+      },
+      "StartNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "START",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "StartNode",
+        "type": "object"
+      },
+      "State": {
+        "additionalProperties": false,
+        "properties": {
+          "arm": {
+            "$ref": "#/components/schemas/Arm"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/BudgetUsage"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "crops": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Crops",
+            "type": "object"
+          },
+          "derived": {
+            "$ref": "#/components/schemas/Derived"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceEntry"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/FailureRecord"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "image_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Ref"
+          },
+          "path": {
+            "items": {
+              "$ref": "#/components/schemas/PathStep"
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/Quality"
+          },
+          "regions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RegionState"
+            },
+            "title": "Regions",
+            "type": "object"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Report"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report_versions": {
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            },
+            "title": "Report Versions",
+            "type": "array"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run"
+          },
+          "split": {
+            "$ref": "#/components/schemas/Split"
+          },
+          "study_id": {
+            "title": "Study Id",
+            "type": "string"
+          },
+          "vocabulary_version": {
+            "title": "Vocabulary Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "study_id",
+          "split",
+          "arm",
+          "graph_id",
+          "vocabulary_version"
+        ],
+        "title": "State",
+        "type": "object"
+      },
+      "StateDelta": {
+        "additionalProperties": false,
+        "description": "Every change one step made. `budget` is the snapshot after the step (calls used and\nreserved, tokens); the other fields are empty or None when nothing changed.",
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/BudgetUsage"
+          },
+          "conflicts_added": {
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            },
+            "title": "Conflicts Added",
+            "type": "array"
+          },
+          "conflicts_updated": {
+            "items": {
+              "$ref": "#/components/schemas/ConflictChange"
+            },
+            "title": "Conflicts Updated",
+            "type": "array"
+          },
+          "derived": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DerivedChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_added": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceEntry"
+            },
+            "title": "Evidence Added",
+            "type": "array"
+          },
+          "evidence_changed": {
+            "items": {
+              "$ref": "#/components/schemas/EntryChange"
+            },
+            "title": "Evidence Changed",
+            "type": "array"
+          },
+          "evidence_removed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Removed",
+            "type": "array"
+          },
+          "failures_added": {
+            "items": {
+              "$ref": "#/components/schemas/FailureAdded"
+            },
+            "title": "Failures Added",
+            "type": "array"
+          },
+          "path_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PathStep"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualityChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regions_changed": {
+            "items": {
+              "$ref": "#/components/schemas/RegionChange"
+            },
+            "title": "Regions Changed",
+            "type": "array"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report_versions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportVersionsChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "budget"
+        ],
+        "title": "StateDelta",
+        "type": "object"
+      },
+      "Stats": {
+        "additionalProperties": false,
+        "description": "Over studies: n values, their total, mean, median and maximum (None when n is 0).",
+        "properties": {
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "n",
+          "total",
+          "mean",
+          "median",
+          "max"
+        ],
+        "title": "Stats",
+        "type": "object"
+      },
+      "StepKind": {
+        "enum": [
+          "study_start",
+          "node",
+          "study_end"
+        ],
+        "title": "StepKind",
+        "type": "string"
+      },
+      "StepRecord": {
+        "additionalProperties": false,
+        "description": "Per-step log (decision 0013), joined to calls and decisions by study, attempt and\nstep.\n\n- `study_start` opens every attempt and carries the full `initial_state`.\n- `node` is one executed step: every change from the start of that node to the start of\n  the next node or the end of the attempt, including the executor's bookkeeping for it\n  (a region marked not_assessed after a failed read, a refused triggered check, the\n  forced template, `study_normal`). A failure's own `step` says where it is logged.\n- `study_end`, once per study after its last attempt: the changes made outside any\n  step (the recovered-rerun `system_fail`, the empty report after two failed attempts,\n  §5.2, and what a node changed before it failed).\n\n`calls_used` is the study's calls so far in this attempt. `budget_remaining` is exactly\n`max_calls - calls_used`; the reserve for guaranteed steps is `delta.budget.calls_reserved`.",
+        "properties": {
+          "attempt": {
+            "minimum": 1.0,
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "budget_remaining": {
+            "title": "Budget Remaining",
+            "type": "integer"
+          },
+          "calls_used": {
+            "minimum": 0.0,
+            "title": "Calls Used",
+            "type": "integer"
+          },
+          "delta": {
+            "$ref": "#/components/schemas/StateDelta"
+          },
+          "initial_state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/State"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StepKind"
+          },
+          "log_schema": {
+            "const": 2,
+            "default": 2,
+            "title": "Log Schema",
+            "type": "integer"
+          },
+          "logged_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logged At"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Outcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "record_type": {
+            "const": "step",
+            "default": "step",
+            "title": "Record Type",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "step": {
+            "minimum": 0.0,
+            "title": "Step",
+            "type": "integer"
+          },
+          "study_hash": {
+            "title": "Study Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "study_hash",
+          "attempt",
+          "kind",
+          "step",
+          "node_id",
+          "outcome",
+          "calls_used",
+          "budget_remaining",
+          "delta"
+        ],
+        "title": "StepRecord",
+        "type": "object"
+      },
+      "StepView": {
+        "additionalProperties": false,
+        "description": "One step record with the calls and decisions it made, and the state after it.\n\nStep records are keyed by (attempt, kind, step): study_start, node and study_end records\nshare step numbers, and a rerun repeats them. Calls join on (attempt, step) to the node\nrecord of their node; decisions on (attempt, step, DECIDE node). Decisions from logs\nwritten before they carried `attempt` join in log order (both files are\nchronological).",
+        "properties": {
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/CallRecord"
+            },
+            "title": "Calls",
+            "type": "array"
+          },
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionRecord"
+            },
+            "title": "Decisions",
+            "type": "array"
+          },
+          "record": {
+            "$ref": "#/components/schemas/StepRecord"
+          },
+          "state_after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/State"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "record",
+          "calls",
+          "decisions",
+          "state_after"
+        ],
+        "title": "StepView",
+        "type": "object"
+      },
+      "StudyList": {
+        "additionalProperties": false,
+        "properties": {
+          "run": {
+            "title": "Run",
+            "type": "string"
+          },
+          "studies": {
+            "items": {
+              "$ref": "#/components/schemas/StudyOverview"
+            },
+            "title": "Studies",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run",
+          "studies"
+        ],
+        "title": "StudyList",
+        "type": "object"
+      },
+      "StudyNormal": {
+        "description": "Derived replacement for \"No Finding\" (spec §4.5 hard rule 4, D5).",
+        "enum": [
+          "true",
+          "false",
+          "undetermined"
+        ],
+        "title": "StudyNormal",
+        "type": "string"
+      },
+      "StudyOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempts"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "failure_codes": {
+            "items": {
+              "$ref": "#/components/schemas/FailureCode"
+            },
+            "title": "Failure Codes",
+            "type": "array"
+          },
+          "final_outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Outcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "path_steps": {
+            "title": "Path Steps",
+            "type": "integer"
+          },
+          "regions_assessed": {
+            "title": "Regions Assessed",
+            "type": "integer"
+          },
+          "regions_not_assessed": {
+            "title": "Regions Not Assessed",
+            "type": "integer"
+          },
+          "report_sentences": {
+            "title": "Report Sentences",
+            "type": "integer"
+          },
+          "study_hash": {
+            "title": "Study Hash",
+            "type": "string"
+          },
+          "study_normal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudyNormal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "study_hash",
+          "graph_id",
+          "final_outcome",
+          "path_steps",
+          "attempts",
+          "failure_codes",
+          "regions_assessed",
+          "regions_not_assessed",
+          "study_normal",
+          "report_sentences",
+          "calls"
+        ],
+        "title": "StudyOverview",
+        "type": "object"
+      },
+      "StudyRecord": {
+        "additionalProperties": false,
+        "description": "Per-study log.",
+        "properties": {
+          "arm": {
+            "$ref": "#/components/schemas/Arm"
+          },
+          "final_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FinalCheckResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "final_state": {
+            "$ref": "#/components/schemas/State"
+          },
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "log_schema": {
+            "default": 2,
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Log Schema",
+            "type": "integer"
+          },
+          "logged_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logged At"
+          },
+          "path": {
+            "items": {
+              "$ref": "#/components/schemas/PathStep"
+            },
+            "title": "Path",
+            "type": "array"
+          },
+          "record_type": {
+            "const": "study",
+            "default": "study",
+            "title": "Record Type",
+            "type": "string"
+          },
+          "report_versions": {
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            },
+            "title": "Report Versions",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "split": {
+            "$ref": "#/components/schemas/Split"
+          },
+          "study_hash": {
+            "title": "Study Hash",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/StudyTotals"
+          }
+        },
+        "required": [
+          "run_id",
+          "study_hash",
+          "arm",
+          "split",
+          "graph_id",
+          "final_state",
+          "path",
+          "report_versions",
+          "final_check",
+          "totals"
+        ],
+        "title": "StudyRecord",
+        "type": "object"
+      },
+      "StudySteps": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "final_attempt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Attempt"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "replay_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Error"
+          },
+          "replay_matches_final": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay Matches Final"
+          },
+          "run": {
+            "title": "Run",
+            "type": "string"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StepView"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "study_hash": {
+            "title": "Study Hash",
+            "type": "string"
+          },
+          "unjoined_calls": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CallRecord"
+            },
+            "title": "Unjoined Calls",
+            "type": "array"
+          },
+          "unjoined_decisions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DecisionRecord"
+            },
+            "title": "Unjoined Decisions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run",
+          "study_hash",
+          "available"
+        ],
+        "title": "StudySteps",
+        "type": "object"
+      },
+      "StudyTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "minimum": 0.0,
+            "title": "Calls",
+            "type": "integer"
+          },
+          "gpu_seconds": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Seconds"
+          },
+          "latency_s": {
+            "minimum": 0.0,
+            "title": "Latency S",
+            "type": "number"
+          },
+          "tokens_in": {
+            "minimum": 0.0,
+            "title": "Tokens In",
+            "type": "integer"
+          },
+          "tokens_out": {
+            "minimum": 0.0,
+            "title": "Tokens Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "tokens_in",
+          "tokens_out",
+          "latency_s",
+          "gpu_seconds"
+        ],
+        "title": "StudyTotals",
+        "type": "object"
+      },
+      "Support": {
+        "additionalProperties": false,
+        "description": "An independent read of an entry's concept (zoom, probe, classifier; decision 0010).\n`agrees`: same polarity as the entry. `assertion`/`side`: what the read said, for the\nverifier's V1/V3 rules; `call_id`: the call that produced it.",
+        "properties": {
+          "agrees": {
+            "title": "Agrees",
+            "type": "boolean"
+          },
+          "assertion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Assertion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Side"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/SupportSource"
+          }
+        },
+        "required": [
+          "source",
+          "agrees"
+        ],
+        "title": "Support",
+        "type": "object"
+      },
+      "SupportSource": {
+        "enum": [
+          "vlm_full",
+          "vlm_crop",
+          "classifier",
+          "probe"
+        ],
+        "title": "SupportSource",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "ValidationReport": {
+        "additionalProperties": false,
+        "description": "`validate()` against the configured vocabulary and template manifest, every check\nin order, with B5's worst case and the executor's reserve at START.",
+        "properties": {
+          "call_cap": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "pattern": "^<.+>$",
+                "type": "string"
+              }
+            ],
+            "title": "Call Cap"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckReport"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "graph_id": {
+            "title": "Graph Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "reserve_at_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reserve At Start"
+          },
+          "worst_case_calls": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Case Calls"
+          }
+        },
+        "required": [
+          "graph_id",
+          "ok",
+          "checks",
+          "call_cap",
+          "worst_case_calls",
+          "reserve_at_start",
+          "note"
+        ],
+        "title": "ValidationReport",
+        "type": "object"
+      },
+      "VerifyEvidenceNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "VERIFY_EVIDENCE",
+            "title": "Type",
+            "type": "string"
+          },
+          "variant": {
+            "title": "Variant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "variant"
+        ],
+        "title": "VerifyEvidenceNode",
+        "type": "object"
+      },
+      "Zone": {
+        "description": "Lung zone (spec §4.1; vocab `enums.zone`).",
+        "enum": [
+          "upper",
+          "middle",
+          "lower",
+          "diffuse",
+          "n/a"
+        ],
+        "title": "Zone",
+        "type": "string"
+      },
+      "ZoomNode": {
+        "additionalProperties": false,
+        "properties": {
+          "concept": {
+            "title": "Concept",
+            "type": "string"
+          },
+          "crop": {
+            "title": "Crop",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "ZOOM",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "crop",
+          "concept"
+        ],
+        "title": "ZoomNode",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Research use only — not a diagnostic device. This tool displays artefacts of a research pipeline; it is not for diagnosis or any clinical decision. Read-only access to graphs and run logs.",
+    "title": "ChestXPG reviewer API",
+    "version": "0.2.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/graphs": {
+      "get": {
+        "operationId": "list_graphs_api_v1_graphs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Graphs"
+      }
+    },
+    "/api/v1/graphs/diff": {
+      "get": {
+        "operationId": "diff_graphs_api_v1_graphs_diff_get",
+        "parameters": [
+          {
+            "description": "registered graph ID",
+            "in": "query",
+            "name": "old",
+            "required": true,
+            "schema": {
+              "description": "registered graph ID",
+              "title": "Old",
+              "type": "string"
+            }
+          },
+          {
+            "description": "registered graph ID",
+            "in": "query",
+            "name": "new",
+            "required": true,
+            "schema": {
+              "description": "registered graph ID",
+              "title": "New",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDiff"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diff Graphs"
+      }
+    },
+    "/api/v1/graphs/{graph_id}": {
+      "get": {
+        "operationId": "get_graph_api_v1_graphs__graph_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_id",
+            "required": true,
+            "schema": {
+              "title": "Graph Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Graph"
+      }
+    },
+    "/api/v1/graphs/{graph_id}/validation": {
+      "get": {
+        "operationId": "validate_graph_api_v1_graphs__graph_id__validation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "graph_id",
+            "required": true,
+            "schema": {
+              "title": "Graph Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate Graph"
+      }
+    },
+    "/api/v1/meta": {
+      "get": {
+        "operationId": "get_meta_api_v1_meta_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Meta"
+      }
+    },
+    "/api/v1/runs": {
+      "get": {
+        "operationId": "list_runs_api_v1_runs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Runs"
+      }
+    },
+    "/api/v1/runs/{run}": {
+      "get": {
+        "operationId": "get_run_api_v1_runs__run__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "title": "Run",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Run"
+      }
+    },
+    "/api/v1/runs/{run}/studies": {
+      "get": {
+        "operationId": "list_studies_api_v1_runs__run__studies_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "title": "Run",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Studies"
+      }
+    },
+    "/api/v1/runs/{run}/studies/{study_hash}": {
+      "get": {
+        "operationId": "get_study_api_v1_runs__run__studies__study_hash__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "title": "Run",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "study_hash",
+            "required": true,
+            "schema": {
+              "title": "Study Hash",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyRecord"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Study"
+      }
+    },
+    "/api/v1/runs/{run}/studies/{study_hash}/steps": {
+      "get": {
+        "operationId": "get_study_steps_api_v1_runs__run__studies__study_hash__steps_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "title": "Run",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "study_hash",
+            "required": true,
+            "schema": {
+              "title": "Study Hash",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudySteps"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Study Steps"
+      }
+    }
+  }
+}

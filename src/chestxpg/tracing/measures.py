@@ -33,7 +33,6 @@ from chestxpg.tracing.errors import TracingError
 from chestxpg.tracing.reader import LogProblem, RunLog, load_run
 from chestxpg.tracing.records import (
     BACKEND_KIND,
-    LOG_SCHEMA,
     BackendKind,
     CallRecord,
     DecisionRecord,
@@ -45,6 +44,8 @@ from chestxpg.vocab.vocabulary import Vocabulary
 
 SUMMARY_JSON = "summary.json"
 SUMMARY_MD = "summary.md"
+# Version of the summary.json format; the runs it reads may be log schema 1 or 2.
+SUMMARY_SCHEMA: Literal[1] = 1
 UNKNOWN_CAUSE = "unknown"
 # Legacy logs (no FailureRecord.cause): the cause inferred from the failing node's type.
 _CAUSE_BY_NODE_TYPE = {
@@ -149,7 +150,7 @@ class GroupMeasures(_Model):
 
 
 class MeasureSummary(_Model):
-    log_schema: Literal[1] = LOG_SCHEMA
+    log_schema: Literal[1] = SUMMARY_SCHEMA
     run_id: str
     backend_kind: BackendKind | None = None  # None: not recorded in the manifest config
     vocabulary_checked: bool

@@ -1,7 +1,8 @@
 """JSONL run logs (spec §12.3, §12.4; decision 0011).
 
 A run directory holds `manifest.json` and one JSONL file per record type
-(`calls.jsonl`, `decisions.jsonl`, `studies.jsonl`). Each line is one record: JSON with
+(`calls.jsonl`, `decisions.jsonl`, `studies.jsonl`, and from log schema 2 `steps.jsonl`,
+decision 0013). Each line is one record: JSON with
 sorted keys, UTF-8, LF, flushed as soon as it is written, so a crash leaves only complete
 lines (plus at most a truncated last line, which the reader reports). Run directories hold
 dataset-derived text (§13 item 4) and never go into the repository.
@@ -34,6 +35,7 @@ RECORD_FILES: dict[str, str] = {
     "call": "calls.jsonl",
     "decision": "decisions.jsonl",
     "study": "studies.jsonl",
+    "step": "steps.jsonl",
 }
 # §4.1: logs carry the hashed study ID only. A SHA-256 hex digest is required; hashing (and
 # any salt) happens at data loading (M0), never in the tracer (decision 0011).
@@ -95,8 +97,8 @@ class JsonlWriter:
         self._closed = True
 
 
-class JsonlTracer(Tracer):
-    """Writes per-call, per-study and per-decision JSONL files and the run manifest under
+class JsonlTracer(StepTracer):
+    """Writes per-call, per-study, per-decision and per-step JSONL files and the run manifest under
     `out_dir`, one directory per run.
 
     Refuses a non-empty `out_dir`. `manifest` (from `RunManifest.for_run`) is written at once
@@ -134,6 +136,9 @@ class JsonlTracer(Tracer):
     def log_decision(self, record: DecisionRecord) -> None:
         self._log("decision", record)
 
+    def log_step(self, record: StepRecord) -> None:
+        self._log("step", record)
+
     def close(self) -> None:
         """Close every file and record `ended_at`; closing twice is a no-op."""
         if self._closed:
@@ -156,7 +161,9 @@ class JsonlTracer(Tracer):
         self.close()
         return False
 
-    def _log(self, kind: str, record: CallRecord | StudyRecord | DecisionRecord) -> None:
+    def _log(
+        self, kind: str, record: CallRecord | StudyRecord | DecisionRecord | StepRecord
+    ) -> None:
         if self._closed:
             raise TracingError("writer_closed", "the tracer is closed")
         if not STUDY_HASH.fullmatch(record.study_hash):
@@ -164,7 +171,7 @@ class JsonlTracer(Tracer):
                 "study_id_not_hashed",
                 f"study_hash {record.study_hash[:16]!r}... is not a SHA-256 hex digest (§4.1)",
             )
-        if self._manifest is None and not isinstance(record, DecisionRecord):
+        if self._manifest is None and isinstance(record, CallRecord | StudyRecord):
             self._set_manifest(_derived_manifest(record, self._started_at))
         self._writers[kind].write(record.model_copy(update={"logged_at": self._clock()}))
 

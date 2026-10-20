@@ -3,22 +3,29 @@
 
 Every record carries `record_type` and `log_schema` (defaults, so the executor's existing
 constructor calls are unchanged) and `logged_at`, stamped by the tracer from its clock.
+
+Log schema 2 (decision 0013) adds per-step records (`StepRecord`, `steps.jsonl`) and
+`CallRecord.attempt`; schema 1 logs still load.
 """
 
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from chestxpg.backends.types import DecodingParams
 from chestxpg.enums import Arm, Outcome, Split
 from chestxpg.graph.io import graph_sha256
 from chestxpg.graph.models import Graph, NodeType
 from chestxpg.state.models import FinalCheckResult, PathStep, Report, State
+from chestxpg.tracing.deltas import StateDelta
 from chestxpg.vocab.errors import VocabularyError
 from chestxpg.vocab.vocabulary import Vocabulary
 
-LOG_SCHEMA: Literal[1] = 1
+LOG_SCHEMA: Literal[2] = 2
+# Schemas `load_run` reads; step records exist from schema 2 on.
+SUPPORTED_LOG_SCHEMAS = frozenset({1, 2})
+LogSchema = Literal[1, 2]
 # A vocabulary built without file bytes has no hash (decision 0003); logs then say so.
 UNHASHED_VOCABULARY = "<unhashed>"
 # A manifest field the tracer could not learn (manifest derived from records, decision 0011).
@@ -43,7 +50,7 @@ class CallRecord(_Record):
     """Per-call log."""
 
     record_type: Literal["call"] = "call"
-    log_schema: Literal[1] = LOG_SCHEMA
+    log_schema: LogSchema = LOG_SCHEMA
     logged_at: str | None = None
     run_id: str
     arm: Arm
@@ -54,6 +61,7 @@ class CallRecord(_Record):
     study_hash: str
     node_id: str
     step: int = Field(ge=0)
+    attempt: int | None = Field(default=None, ge=1)  # §5.2 rerun; None in schema 1 logs
     call_id: str
     template_id: str
     template_hash: str | None  # None while template text is unwritten
@@ -84,7 +92,7 @@ class StudyRecord(_Record):
     """Per-study log."""
 
     record_type: Literal["study"] = "study"
-    log_schema: Literal[1] = LOG_SCHEMA
+    log_schema: LogSchema = LOG_SCHEMA
     logged_at: str | None = None
     run_id: str
     study_hash: str
@@ -102,7 +110,7 @@ class DecisionRecord(_Record):
     """Per-decision log."""
 
     record_type: Literal["decision"] = "decision"
-    log_schema: Literal[1] = LOG_SCHEMA
+    log_schema: LogSchema = LOG_SCHEMA
     logged_at: str | None = None
     run_id: str
     study_hash: str
@@ -124,9 +132,52 @@ class StepKind(StrEnum):
 
 
 class StepRecord(_Record):
-    """Per-step log (decision 0013). Stub."""
+    """Per-step log (decision 0013), joined to calls and decisions by study, attempt and
+    step.
+
+    - `study_start` opens every attempt and carries the full `initial_state`.
+    - `node` is one executed step: every change from the start of that node to the start of
+      the next node or the end of the attempt, including the executor's bookkeeping for it
+      (a region marked not_assessed after a failed read, a refused triggered check, the
+      forced template, `study_normal`). A failure's own `step` says where it is logged.
+    - `study_end`, once per study after its last attempt: the changes made outside any
+      step (the recovered-rerun `system_fail`, the empty report after two failed attempts,
+      §5.2, and what a node changed before it failed).
+
+    `calls_used` is the study's calls so far in this attempt. `budget_remaining` is exactly
+    `max_calls - calls_used`; the reserve for guaranteed steps is `delta.budget.calls_reserved`.
+    """
 
     record_type: Literal["step"] = "step"
+    log_schema: Literal[2] = LOG_SCHEMA
+    logged_at: str | None = None
+    run_id: str
+    study_hash: str
+    attempt: int = Field(ge=1)
+    kind: StepKind
+    step: int = Field(ge=0)  # the path step; study_start 0, study_end the path length
+    node_id: str | None
+    outcome: Outcome | None
+    calls_used: int = Field(ge=0)
+    budget_remaining: int
+    delta: StateDelta
+    initial_state: State | None = None
+
+    @model_validator(mode="after")
+    def _check_kind(self) -> Self:
+        path_step = self.delta.path_step
+        if self.kind is StepKind.NODE:
+            if path_step is None or (self.step, self.node_id, self.outcome) != (
+                path_step.step,
+                path_step.node_id,
+                path_step.outcome,
+            ):
+                raise ValueError("a node step carries its path step (step, node, outcome)")
+        elif path_step is not None or self.node_id is not None or self.outcome is not None:
+            raise ValueError(f"a {self.kind.value} record has no node or path step")
+        if (self.kind is StepKind.STUDY_START) != (self.initial_state is not None):
+            raise ValueError("study_start records, and only they, carry the initial state")
+        return self
 
 
 class RunManifest(_Record):
@@ -134,7 +185,7 @@ class RunManifest(_Record):
     tracer never runs git. `node_types` maps node IDs to types for per-node measures."""
 
     record_type: Literal["manifest"] = "manifest"
-    log_schema: Literal[1] = LOG_SCHEMA
+    log_schema: LogSchema = LOG_SCHEMA
     run_id: str
     arm: Arm
     split: Split

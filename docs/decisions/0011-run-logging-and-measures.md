@@ -181,3 +181,29 @@ directories stay under `runs/`, never committed.
 **Tests:** scripted, model, unrecorded and unknown values in the summary
 (`test_measures.py`); the demo run's manifest and summary carry the flag
 (`test_demo_run.py`).
+
+### 2026-10-20 — Log schema 2: step records and call attempts
+**Problem.** Study playback in the reviewer app needs the state as it changed at each step;
+the study record has only the final state. Step records are specified in decision 0013.
+
+**Decision** (`tracing/records.py`, `tracing/deltas.py`, `tracing/replay.py`,
+`tracing/writers.py`, `tracing/reader.py`):
+- `LOG_SCHEMA` is 2. New runs write schema 2 lines and manifests; `load_run` reads schema 1
+  and 2 runs (`SUPPORTED_LOG_SCHEMAS`). Step lines must be schema 2.
+- **`steps.jsonl`** holds `StepRecord`s (`record_type: "step"`): `study_start` per attempt
+  with the initial state, `node` per executed step, `study_end` per study, each with a
+  state delta (decision 0013). `JsonlTracer` writes them through `log_step`, the method of
+  the new `StepTracer` protocol; the `Tracer` protocol is unchanged.
+- **`RunLog.steps`** is the list of step records, or None when the run has no
+  `steps.jsonl` (schema 1 runs). Its absence is not a problem or an error.
+- **`CallRecord.attempt`** (default None, the value in schema 1 logs): the §5.2 attempt
+  the call belongs to, so calls join steps by study, attempt and step without parsing
+  `call_id`.
+- **Replay:** `replay_study(steps, study_hash)` rebuilds a study's final state from its
+  final attempt; `diff_states` and `apply_delta` are the delta primitives.
+- `MeasureSummary.log_schema` is the version of the summary format (`SUMMARY_SCHEMA`, 1),
+  not of the logs it reads; the summary does not use step records.
+
+**Tests:** delta round trips and errors (`test_deltas.py`); records, `steps.jsonl`, schema 1
+runs and replay (`test_step_records.py`); executor emission and exact replay
+(`tests/unit/executor/test_step_records.py`, the end-to-end, seed and demo tests).

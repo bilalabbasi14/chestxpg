@@ -20,8 +20,6 @@ from chestxpg.state import (
 from chestxpg.tracing import StateDelta, TracingError, apply_delta, diff_states
 from tests.unit.tracing.conftest import bare_state
 
-pytestmark = pytest.mark.xfail(strict=True, reason="step deltas land in feat(tracing)")
-
 
 def _entry(entry_id: str, assertion: Assertion = Assertion.INDETERMINATE) -> EvidenceEntry:
     return EvidenceEntry(
@@ -153,11 +151,27 @@ def test_regions_changed_carry_the_full_region_state() -> None:
 
     (change,) = delta.regions_changed
     assert change.region == "pleura"
+    assert change.before is not None and change.after is not None
     assert (change.before.status, change.after.status) == (
         RegionStatus.PENDING,
         RegionStatus.NOT_ASSESSED,
     )
     assert change.after.not_assessed_concepts == ["PLEURAL_FLUID"]
+
+
+@pytest.mark.integrity
+def test_regions_removed_and_added() -> None:
+    """A runner may replace the regions (the executor tests' region_not_in_state fault)."""
+    before = _state()
+    after = _then(before)
+    after.regions = {"heart": before.regions["heart"]}
+    removed = _round_trip(before, after)
+    again = _then(after)
+    again.regions["lung_left"] = RegionState(status=RegionStatus.PENDING)
+    added = _round_trip(after, again)
+
+    assert [(c.region, c.after) for c in removed.regions_changed] == [("pleura", None)]
+    assert [(c.region, c.before) for c in added.regions_changed] == [("lung_left", None)]
 
 
 @pytest.mark.integrity
@@ -254,10 +268,10 @@ def test_two_path_steps_are_unrepresentable() -> None:
 
 
 @pytest.mark.integrity
-def test_region_added_is_unrepresentable() -> None:
+def test_reordered_regions_are_unrepresentable() -> None:
     before = _state()
     after = _then(before)
-    after.regions["lung_left"] = RegionState(status=RegionStatus.PENDING)
+    after.regions = {"heart": before.regions["heart"], "pleura": before.regions["pleura"]}
 
     _unrepresentable(before, after)
 

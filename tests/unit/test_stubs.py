@@ -16,7 +16,6 @@ from chestxpg.backends import (
     StubTextLLM,
     StubVLM,
 )
-from chestxpg.tracing import JsonlTracer, JsonlWriter
 from chestxpg.viz import render
 
 X: Any = object()
@@ -29,13 +28,6 @@ STUBS: dict[str, Callable[[], object]] = {
     "backends.StubController.choose": lambda: StubController().choose(X, X),
     "backends.StubClassifier.predict": lambda: StubClassifier().predict(X),
     "backends.StubTextLLM.generate": lambda: StubTextLLM().generate(X),
-    # tracing
-    "tracing.JsonlWriter.write": lambda: JsonlWriter(PATH).write(X),
-    "tracing.JsonlWriter.close": lambda: JsonlWriter(PATH).close(),
-    "tracing.JsonlTracer.log_call": lambda: JsonlTracer(PATH).log_call(X),
-    "tracing.JsonlTracer.log_study": lambda: JsonlTracer(PATH).log_study(X),
-    "tracing.JsonlTracer.log_decision": lambda: JsonlTracer(PATH).log_decision(X),
-    "tracing.JsonlTracer.close": lambda: JsonlTracer(PATH).close(),
     # viz
     "viz.render": lambda: render(X),
 }

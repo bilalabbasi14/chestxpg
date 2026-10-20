@@ -1,3 +1,5 @@
+import { Link } from "react-router";
+
 import { StatusBadge } from "../badges/Badge";
 import styles from "./graph.module.css";
 import type { GraphHeader } from "./types";
@@ -36,6 +38,17 @@ export function GraphHeaderView({ header }: { header: GraphHeader }) {
         <dt>Coverage list</dt>
         <dd>{header.coverage_list.join(", ")}</dd>
       </dl>
+      <p>
+        <Link to={diffLink(header)}>
+          {header.parent_id === null ? "Compare with another graph" : "Compare with parent"}
+        </Link>
+      </p>
     </>
   );
+}
+
+/** The diff page for this graph: against its parent, or against itself to pick another. */
+export function diffLink(header: GraphHeader): string {
+  const params = new URLSearchParams({ old: header.parent_id ?? header.graph_id, new: header.graph_id });
+  return `/graphs/diff?${params.toString()}`;
 }

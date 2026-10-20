@@ -13,14 +13,14 @@ function fixture(newId: string): DiffFixture {
 }
 
 describe("diffStatuses (viz diff test pairs)", () => {
-  it.fails("switched variant: one changed node, nothing else", () => {
+  it("switched variant: one changed node, nothing else", () => {
     const s = diffStatuses(fixture("verifier-v2").diff);
 
     expect(s.nodes).toEqual({ verify: "changed" });
     expect(s.edges).toEqual({});
   });
 
-  it.fails("merged lungs: removed nodes, a changed node, added and removed edges", () => {
+  it("merged lungs: removed nodes, a changed node, added and removed edges", () => {
     const s = diffStatuses(fixture("merged-lungs").diff);
 
     expect(s.nodes).toMatchObject({
@@ -32,7 +32,7 @@ describe("diffStatuses (viz diff test pairs)", () => {
     expect(Object.values(s.edges).filter((v) => v === "added")).toHaveLength(1);
   });
 
-  it.fails("reordered regions: edges added and removed, no node changes", () => {
+  it("reordered regions: edges added and removed, no node changes", () => {
     const s = diffStatuses(fixture("reordered-regions").diff);
 
     expect(s.nodes).toEqual({});
@@ -40,14 +40,14 @@ describe("diffStatuses (viz diff test pairs)", () => {
     expect(s.edges[edgeId("quality", "assess_lung_right", 0)]).toBe("removed");
   });
 
-  it.fails("added loop: added nodes and edges", () => {
+  it("added loop: added nodes and edges", () => {
     const s = diffStatuses(fixture("decide-zoom-record-loop").diff);
 
     expect(s.nodes).toMatchObject({ zoom_pleura_left: "added", record_pleura_left: "added" });
     expect(s.edges[edgeId("decide_pleura", "zoom_pleura_left", 0)]).toBe("added");
   });
 
-  it.fails("edge text change: one changed edge", () => {
+  it("edge text change: one changed edge", () => {
     const { diff } = fixture("backbone-guidance-changed");
     const s = diffStatuses(diff);
     const changed = diff.edges_changed[0];
@@ -60,7 +60,7 @@ describe("diffStatuses (viz diff test pairs)", () => {
 });
 
 describe("unionGraph", () => {
-  it.fails.each(DIFFS.map((d) => [d.new, d] as const))(
+  it.each(DIFFS.map((d) => [d.new, d] as const))(
     "holds every node and edge of both graphs (%s)",
     (_name, { old, new: newId }) => {
       const a = detail(old).graph;
@@ -79,7 +79,7 @@ describe("unionGraph", () => {
     },
   );
 
-  it.fails("keeps a removed node after its old predecessor", () => {
+  it("keeps a removed node after its old predecessor", () => {
     const union = unionGraph(detail("backbone").graph, detail("merged-lungs").graph);
     const order = union.nodes.map((n) => n.id);
 

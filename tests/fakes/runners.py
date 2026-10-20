@@ -9,11 +9,11 @@ model-calling node reports one call (PROBE: k).
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from chestxpg.backends.scripted import meta
 from chestxpg.enums import FailureCode, Outcome, RegionStatus
 from chestxpg.executor import NodeContext, NodeRunners
 from chestxpg.graph import AssessRegionNode, NodeType, ProbeNode
 from chestxpg.state import EvidenceEntry, RegionState, Report, State
-from tests.fakes.backends import meta
 
 MODEL_CALLING = {
     NodeType.QUALITY_CHECK,

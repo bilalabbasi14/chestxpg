@@ -1,4 +1,7 @@
-"""Scripted VLM, text LLM and classifier for the node runners (decision 0010).
+"""Scripted backends: VLM, text LLM, classifier, guidance LLM and controller that return
+scripted outputs instead of calling a model (decision 0007 amendment). They implement the
+`backends` protocols and are used by the tests, the demo run and later dry runs. A run that
+uses them is SIMULATED: its outputs are scripted, not model results.
 
 Script items, per template ID (VLM) or per role (text LLM), are used in order and the last
 one repeats:
@@ -7,6 +10,9 @@ one repeats:
 - `EMPTY`: an empty reply (raw "", parsed None), i.e. a refusal;
 - an Exception: raised;
 - a callable(request) -> one of the above (e.g. a writer that answers with the plan).
+
+The guidance LLM and controller take scripted advice texts and actions (spec §4.3 two-step
+DECIDE).
 """
 
 import json
@@ -14,15 +20,32 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from chestxpg.backends.types import (
+    CallMeta,
     ClassifierRequest,
     ClassifierResponse,
+    ControllerContext,
+    ControllerResponse,
+    DecodingParams,
+    GuidanceContext,
+    GuidanceResponse,
     TextLLMRequest,
     TextLLMResponse,
     TextLLMRole,
     VLMRequest,
     VLMResponse,
 )
-from tests.fakes.backends import meta
+
+
+def meta(tokens_in: int = 10, tokens_out: int = 5) -> CallMeta:
+    return CallMeta(
+        model_id="fake-model",
+        model_revision="r0",
+        decoding=DecodingParams(temperature=0),
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        latency_s=0.01,
+    )
+
 
 UNPARSABLE = "<<unparsable>>"
 EMPTY = "<<empty>>"
@@ -107,7 +130,9 @@ def sentences_reply(sentences: Sequence[Any]) -> dict[str, Any]:
     }
 
 
-def perfect_writer(plan: Callable[[TextLLMRequest], Sequence[Any]]) -> Callable[[Any], dict]:
+def perfect_writer(
+    plan: Callable[[TextLLMRequest], Sequence[Any]],
+) -> Callable[[Any], dict[str, Any]]:
     """A writer that answers with exactly the code plan for the request's evidence."""
 
     def write(request: TextLLMRequest) -> dict[str, Any]:
@@ -116,33 +141,34 @@ def perfect_writer(plan: Callable[[TextLLMRequest], Sequence[Any]]) -> Callable[
     return write
 
 
-def plan_writer(vocabulary: Any) -> Callable[[TextLLMRequest], dict[str, Any]]:
-    """A writer that answers with the code plan for exactly what its request shows: the
-    evidence (§5.1), the not_assessed regions and the quality flags."""
-    from chestxpg.enums import Arm, RegionStatus, Split
-    from chestxpg.executor.runners import plan_report
-    from chestxpg.state import Quality, RegionState, State
+class ScriptedGuidance:
+    """Returns the scripted advice texts in order; an Exception item is raised instead.
+    After the script runs out it repeats the last item."""
 
-    def write(request: TextLLMRequest) -> dict[str, Any]:
-        regions = {
-            r: RegionState(
-                status=RegionStatus.NOT_ASSESSED
-                if r in request.not_assessed_regions
-                else RegionStatus.ASSESSED,
-                queried_concepts=vocabulary.question_set(r).finding_concepts,
-            )
-            for r in vocabulary.region_ids()
-        }
-        state = State(
-            study_id="writer",
-            split=Split.DEV,
-            arm=Arm.D,
-            graph_id="writer",
-            vocabulary_version="v",
-            regions=regions,
-            evidence=list(request.evidence),
-            quality=Quality(flags=list(request.quality_flags)),
-        )
-        return sentences_reply(plan_report(state, vocabulary))
+    def __init__(self, script: Sequence[str | Exception] = ("Suggested action: none",)) -> None:
+        self.script = list(script)
+        self.contexts: list[GuidanceContext] = []
 
-    return write
+    def generate(self, context: GuidanceContext) -> GuidanceResponse:
+        self.contexts.append(context)
+        item = self.script[min(len(self.contexts), len(self.script)) - 1]
+        if isinstance(item, Exception):
+            raise item
+        return GuidanceResponse(advice_text=item, meta=meta())
+
+
+class ScriptedController:
+    """Chooses the scripted actions in order (repeating the last); an Exception item is
+    raised. `None` picks the first admissible action that is not `proceed`."""
+
+    def __init__(self, script: Sequence[str | Exception | None] = (None,)) -> None:
+        self.script = list(script)
+        self.calls: list[tuple[ControllerContext, list[str]]] = []
+
+    def choose(self, context: ControllerContext, admissible: Sequence[str]) -> ControllerResponse:
+        self.calls.append((context, list(admissible)))
+        item = self.script[min(len(self.calls), len(self.script)) - 1]
+        if isinstance(item, Exception):
+            raise item
+        action = item if item is not None else next(a for a in admissible if a != "proceed")
+        return ControllerResponse(action=action, reason="scripted", meta=meta())

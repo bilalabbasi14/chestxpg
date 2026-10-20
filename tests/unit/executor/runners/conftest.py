@@ -11,11 +11,11 @@ import pytest
 from chestxpg.enums import Arm, Assertion, Outcome, RegionStatus, Side, Split, Zone
 from chestxpg.executor import Backends, NodeContext, StudyInput
 from chestxpg.executor.runners import RunnerConfig, standard_runners
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import Graph, Node, NodeType
 from chestxpg.state import EvidenceEntry, RegionState, State, Support
 from chestxpg.vocab import Vocabulary, load_vocabulary
 from tests.conftest import FIXTURES_DIR
-from tests.fakes.backends import make_backends
 
 VOCAB_PATH = FIXTURES_DIR / "vocab" / "validator.yaml"
 BACKBONE = FIXTURES_DIR / "graphs" / "valid" / "backbone.json"

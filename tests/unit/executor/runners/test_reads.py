@@ -3,13 +3,13 @@
 
 import pytest
 
+from chestxpg.backends.scripted import UNPARSABLE, ScriptedClassifier, ScriptedVLM
 from chestxpg.enums import Assertion, Outcome, RegionStatus, Side
 from chestxpg.executor.runners import ClassifierLabel, RunnerConfig
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import Graph, NodeType, ProbeNode, RecordNode, SecondReadNode
 from chestxpg.state import PathStep, SupportSource
 from chestxpg.vocab import Vocabulary
-from tests.fakes.backends import make_backends
-from tests.fakes.models import UNPARSABLE, ScriptedClassifier, ScriptedVLM
 from tests.unit.executor.runners.conftest import entry, node_of, run_node, state_with
 
 A = Assertion

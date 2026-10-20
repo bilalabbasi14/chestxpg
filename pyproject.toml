@@ -12,6 +12,8 @@ dependencies = [
     "pyyaml>=6",
     "networkx>=3",
     "jsonschema>=4",
+    "fastapi>=0.153.0",
+    "uvicorn>=0.54.0",
 ]
 
 [dependency-groups]
@@ -23,6 +25,7 @@ dev = [
     "types-PyYAML",
     "pre-commit",
     "types-jsonschema",
+    "httpx>=0.28.1",
 ]
 
 [tool.hatch.build.targets.wheel]

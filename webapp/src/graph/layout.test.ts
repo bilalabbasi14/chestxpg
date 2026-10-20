@@ -28,13 +28,13 @@ function endpoints(graph: Graph): Set<string> {
 }
 
 describe("layoutGraph", () => {
-  it.fails("is deterministic", () => {
+  it("is deterministic", () => {
     const graph = detail(SEED_ID).graph;
 
     expect(layoutGraph(graph)).toEqual(layoutGraph(structuredClone(graph)));
   });
 
-  it.fails.each(VALID_IDS)("places every node of %s once, with no overlaps", (graphId) => {
+  it.each(VALID_IDS)("places every node of %s once, with no overlaps", (graphId) => {
     const graph = detail(graphId).graph;
     const positions = layoutGraph(graph);
 
@@ -42,7 +42,7 @@ describe("layoutGraph", () => {
     expect(overlaps(positions)).toEqual([]);
   });
 
-  it.fails("puts the backbone in one column, top to bottom in graph order", () => {
+  it("puts the backbone in one column, top to bottom in graph order", () => {
     const graph = detail(SEED_ID).graph;
     const positions = layoutGraph(graph);
     const backbone = graph.nodes.filter((n) => nodeKind(n) !== "optional");
@@ -53,7 +53,7 @@ describe("layoutGraph", () => {
     expect(new Set(ys).size).toBe(ys.length);
   });
 
-  it.fails("puts each optional check beside the backbone node it starts from", () => {
+  it("puts each optional check beside the backbone node it starts from", () => {
     const graph = detail(SEED_ID).graph;
     const positions = layoutGraph(graph);
     const backboneX = positions["start"]?.x;

@@ -91,19 +91,20 @@ def test_i3_cannot_fire_for_a_model_valid_graph(
 # ---------------------------------------------------------------------------
 # B5 worst-case calls (cost table, decision 0009)
 # ---------------------------------------------------------------------------
-# backbone worst walk: QC 1 + 4 x ASSESS 2 + ZOOM 1 + DECIDE 2 x 5 (pleura decision twice,
-# once around the PROBE loop) + PROBE 3 + VERIFY 1 + GENERATE 1 + FINAL_CHECK F1 3 = 28
+# backbone worst walk: QC 1 + 4 x ASSESS 2 + ZOOM 1 + DECIDE 2 x 2 (only decide_pleura has an
+# OPTION edge; visited twice, once around the PROBE loop) + PROBE 3 + VERIFY 1 + GENERATE 1
+# + FINAL_CHECK F1 3 = 22
 
 
 @pytest.mark.parametrize(
     ("edit", "worst"),
     [
-        (lambda d: None, 28),
-        (lambda d: find_node(d, "final").update(variant="F2_flag_only"), 26),
-        (lambda d: find_node(d, "final").update(variant="F3_no_laterality"), 28),
-        (lambda d: find_node(d, "final").update(variant="F4_two_regenerations"), 30),
-        (lambda d: find_node(d, "probe_pleura").update(k=5), 30),
-        (lambda d: find_node(d, "assess_heart").update(max_calls=4), 30),
+        (lambda d: None, 22),
+        (lambda d: find_node(d, "final").update(variant="F2_flag_only"), 20),
+        (lambda d: find_node(d, "final").update(variant="F3_no_laterality"), 22),
+        (lambda d: find_node(d, "final").update(variant="F4_two_regenerations"), 24),
+        (lambda d: find_node(d, "probe_pleura").update(k=5), 24),
+        (lambda d: find_node(d, "assess_heart").update(max_calls=4), 24),
     ],
     ids=["backbone-F1", "F2", "F3", "F4", "probe-k5", "assess-max-calls-4"],
 )
@@ -122,13 +123,31 @@ def test_call_cap_boundary_is_the_worst_case_walk(
 def test_merged_and_split_graphs_count_their_own_nodes(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
-    for name, worst in [("merged_lungs", 24), ("split_pleura", 32)]:
+    for name, worst in [("merged_lungs", 20), ("split_pleura", 24)]:
         path = VALID_DIR / f"{name}.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         data["budget"] = {"max_calls": worst, "reserved_for_guaranteed": 0}
         assert C.B5 not in failed_checks(_validate(data, vocab, templates)), name
         data["budget"] = {"max_calls": worst - 1, "reserved_for_guaranteed": 0}
         assert C.B5 in failed_checks(_validate(data, vocab, templates)), name
+
+
+def test_decide_without_option_edges_costs_nothing(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    """0009 amendment: a DECIDE with no OPTION edge only ever proceeds (§4.3), so it makes
+    no guidance or controller call; one OPTION edge makes it cost 2."""
+    data = backbone_data()
+    data["nodes"].append({**find_node(data, "probe_pleura"), "id": "probe_heart"})
+    data["edges"] += [
+        {"source": "decide_heart", "target": "probe_heart", "relation": "OPTION"},
+        {"source": "probe_heart", "target": "decide_heart", "relation": "NEXT"},
+    ]
+    worst = 22 + 2 * 2 + 3  # decide_heart now calls, twice around its PROBE loop (k = 3)
+    data["budget"] = {"max_calls": worst, "reserved_for_guaranteed": 0}
+    assert C.B5 not in failed_checks(_validate(data, vocab, templates))
+    data["budget"] = {"max_calls": worst - 1, "reserved_for_guaranteed": 0}
+    assert C.B5 in failed_checks(_validate(data, vocab, templates))
 
 
 def test_walk_limit_fails_b5_instead_of_guessing(

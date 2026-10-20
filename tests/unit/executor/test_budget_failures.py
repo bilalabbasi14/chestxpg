@@ -37,6 +37,16 @@ def _fluid(**visit: object) -> ScriptedRunners:
 # ---------------------------------------------------------------------------
 
 
+def test_decide_costs_two_only_with_an_option_edge(vocab: Vocabulary) -> None:
+    """0009 amendment: the executor's cost table is the validator's (B5)."""
+    from chestxpg.executor._graph import GraphView
+
+    view = GraphView.build(make_graph(), vocab)
+
+    assert view.cost["decide_pleura"] == 2  # has an OPTION edge to the PROBE
+    assert view.cost["decide_lung_right"] == view.cost["decide_heart"] == 0
+
+
 @pytest.mark.integrity
 def test_reserve_is_worst_case_of_guaranteed_nodes_still_ahead(vocab: Vocabulary) -> None:
     """ASSESS_REGION max_calls 2 each, VERIFY 1, GENERATE 1, FINAL_CHECK F1 3 (0009 table)."""

@@ -316,3 +316,24 @@ true trigger fires, so each triggered node needs a defined way back into the wal
 **Consequences.** The seed graph and every evolved graph write each DECIDE continuation as
 `NEXT`. The edit grammar (§7.3: E1 add an optional node, E3 trigger vs advise) must produce
 triggered nodes that return to the ASSESS_REGION node's `NEXT` target.
+
+### 2026-10-20 — DECIDE costs calls only when it has an OPTION edge
+**Problem.** The Q2 table counts every DECIDE visit as 2 calls (guidance LLM + controller).
+A DECIDE node without an `OPTION` edge can only `proceed`, and the executor makes no call
+when `proceed` is the only admissible action (§4.3; decision 0007). B5 therefore added 2
+phantom calls per such node. For a graph with a DECIDE after every region, most without
+options, that could fail B5 against a realistic P0 cap.
+
+**Decision** (`validation/_budget.py`, shared with the executor):
+- **DECIDE = 2 calls if it has at least one `OPTION` edge, else 0.** All other Q2 rows are
+  unchanged.
+- `worst_case_node_calls(node, *, has_option_edge)` takes the flag as a required keyword,
+  so no caller gets the old cost by default. The validator and the executor's cost table
+  (`GraphView.cost`) both derive it from the graph's edges.
+- The executor reserve (Q1, decision 0007) counts only invariant-guaranteed nodes and is
+  unchanged.
+
+**Tests.** The B5 boundary tests now expect backbone 22 (was 28), F2 20, F3 22, F4 24,
+PROBE k = 5 24, `max_calls` 4 24, `merged_lungs` 20 (was 24) and `split_pleura` 24
+(was 32). New tests: adding an `OPTION` edge to a DECIDE raises the worst case by its 2
+calls per visit; `worst_case_node_calls` returns 0 / 2; the executor's cost table agrees.

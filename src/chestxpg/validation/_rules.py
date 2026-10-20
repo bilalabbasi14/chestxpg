@@ -67,7 +67,7 @@ FIXED_CALLS: dict[NodeType, int] = {
     NodeType.END: 0,
     NodeType.RECORD: 0,
     NodeType.QUALITY_CHECK: 1,
-    NodeType.DECIDE: 2,  # guidance LLM + controller (§3.2); 0 if only `proceed` is admissible
+    NodeType.DECIDE: 2,  # guidance LLM + controller (§3.2); 0 without an OPTION edge (0009)
     NodeType.ZOOM: 1,
     NodeType.SECOND_READ: 1,
     NodeType.VERIFY_EVIDENCE: 1,

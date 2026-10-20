@@ -10,6 +10,7 @@ from chestxpg.graph.models import (
     FinalCheckNode,
     Graph,
     Node,
+    NodeType,
     ProbeNode,
 )
 from chestxpg.validation import _rules as r
@@ -21,8 +22,11 @@ class WalkLimitExceeded(Exception):
     pass
 
 
-def node_calls(node: Node) -> int:
-    """Worst-case model calls for one visit of `node`."""
+def node_calls(node: Node, *, has_option_edge: bool) -> int:
+    """Worst-case model calls for one visit of `node`. A DECIDE node without an `OPTION` edge
+    only ever proceeds, so it makes no guidance or controller call (§4.3; 0009 amendment)."""
+    if node.type is NodeType.DECIDE and not has_option_edge:
+        return 0
     if isinstance(node, AssessRegionNode):
         return node.max_calls
     if isinstance(node, ProbeNode):
@@ -35,11 +39,19 @@ def node_calls(node: Node) -> int:
     return r.FIXED_CALLS[node.type]
 
 
-def worst_case_calls(topo: Topology, max_visits: int) -> int | None:
+def node_costs(graph: Graph, topo: Topology) -> dict[str, int]:
+    """`node_calls` for every node, with each node's `OPTION` edges taken from `graph`."""
+    option_sources = {e.source for e in graph.edges if e.relation == r.OPTION}
+    return {
+        node_id: node_calls(node, has_option_edge=node_id in option_sources)
+        for node_id, node in topo.nodes.items()
+    }
+
+
+def worst_case_calls(topo: Topology, cost: dict[str, int], max_visits: int) -> int | None:
     """Most expensive START->END walk with at most `max_visits` visits per node, or None if
     END is unreachable. Raises `WalkLimitExceeded` after `MAX_WALKS` explored walk prefixes."""
     limit = r.MAX_WALKS
-    cost = {node_id: node_calls(node) for node_id, node in topo.nodes.items()}
     best: int | None = None
     explored = 0
     start_visits = {node_id: 0 for node_id in topo.nodes}
@@ -70,7 +82,7 @@ def check_b5(graph: Graph, topo: Topology, *, paths_available: bool) -> list[Che
     if paths_available:
         max_visits = 1 + graph.cycle_policy.max_revisits_per_node
         try:
-            worst = worst_case_calls(topo, max_visits)
+            worst = worst_case_calls(topo, node_costs(graph, topo), max_visits)
         except WalkLimitExceeded:
             out.append(
                 CheckFailure(

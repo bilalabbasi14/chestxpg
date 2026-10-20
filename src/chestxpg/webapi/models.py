@@ -6,8 +6,20 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
+from chestxpg.enums import Arm, FailureCode, Outcome, Split
 from chestxpg.graph.models import Budget, CyclePolicy, Graph, Placeholder
 from chestxpg.graph.registry import GraphStatus, RegistryEntry
+from chestxpg.state import State
+from chestxpg.state.models import StudyNormal
+from chestxpg.tracing import (
+    BackendKind,
+    CallRecord,
+    DecisionRecord,
+    LogProblem,
+    MeasureSummary,
+    RunManifest,
+    StepRecord,
+)
 from chestxpg.validation import CheckId
 
 API_VERSION = "v1"
@@ -90,3 +102,90 @@ class ValidationReport(_Response):
     worst_case_calls: int | None  # None: no walkable START->END topology
     reserve_at_start: int | None  # None: the executor would refuse the graph
     note: str
+
+
+# ---------------------------------------------------------------------------
+# runs, studies and steps (decisions 0011, 0013)
+# ---------------------------------------------------------------------------
+
+
+class RunListItem(_Response):
+    """One run folder. Manifest fields are None when the run cannot be read (`error`)."""
+
+    run: str  # the folder name, the run's ID in every URL
+    run_id: str | None = None
+    arm: Arm | None = None
+    split: Split | None = None
+    graph_id: str | None = None
+    graph_sha256: str | None = None
+    vocabulary_sha256: str | None = None
+    code_version: str | None = None
+    started_at: str | None = None
+    ended_at: str | None = None
+    log_schema: int | None = None
+    backend_kind: BackendKind | None = None
+    simulated: bool = False  # backend_kind "scripted": show SIMULATED (W3)
+    n_studies: int | None = None
+    steps_available: bool = False
+    problems: list[LogProblem] = []
+    error: str | None = None
+
+
+class RunList(_Response):
+    runs: list[RunListItem]
+
+
+class RunDetail(_Response):
+    run: str
+    manifest: RunManifest
+    backend_kind: BackendKind | None
+    simulated: bool
+    steps_available: bool
+    problems: list[LogProblem]
+    summary: MeasureSummary  # computed on request, never written (vocabulary checked if same)
+
+
+class StudyOverview(_Response):
+    study_hash: str
+    graph_id: str
+    final_outcome: Outcome | None  # outcome of the last path step
+    path_steps: int
+    attempts: int | None  # from the step records; None without them
+    failure_codes: list[FailureCode]
+    regions_assessed: int
+    regions_not_assessed: int
+    study_normal: StudyNormal | None
+    report_sentences: int
+    calls: int
+
+
+class StudyList(_Response):
+    run: str
+    studies: list[StudyOverview]
+
+
+class StepView(_Response):
+    """One step record with the calls and decisions it made, and the state after it.
+
+    Step records are keyed by (attempt, kind, step): study_start, node and study_end records
+    share step numbers, and a rerun repeats them. Calls join on (attempt, step) to the node
+    record of their node. Decisions carry no attempt; they join to node records of their
+    DECIDE node and step in log order (both files are chronological)."""
+
+    record: StepRecord
+    calls: list[CallRecord]
+    decisions: list[DecisionRecord]
+    state_after: State | None  # replayed; None after a replay error
+
+
+class StudySteps(_Response):
+    run: str
+    study_hash: str
+    available: bool
+    note: str | None = None
+    final_attempt: int | None = None
+    replay_matches_final: bool | None = None  # replay_study == the study record's final state
+    replay_error: str | None = None
+    steps: list[StepView] = []
+    unjoined_calls: list[CallRecord] = []
+    unjoined_decisions: list[DecisionRecord] = []

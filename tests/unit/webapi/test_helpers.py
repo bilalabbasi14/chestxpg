@@ -12,11 +12,9 @@ from chestxpg.vocab import load_vocabulary
 from tests.conftest import FIXTURES_DIR
 from tests.unit.webapi.conftest import DEMO_RUN, FIXTURE_VOCAB, file_hashes
 
-RUNS_PENDING = pytest.mark.xfail(strict=True, reason="run helpers land in a later commit")
 VALID = FIXTURES_DIR / "graphs" / "valid"
 
 
-@RUNS_PENDING
 def test_measure_run_writes_nothing_and_equals_summarize(
     seed_runs_dir: Path, tmp_path: Path
 ) -> None:

@@ -158,24 +158,38 @@ class MeasureSummary(_Model):
     groups: list[GroupMeasures]
 
 
-def summarize(run_dir: Path, *, vocabulary: Vocabulary | None = None) -> MeasureSummary:
-    """Process measures of `run_dir`, also written as `summary.json` and `summary.md`.
+def measure_log(run: RunLog, *, vocabulary: Vocabulary | None = None) -> MeasureSummary:
+    """Process measures of a loaded run; nothing is written.
 
     With `vocabulary` (whose hash must match the manifest), the unanswered pertinent-negative
-    rate is computed too. Raises `RunLogError` for an unreadable run and
-    `TracingError("vocabulary_mismatch")` for a vocabulary that is not the run's.
+    rate is computed too. Raises `TracingError("vocabulary_mismatch")` for a vocabulary that
+    is not the run's.
     """
-    run = load_run(run_dir)
     if vocabulary is not None:
         _check_vocabulary(run, vocabulary)
     backend_kind, kind_problems = _backend_kind(run)
-    summary = MeasureSummary(
+    return MeasureSummary(
         run_id=run.manifest.run_id,
         backend_kind=backend_kind,
         vocabulary_checked=vocabulary is not None,
         problems=[*run.problems, *kind_problems],
         groups=[_group(key, studies, run, vocabulary) for key, studies in _grouped(run)],
     )
+
+
+def measure_run(run_dir: Path, *, vocabulary: Vocabulary | None = None) -> MeasureSummary:
+    """`measure_log` of `run_dir`; reads only (the reviewer API, decision 0013). Raises
+    `RunLogError` for an unreadable run."""
+    return measure_log(load_run(run_dir), vocabulary=vocabulary)
+
+
+def summarize(run_dir: Path, *, vocabulary: Vocabulary | None = None) -> MeasureSummary:
+    """`measure_run`, also written as `summary.json` and `summary.md` in `run_dir`.
+
+    Raises `RunLogError` for an unreadable run and `TracingError("vocabulary_mismatch")` for
+    a vocabulary that is not the run's.
+    """
+    summary = measure_run(run_dir, vocabulary=vocabulary)
     write_atomic(run_dir / SUMMARY_JSON, canonical_bytes(summary.model_dump(mode="json")))
     write_atomic(run_dir / SUMMARY_MD, render_markdown(summary).encode("utf-8"))
     return summary

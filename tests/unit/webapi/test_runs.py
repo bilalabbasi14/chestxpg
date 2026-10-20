@@ -19,15 +19,11 @@ from tests.unit.webapi.conftest import (
     study_hash,
 )
 
-PENDING = pytest.mark.xfail(strict=True, reason="run endpoints land in a later commit")
-
-
 # ---------------------------------------------------------------------------
 # run list and run detail
 # ---------------------------------------------------------------------------
 
 
-@PENDING
 def test_run_list_shows_only_runs_with_a_manifest(seed_client: Any) -> None:
     runs = get_json(seed_client, "/runs")["runs"]
 
@@ -42,7 +38,6 @@ def test_run_list_shows_only_runs_with_a_manifest(seed_client: Any) -> None:
     assert run["problems"] == [] and run["error"] is None
 
 
-@PENDING
 def test_backend_kind_scripted_is_visible_in_list_and_detail(seed_client: Any) -> None:
     (listed,) = get_json(seed_client, "/runs")["runs"]
     detail = get_json(seed_client, f"/runs/{DEMO_RUN}")
@@ -53,7 +48,6 @@ def test_backend_kind_scripted_is_visible_in_list_and_detail(seed_client: Any) -
     assert detail["summary"]["backend_kind"] == "scripted"
 
 
-@PENDING
 def test_run_detail_has_manifest_and_summary(seed_client: Any, seed_runs_dir: Path) -> None:
     detail = get_json(seed_client, f"/runs/{DEMO_RUN}")
     summary = detail["summary"]
@@ -67,8 +61,7 @@ def test_run_detail_has_manifest_and_summary(seed_client: Any, seed_runs_dir: Pa
     assert detail["problems"] == []
 
 
-@PENDING
-def test_summary_without_a_matching_vocabulary_is_unchecked(fixture_client: Any) -> None:
+def test_fixture_run_summary_uses_the_matching_vocabulary(fixture_client: Any) -> None:
     """The fixture runs were logged with the fixture vocabulary, which is the app's."""
     detail = get_json(fixture_client, f"/runs/{RERUN_RUN}")
 
@@ -81,7 +74,6 @@ def test_summary_without_a_matching_vocabulary_is_unchecked(fixture_client: Any)
 # ---------------------------------------------------------------------------
 
 
-@PENDING
 def test_study_list_has_hashes_and_an_outcome_overview(seed_client: Any) -> None:
     studies = get_json(seed_client, f"/runs/{DEMO_RUN}/studies")["studies"]
 
@@ -95,7 +87,6 @@ def test_study_list_has_hashes_and_an_outcome_overview(seed_client: Any) -> None
     assert {s["study_normal"] for s in studies} == {"true", "false"}
 
 
-@PENDING
 def test_study_list_of_a_rerun(fixture_client: Any) -> None:
     (study,) = get_json(fixture_client, f"/runs/{RERUN_RUN}/studies")["studies"]
 
@@ -104,7 +95,6 @@ def test_study_list_of_a_rerun(fixture_client: Any) -> None:
     assert study["failure_codes"] == ["system_fail"]
 
 
-@PENDING
 def test_study_detail_is_the_study_record(seed_client: Any, seed_runs_dir: Path) -> None:
     run = load_run(seed_runs_dir / DEMO_RUN)
     for record in run.studies:
@@ -151,7 +141,6 @@ def _check_join(body: dict[str, Any], run_dir: Path, study: str) -> None:
             assert decision["decision_node"] == item["record"]["node_id"]
 
 
-@PENDING
 @pytest.mark.integrity
 @pytest.mark.parametrize("scenario", DEMO_SCENARIOS)
 def test_demo_steps_join_and_replay_to_the_final_state(
@@ -177,7 +166,6 @@ def test_demo_steps_join_and_replay_to_the_final_state(
     _check_join(body, seed_runs_dir / DEMO_RUN, study)
 
 
-@PENDING
 @pytest.mark.integrity
 def test_advised_zoom_decision_is_on_its_decide_step(seed_client: Any) -> None:
     study = study_hash("consolidation-right-indeterminate")
@@ -191,7 +179,6 @@ def test_advised_zoom_decision_is_on_its_decide_step(seed_client: Any) -> None:
     assert [c["template_id"] for c in zoom["calls"]] == ["zoom:CONSOLIDATION"]
 
 
-@PENDING
 @pytest.mark.integrity
 def test_rerun_steps_are_keyed_by_attempt_kind_and_step(
     fixture_client: Any, fixture_dirs: tuple[Path, Path]
@@ -214,7 +201,6 @@ def test_rerun_steps_are_keyed_by_attempt_kind_and_step(
     _check_join(body, fixture_dirs[1] / RERUN_RUN, RERUN_STUDY)
 
 
-@PENDING
 @pytest.mark.integrity
 def test_each_attempt_replays_from_its_own_study_start(fixture_client: Any) -> None:
     items = get_json(fixture_client, f"/runs/{RERUN_RUN}/studies/{RERUN_STUDY}/steps")["steps"]
@@ -227,7 +213,6 @@ def test_each_attempt_replays_from_its_own_study_start(fixture_client: Any) -> N
     assert last_of_first["state_after"] != second_start["state_after"]
 
 
-@PENDING
 def test_run_without_step_records_says_so(fixture_client: Any) -> None:
     body = get_json(fixture_client, f"/runs/{NO_STEPS_RUN}/studies/{RERUN_STUDY}/steps")
     (listed,) = [r for r in get_json(fixture_client, "/runs")["runs"] if r["run"] == NO_STEPS_RUN]

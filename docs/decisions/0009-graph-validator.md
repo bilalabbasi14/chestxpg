@@ -356,3 +356,38 @@ ZOOMs on one ASSESS_REGION node it counted one call where up to four can be made
 
 **Tests.** The backbone with 1, 2 and 4 triggered ZOOMs on `assess_lung_right` has worst
 case 21 + n (cap at the worst case passes, one below fails).
+
+### 2026-10-20 — Template naming convention and the template manifest
+**Problem.** Rule g (B7) requires `prompt_template ∈ template_ids` and fixes the
+output-schema ID, but did not say how template IDs are spelled or where the library lives.
+The seed graph and the evolution edits (§7.3 E6, E9, E10, E12) need one fixed list.
+
+**Decision** (part of the B7 rule):
+- **ASSESS_REGION:** `assess_region:<covers joined by +>` on the full image, e.g.
+  `assess_region:pleura`, `assess_region:lung_right+lung_left`. On a side crop the input
+  is appended as `:crop_<side>`, e.g. `assess_region:pleura:crop_right` (the spelling the
+  test fixtures already use).
+- **Stricter retry:** `<id>:strict`, for ASSESS_REGION templates only (decision 0010).
+- **ZOOM / PROBE:** `zoom:<concept>`, `probe:<concept>` (decision 0003 item 7, 0010).
+- **Fixed runner IDs:** `quality_v1`, `guidance_v1`, `controller_v1`, `second_read_v1`,
+  `report_writer_v1`; variant IDs `verifier:<V code>` and `final_check:<F code>`.
+- **Manifest:** `graphs/templates.txt`, next to the graph registry, one ID per line, `#`
+  comments. `validation.load_template_ids(path)` reads it (duplicates, IDs with
+  whitespace and an empty manifest are errors) and is what callers pass to `validate` /
+  `validate_and_freeze` as `template_ids`. `DEFAULT_TEMPLATE_MANIFEST` is its path relative
+  to the repository root. The file is `.txt`, so the registry and the CI render loop never
+  read it as a graph.
+- **Contents** (approved list, decision 0012): the 7 single-region templates; the merges
+  `lung_right+lung_left` and `pleura+lung_right+lung_left`; the side crops
+  `lung_right:crop_right`, `lung_left:crop_left`, `pleura:crop_right`,
+  `pleura:crop_left`; `:strict` for each of those 13; `zoom:<concept>` for the 7 active
+  concepts asked by the lung or pleura regions (no `zoom:OTHER`); `probe:<concept>` for
+  all 11 active concepts; the fixed runner IDs; `verifier:V1`–`V3`; `final_check:F1`–`F4`.
+- B7 still checks only ASSESS_REGION `prompt_template`; the other IDs are listed so that
+  PILOT writes every template the executor can request.
+
+**Tests** (`test_templates.py`): the loader's parsing and errors; the committed manifest
+equals the approved list derived from the real vocabulary and the runner constants
+(integrity); every ASSESS_REGION ID names covers and an input the vocabulary accepts.
+
+**Test fixtures** keep their own library (`tests/fixtures/graphs/templates.txt`).

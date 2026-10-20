@@ -89,7 +89,7 @@ describe("playbackSteps (decision 0013: study_start, node, study_end per attempt
 });
 
 describe("evidenceDiff", () => {
-  it.fails("lists the entries a region read added, with every display field", () => {
+  it("lists the entries a region read added, with every display field", () => {
     const sequence = playbackSteps(steps(), 1);
     const index = sequence.findIndex((v) => v.record.node_id === "assess_lung_right");
     const diff = evidenceDiff(sequence[index] as StepView, stateBefore(sequence, index));
@@ -107,7 +107,7 @@ describe("evidenceDiff", () => {
     expect(diff.removed).toEqual([]);
   });
 
-  it.fails("shows a zoom's support as a change with before and after", () => {
+  it("shows a zoom's support as a change with before and after", () => {
     const sequence = playbackSteps(steps("effusion-left-indeterminate"), 1);
     const index = sequence.findIndex((v) => v.record.node_id === "zoom_effusion_left");
     const diff = evidenceDiff(sequence[index] as StepView, stateBefore(sequence, index));
@@ -115,11 +115,10 @@ describe("evidenceDiff", () => {
 
     expect(change?.fields).toContain("support");
     expect(change?.before.support).toBe("none");
-    expect(change?.after.support).toContain("vlm_crop");
-    expect(change?.after.support).toContain("agrees");
+    expect(change?.after.support).toBe("vlm_crop disagrees (present_definite, left)");
   });
 
-  it.fails("shows removed entries from the state before, or the bare ID if unknown", () => {
+  it("shows removed entries from the state before, or the bare ID if unknown", () => {
     const sequence = playbackSteps(steps(), 1);
     const before = sequence.at(-2)?.state_after ?? null;
     const first = before?.evidence?.[0];
@@ -131,13 +130,15 @@ describe("evidenceDiff", () => {
     expect(diff.removed[1]).toEqual({ entry_id: "ghost", missing: true });
   });
 
-  it.fails("formats support with source, agreement, assertion and side", () => {
+  it("formats support with source, agreement, assertion and side", () => {
     const entry = (scenario("effusion-left-indeterminate").study.final_state.evidence ?? []).find(
       (e) => e.concept === "PLEURAL_EFFUSION",
     );
     if (entry === undefined) throw new Error("no effusion entry");
 
-    expect(entryRow(entry).support).toBe("vlm_crop agrees (present_definite, left)");
+    // the zoom read present_definite on an indeterminate entry: a different polarity, so
+    // the logged support disagrees (decision 0010)
+    expect(entryRow(entry).support).toBe("vlm_crop disagrees (present_definite, left)");
   });
 });
 
@@ -168,7 +169,7 @@ describe("regionStrip", () => {
 });
 
 describe("conflicts (decision 0011: advisory vs resolved)", () => {
-  it.fails("takes the classes from the run summary", () => {
+  it("takes the classes from the run summary", () => {
     const classes = conflictClasses(RUN.detail.summary);
 
     expect(classes.resolved.has("support_disagreement")).toBe(true);
@@ -180,7 +181,7 @@ describe("conflicts (decision 0011: advisory vs resolved)", () => {
     ).toBe("advisory");
   });
 
-  it.fails("labels added and updated conflicts with their tone", () => {
+  it("labels added and updated conflicts with their tone", () => {
     const view = delta(steps()[3] as StepView, {
       conflicts_added: [{ entry_ids: ["e1"], type: "llm_flag", status: "open" }],
       conflicts_updated: [
@@ -218,7 +219,7 @@ describe("conflicts (decision 0011: advisory vs resolved)", () => {
 });
 
 describe("failureRows", () => {
-  it.fails("lists failures added with code, cause and detail", () => {
+  it("lists failures added with code, cause and detail", () => {
     const view = delta(steps()[3] as StepView, {
       failures_added: [
         {

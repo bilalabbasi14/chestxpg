@@ -4,7 +4,7 @@
 import { keyedEdges } from "../graph/elements";
 import type { Graph, Highlight } from "../graph/types";
 import type { MeasureSummary } from "../run/types";
-import type { EvidenceEntry, State, StepView, StudySteps } from "./types";
+import type { EvidenceEntry, State, StepView, StudySteps, Support } from "./types";
 
 export interface EntryRow {
   entry_id: string;
@@ -62,9 +62,6 @@ export interface RegionCell {
   status: RegionStatusText;
 }
 
-function pending(): never {
-  throw new Error("not implemented");
-}
 
 export function attemptsOf(steps: StepView[]): number[] {
   return [...new Set(steps.map((v) => v.record.attempt))].sort((a, b) => a - b);
@@ -102,28 +99,103 @@ export function stateBefore(sequence: StepView[], index: number): State | null {
   return sequence[index - 1]?.state_after ?? null;
 }
 
-export function entryRow(_entry: EvidenceEntry): EntryRow {
-  return pending();
+function supportText(support: Support[] | undefined): string {
+  if (support === undefined || support.length === 0) return "none";
+  return support
+    .map((s) => {
+      const said = [s.assertion, s.side].filter((x) => x != null).join(", ");
+      return `${s.source} ${s.agrees ? "agrees" : "disagrees"}${said === "" ? "" : ` (${said})`}`;
+    })
+    .join("; ");
 }
 
-export function evidenceDiff(_view: StepView, _before: State | null): EvidenceDiff {
-  return pending();
+export function entryRow(entry: EvidenceEntry): EntryRow {
+  return {
+    entry_id: entry.entry_id,
+    concept: entry.concept,
+    assertion: entry.assertion,
+    side: entry.side,
+    zone: entry.zone,
+    region: entry.region,
+    source_node: entry.source_node,
+    support: supportText(entry.support),
+  };
 }
 
-export function conflictClasses(_summary: MeasureSummary): ConflictClasses {
-  return pending();
+/** The entries a step added, changed (with the fields that changed) and removed; removed
+ * entries are looked up in the state before the step. */
+export function evidenceDiff(view: StepView, before: State | null): EvidenceDiff {
+  const { delta } = view.record;
+  const previous = new Map((before?.evidence ?? []).map((e) => [e.entry_id, e]));
+  return {
+    added: (delta.evidence_added ?? []).map(entryRow),
+    changed: (delta.evidence_changed ?? []).map((c) => {
+      const old = c.before as Record<string, unknown>;
+      const now = c.after as Record<string, unknown>;
+      const names = [...new Set([...Object.keys(old), ...Object.keys(now)])];
+      return {
+        entry_id: c.entry_id,
+        before: entryRow(c.before),
+        after: entryRow(c.after),
+        fields: names.filter((n) => JSON.stringify(old[n]) !== JSON.stringify(now[n])),
+      };
+    }),
+    removed: (delta.evidence_removed ?? []).map((id) => {
+      const entry = previous.get(id);
+      return entry === undefined ? { entry_id: id, missing: true as const } : entryRow(entry);
+    }),
+  };
 }
 
-export function conflictTone(_type: string, _classes: ConflictClasses): ConflictTone {
-  return pending();
+/** Which conflict types are advisory and which the verifier resolves: the run summary's
+ * own split (decision 0011), so the app does not keep a second list. */
+export function conflictClasses(summary: MeasureSummary): ConflictClasses {
+  const advisory = new Set<string>();
+  const resolved = new Set<string>();
+  for (const group of summary.groups) {
+    for (const type of Object.keys(group.conflicts_advisory)) advisory.add(type);
+    for (const type of Object.keys(group.conflicts_handled)) resolved.add(type);
+  }
+  return { advisory, resolved };
 }
 
-export function conflictRows(_view: StepView, _classes: ConflictClasses): ConflictRow[] {
-  return pending();
+export function conflictTone(type: string, classes: ConflictClasses): ConflictTone {
+  if (classes.advisory.has(type)) return "advisory";
+  if (classes.resolved.has(type)) return "resolved";
+  return "unclassified";
 }
 
-export function failureRows(_view: StepView): FailureRow[] {
-  return pending();
+export function conflictRows(view: StepView, classes: ConflictClasses): ConflictRow[] {
+  const { delta } = view.record;
+  return [
+    ...(delta.conflicts_added ?? []).map((c) => ({
+      change: "added" as const,
+      type: c.type,
+      status: c.status,
+      before_status: null,
+      entry_ids: c.entry_ids,
+      tone: conflictTone(c.type, classes),
+    })),
+    ...(delta.conflicts_updated ?? []).map((c) => ({
+      change: "updated" as const,
+      type: c.after.type,
+      status: c.after.status,
+      before_status: c.before.status,
+      entry_ids: c.after.entry_ids,
+      tone: conflictTone(c.after.type, classes),
+    })),
+  ];
+}
+
+export function failureRows(view: StepView): FailureRow[] {
+  return (view.record.delta.failures_added ?? []).map((f) => ({
+    at: f.at,
+    code: f.record.code,
+    cause: f.record.cause ?? null,
+    node_id: f.record.node_id,
+    step: f.record.step,
+    detail: f.record.detail,
+  }));
 }
 
 /** Every region's status in `state`, coverage-list order first. */

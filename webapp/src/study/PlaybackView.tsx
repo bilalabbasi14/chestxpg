@@ -5,7 +5,15 @@ import { GraphCanvas } from "../graph/GraphCanvas";
 import type { GraphDetail, Highlight } from "../graph/types";
 import { AsyncView } from "../ui/AsyncView";
 import type { AsyncState } from "../ui/useAsync";
-import { attemptsOf, pathHighlight, playbackSteps, stateBefore, stepKey, stepLabel } from "./playback";
+import {
+  attemptsOf,
+  pathHighlight,
+  playbackSteps,
+  stateBefore,
+  stepKey,
+  stepLabel,
+  type ConflictClasses,
+} from "./playback";
 import { StepPanel } from "./StepPanel";
 import local from "./study.module.css";
 import type { StudySteps } from "./types";
@@ -14,6 +22,7 @@ export interface PlaybackProps {
   steps: StudySteps;
   graph: AsyncState<GraphDetail>;
   coverage: string[];
+  conflicts: ConflictClasses;
   /** Overrides the path highlight (the report view's cited source nodes). */
   highlight: Highlight | null;
   initialStep?: string;
@@ -31,7 +40,14 @@ function initialPosition(steps: StudySteps, initialStep: string | undefined) {
 
 /** Step playback (design §3.4): the graph with the attempt's path, a step slider with
  * previous/next and the arrow keys, the attempt selector, the step list and the panel. */
-export function Playback({ steps, graph, coverage, highlight, initialStep }: PlaybackProps) {
+export function Playback({
+  steps,
+  graph,
+  coverage,
+  conflicts,
+  highlight,
+  initialStep,
+}: PlaybackProps) {
   const start = initialPosition(steps, initialStep);
   const [attempt, setAttempt] = useState(start.attempt);
   const [index, setIndex] = useState(start.index);
@@ -119,7 +135,12 @@ export function Playback({ steps, graph, coverage, highlight, initialStep }: Pla
         </ol>
       </div>
       {view !== undefined && (
-        <StepPanel view={view} before={stateBefore(sequence, position)} coverage={coverage} />
+        <StepPanel
+          view={view}
+          before={stateBefore(sequence, position)}
+          coverage={coverage}
+          conflicts={conflicts}
+        />
       )}
     </section>
   );

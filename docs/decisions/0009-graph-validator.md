@@ -337,3 +337,22 @@ options, that could fail B5 against a realistic P0 cap.
 PROBE k = 5 24, `max_calls` 4 24, `merged_lungs` 20 (was 24) and `split_pleura` 24
 (was 32). New tests: adding an `OPTION` edge to a DECIDE raises the worst case by its 2
 calls per visit; `worst_case_node_calls` returns 0 / 2; the executor's cost table agrees.
+
+### 2026-10-20 — B5 counts every triggered side trip
+**Problem.** The B5 walk treated every out-edge as an alternative branch, so it went
+through at most one TRIGGERS target of an ASSESS_REGION node. The executor fires every
+TRIGGERS edge whose condition holds, in edge order, and then continues at the node's
+`NEXT` target (§4.3; decision 0007; the side-trip rule in the amendment above). B5
+therefore underestimated any graph with several triggers on one node: with four triggered
+ZOOMs on one ASSESS_REGION node it counted one call where up to four can be made.
+
+**Decision** (`validation/_budget.py`):
+- **When the walk enters an ASSESS_REGION node, it adds the cost of all of that node's
+  TRIGGERS targets and does not branch into them.** The walk continues along the node's
+  other edges. B1 makes each triggered node return to the ASSESS_REGION node's `NEXT`
+  target, so the folded cost is the cost of the real execution.
+- TRIGGERS edges that leave any other node type (a B1 failure) stay ordinary walk edges.
+- The Q2 per-node costs are unchanged.
+
+**Tests.** The backbone with 1, 2 and 4 triggered ZOOMs on `assess_lung_right` has worst
+case 21 + n (cap at the worst case passes, one below fails).

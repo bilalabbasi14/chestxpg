@@ -3,6 +3,10 @@
 The worst case is the most expensive START->END walk in which every node is visited at most
 `1 + cycle_policy.max_revisits_per_node` times, found by exhaustive DFS. It is an upper bound
 for the validator, not the realised call count used for budget matching (§9.3).
+
+Triggered checks are not branches: the executor fires every true TRIGGERS edge of an
+ASSESS_REGION node and then continues at its NEXT target (§4.3; decision 0007), so a visit
+of that node costs its own calls plus those of all its TRIGGERS targets (0009 amendment).
 """
 
 from chestxpg.graph.models import (
@@ -48,9 +52,29 @@ def node_costs(graph: Graph, topo: Topology) -> dict[str, int]:
     }
 
 
-def worst_case_calls(topo: Topology, cost: dict[str, int], max_visits: int) -> int | None:
-    """Most expensive START->END walk with at most `max_visits` visits per node, or None if
-    END is unreachable. Raises `WalkLimitExceeded` after `MAX_WALKS` explored walk prefixes."""
+def walk_model(graph: Graph, topo: Topology) -> tuple[dict[str, list[str]], dict[str, int]]:
+    """Successors and per-visit costs for the worst-case walk: TRIGGERS edges leaving an
+    ASSESS_REGION node are folded into that node's cost and are not walk edges."""
+    cost = node_costs(graph, topo)
+    succ = {node_id: list(targets) for node_id, targets in topo.succ.items()}
+    for edge in graph.edges:
+        if (
+            edge.relation == r.TRIGGERS
+            and edge.source in topo.nodes
+            and edge.target in topo.nodes
+            and topo.nodes[edge.source].type is NodeType.ASSESS_REGION
+        ):
+            cost[edge.source] += cost[edge.target]
+            succ[edge.source].remove(edge.target)
+    return succ, cost
+
+
+def worst_case_calls(
+    topo: Topology, succ: dict[str, list[str]], cost: dict[str, int], max_visits: int
+) -> int | None:
+    """Most expensive START->END walk over `succ` with at most `max_visits` visits per node,
+    or None if END is unreachable. Raises `WalkLimitExceeded` after `MAX_WALKS` explored
+    walk prefixes."""
     limit = r.MAX_WALKS
     best: int | None = None
     explored = 0
@@ -65,7 +89,7 @@ def worst_case_calls(topo: Topology, cost: dict[str, int], max_visits: int) -> i
         if node_id == topo.end:
             best = total if best is None else max(best, total)
             continue
-        for nxt in topo.succ[node_id]:
+        for nxt in succ[node_id]:
             if visits[nxt] < max_visits:
                 next_visits = dict(visits)
                 next_visits[nxt] += 1
@@ -82,7 +106,7 @@ def check_b5(graph: Graph, topo: Topology, *, paths_available: bool) -> list[Che
     if paths_available:
         max_visits = 1 + graph.cycle_policy.max_revisits_per_node
         try:
-            worst = worst_case_calls(topo, node_costs(graph, topo), max_visits)
+            worst = worst_case_calls(topo, *walk_model(graph, topo), max_visits)
         except WalkLimitExceeded:
             out.append(
                 CheckFailure(

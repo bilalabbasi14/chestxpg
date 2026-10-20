@@ -150,6 +150,27 @@ def test_decide_without_option_edges_costs_nothing(
     assert C.B5 in failed_checks(_validate(data, vocab, templates))
 
 
+@pytest.mark.parametrize("n_triggers", [1, 2, 4])
+def test_every_triggered_side_trip_counts_in_the_worst_case(
+    vocab: Vocabulary, templates: frozenset[str], n_triggers: int
+) -> None:
+    """0009 amendment: the executor fires every true trigger (§4.3; decision 0007), so B5
+    adds the cost of all TRIGGERS targets of an ASSESS_REGION node instead of branching."""
+    data = backbone_data()
+    zoom = find_node(data, "zoom_lung_right")
+    for i in range(1, n_triggers):
+        data["nodes"].append({**zoom, "id": f"zoom_lung_right_{i}"})
+        data["edges"] += [
+            {**find_edge(data, *ZOOM_EDGE), "target": f"zoom_lung_right_{i}"},
+            {"source": f"zoom_lung_right_{i}", "target": "decide_lung_right", "relation": "NEXT"},
+        ]
+    worst = 21 + n_triggers  # backbone 22 counts one ZOOM (1 call)
+    data["budget"] = {"max_calls": worst, "reserved_for_guaranteed": 0}
+    assert C.B5 not in failed_checks(_validate(data, vocab, templates))
+    data["budget"] = {"max_calls": worst - 1, "reserved_for_guaranteed": 0}
+    assert C.B5 in failed_checks(_validate(data, vocab, templates))
+
+
 def test_walk_limit_fails_b5_instead_of_guessing(
     vocab: Vocabulary, templates: frozenset[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

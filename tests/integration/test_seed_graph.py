@@ -83,7 +83,6 @@ def _out(graph: Graph, source: str, relation: str) -> list[str]:
     return [e.target for e in graph.edges if e.source == source and e.relation == relation]
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_seed_structure_follows_decision_0012() -> None:
     graph = seed()
     by_type: dict[NodeType, list[str]] = {}
@@ -130,7 +129,6 @@ def test_seed_structure_follows_decision_0012() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_seed_fails_only_b5_on_the_placeholder_cap() -> None:
     result = validate(seed(), VOCAB, TEMPLATES)
 
@@ -140,7 +138,6 @@ def test_seed_fails_only_b5_on_the_placeholder_cap() -> None:
     assert result.skipped == []
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_seed_worst_case_is_33_calls() -> None:
     clean = validate(with_cap(seed(), 33), VOCAB, TEMPLATES)
     assert clean.ok, failures(clean)
@@ -149,7 +146,6 @@ def test_seed_worst_case_is_33_calls() -> None:
     assert failures(over) == [("B5", "worst-case path needs 33 calls; cap is 32")]
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_seed_edge_text_passes_b8_and_b9() -> None:
     graph = seed()
     result = validate(graph, VOCAB, TEMPLATES)
@@ -158,7 +154,6 @@ def test_seed_edge_text_passes_b8_and_b9() -> None:
     assert {C.B8, C.B9}.isdisjoint({x.check for x in result.failed})
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_seed_reserve_at_start_is_19() -> None:
     view = GraphView.build(seed(), VOCAB)
 
@@ -170,7 +165,6 @@ def test_seed_reserve_at_start_is_19() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_registered_seed_equals_the_builder_output() -> None:
     registry = GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR)
     entry = registry.entry(GRAPH_ID)
@@ -183,7 +177,6 @@ def test_registered_seed_equals_the_builder_output() -> None:
     assert registry.verify(GRAPH_ID)
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_seed_renders_without_problems() -> None:
     markdown = render(seed(), "markdown")
 
@@ -263,7 +256,6 @@ class SeedStudy:
         return {s.kind for s in self.state.report.sentences}
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_normal_study_has_only_pertinent_negatives_and_no_guidance() -> None:
     study = SeedStudy()
 
@@ -273,7 +265,6 @@ def test_normal_study_has_only_pertinent_negatives_and_no_guidance() -> None:
     assert study.state.failures == []
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_indeterminate_left_effusion_fires_only_the_left_effusion_zoom() -> None:
     study = SeedStudy(
         reads={
@@ -292,7 +283,6 @@ def test_indeterminate_left_effusion_fires_only_the_left_effusion_zoom() -> None
     assert [s.source for s in effusion.support] == [SupportSource.VLM_CROP]
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_indeterminate_pneumothorax_without_side_fires_both_pneumothorax_zooms() -> None:
     study = SeedStudy(
         reads={
@@ -312,7 +302,6 @@ def test_indeterminate_pneumothorax_without_side_fires_both_pneumothorax_zooms()
     assert study.guidance.contexts == []
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_indeterminate_right_consolidation_is_advised_and_zoomed() -> None:
     study = SeedStudy(
         reads={
@@ -338,7 +327,6 @@ def test_indeterminate_right_consolidation_is_advised_and_zoomed() -> None:
     assert study.crops == ["crop:right"]
 
 
-@pytest.mark.xfail(strict=True, reason="seed builder lands in the next commit")
 def test_probable_cardiomegaly_is_offered_and_gets_the_classifier_second_read() -> None:
     study = SeedStudy(
         reads={

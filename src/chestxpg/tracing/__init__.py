@@ -1,14 +1,32 @@
-"""JSONL per-call, per-study and per-decision logs (spec §12.3)."""
+"""JSONL per-call, per-study and per-decision logs and the run manifest (spec §12.3;
+decision 0011)."""
 
-from chestxpg.tracing.records import CallRecord, DecisionRecord, StudyRecord, StudyTotals
-from chestxpg.tracing.writers import JsonlTracer, JsonlWriter, Tracer
+from chestxpg.tracing.errors import RunLogError, TracingError
+from chestxpg.tracing.reader import LogProblem, RunLog, load_run
+from chestxpg.tracing.records import (
+    LOG_SCHEMA,
+    CallRecord,
+    DecisionRecord,
+    RunManifest,
+    StudyRecord,
+    StudyTotals,
+)
+from chestxpg.tracing.writers import JsonlTracer, JsonlWriter, Tracer, utc_now
 
 __all__ = [
+    "LOG_SCHEMA",
     "CallRecord",
     "DecisionRecord",
     "JsonlTracer",
     "JsonlWriter",
+    "LogProblem",
+    "RunLog",
+    "RunLogError",
+    "RunManifest",
     "StudyRecord",
     "StudyTotals",
     "Tracer",
+    "TracingError",
+    "load_run",
+    "utc_now",
 ]

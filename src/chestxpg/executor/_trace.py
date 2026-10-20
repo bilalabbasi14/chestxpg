@@ -4,13 +4,18 @@ from chestxpg.executor.interface import CallLog, StudyInput
 from chestxpg.graph.io import graph_sha256
 from chestxpg.graph.models import Graph
 from chestxpg.state.models import Report, State
-from chestxpg.tracing.records import CallRecord, DecisionRecord, StudyRecord, StudyTotals
+from chestxpg.tracing.records import (
+    UNHASHED_VOCABULARY,
+    CallRecord,
+    DecisionRecord,
+    StudyRecord,
+    StudyTotals,
+)
 from chestxpg.tracing.writers import Tracer
 from chestxpg.vocab.errors import VocabularyError
 from chestxpg.vocab.vocabulary import Vocabulary
 
-# A vocabulary built without file bytes has no hash (decision 0003); logs then say so.
-UNHASHED_VOCABULARY = "<unhashed>"
+__all__ = ["UNHASHED_VOCABULARY", "TraceContext"]
 
 
 class TraceContext:

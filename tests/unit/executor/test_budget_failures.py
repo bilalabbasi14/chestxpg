@@ -109,6 +109,7 @@ def test_budget_exhausted_before_report_uses_the_forced_template(vocab: Vocabula
     assert run.path[-1] == "generate"
     assert run.state.path[-1].outcome is Outcome.BUDGET_EXHAUSTED
     assert run.failure_codes == ["forced_template"]
+    assert [f.cause for f in run.state.failures] == ["budget"]
     assert "generate" not in run.runners.visits
     assert run.state.budget.calls_used == 6
 
@@ -119,6 +120,7 @@ def test_runner_reporting_budget_exhausted_uses_the_forced_template(vocab: Vocab
 
     assert run.runners.forced_template.calls == 1
     assert run.failure_codes == ["forced_template"]
+    assert [f.cause for f in run.state.failures] == ["budget"]
 
 
 def test_budget_exhausted_after_the_report_keeps_it(vocab: Vocabulary) -> None:

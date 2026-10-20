@@ -234,6 +234,7 @@ def test_unparsable_writer_reply_falls_back_to_the_template(
     assert ran.state.report is not None
     assert [s.text for s in ran.state.report.sentences] == _texts(state, vocab)
     assert ran.codes == ["forced_template"]
+    assert ran.causes == ["writer"]
 
 
 def test_template_writer_writes_the_plan_without_calls(vocab: Vocabulary) -> None:

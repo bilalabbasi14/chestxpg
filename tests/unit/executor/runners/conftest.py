@@ -104,6 +104,11 @@ class Ran:
         return [code for code, _ in self.failures]
 
     @property
+    def causes(self) -> list[str | None]:
+        """`FailureRecord.cause` per reported failure, in order (decision 0011)."""
+        return [self.ctx.failure_causes.get(i) for i in range(len(self.ctx.failures))]
+
+    @property
     def templates(self) -> list[str]:
         return [c.template_id for c in self.ctx.calls]
 

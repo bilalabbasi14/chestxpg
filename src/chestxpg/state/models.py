@@ -165,14 +165,25 @@ class PathStep(_StateModel):
     outcome: Outcome
 
 
+class ForcedTemplateCause(StrEnum):
+    # DRAFT(spec§5.5): why the code template replaced the report (decisions 0010, 0011):
+    # the final check could not get a passing report, the writer's reply was unusable, or
+    # the budget ran out before GENERATE_REPORT (§5.2).
+    FINAL_CHECK = "final_check"
+    WRITER = "writer"
+    BUDGET = "budget"
+
+
 class FailureRecord(_Record):
     """One §5.2 failure, "logged as" `code` (decision 0007). `node_id` is None for a
-    study-level failure (e.g. `system_fail` after the rerun)."""
+    study-level failure (e.g. `system_fail` after the rerun). `cause` is set for
+    `forced_template` (a `ForcedTemplateCause` value, decision 0011) and None otherwise."""
 
     step: int = Field(ge=0)
     node_id: str | None
     code: FailureCode
     detail: str = ""
+    cause: str | None = None
 
 
 class Derived(_StateModel):

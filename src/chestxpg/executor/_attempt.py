@@ -23,7 +23,14 @@ from chestxpg.executor.interface import (
     StudyInput,
 )
 from chestxpg.graph.models import AssessRegionNode, Edge, Node, NodeType
-from chestxpg.state.models import BudgetUsage, FailureRecord, PathStep, RegionState, State
+from chestxpg.state.models import (
+    BudgetUsage,
+    FailureRecord,
+    ForcedTemplateCause,
+    PathStep,
+    RegionState,
+    State,
+)
 from chestxpg.state.rules import derive_study_normal, mark_not_assessed
 from chestxpg.tracing.records import DecisionRecord
 from chestxpg.vocab.vocabulary import Vocabulary
@@ -175,6 +182,7 @@ class Attempt:
                     node_id=self.state.path[-1].node_id,
                     code=FailureCode.FORCED_TEMPLATE,
                     detail="budget exhausted before the report",
+                    cause=ForcedTemplateCause.BUDGET,
                 ),
             ]
             self.state = written
@@ -195,8 +203,14 @@ class Attempt:
         runner = self.runners.factories[node.type](ctx)
         new, outcome = runner.run(self.state)
         failures = [
-            FailureRecord(step=ctx.step, node_id=node.id, code=code, detail=detail)
-            for code, detail in ctx.failures
+            FailureRecord(
+                step=ctx.step,
+                node_id=node.id,
+                code=code,
+                detail=detail,
+                cause=ctx.failure_causes.get(index),
+            )
+            for index, (code, detail) in enumerate(ctx.failures)
         ]
         if outcome in (Outcome.PARSE_FAIL, Outcome.REFUSED):  # after the node's retry
             code = FailureCode(outcome.value)

@@ -97,7 +97,7 @@ function yesNo(value: boolean | null | undefined): string {
 
 function DecisionView({ decision }: { decision: DecisionRecord }) {
   return (
-    <div>
+    <div role="group" aria-label="Decision">
       <p>admissible actions: {decision.admissible.join(", ")}</p>
       <p>advice:</p>
       <pre className={local.raw}>{decision.advice_text === "" ? "(none: no guidance call)" : decision.advice_text}</pre>

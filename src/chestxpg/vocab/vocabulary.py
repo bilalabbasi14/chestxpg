@@ -72,6 +72,14 @@ class Vocabulary:
         self._concepts = {c.id: _to_concept(c) for c in self._file.concepts}
 
     @property
+    def version(self) -> str | None:
+        """`metadata.version` as written in the file (e.g. "0.1.0-draft"); None when the file
+        does not state it. Free text, not validated (decision 0013 amendment)."""
+        metadata = self._data.get("metadata")
+        version = metadata.get("version") if isinstance(metadata, Mapping) else None
+        return None if version is None else str(version)
+
+    @property
     def sha256(self) -> str:
         """SHA-256 (hex) of the raw vocabulary file bytes (spec §12.4; decision 0003).
 

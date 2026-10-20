@@ -28,7 +28,10 @@ def test_meta_has_versions_vocabulary_hash_and_disclaimer(seed_client: Any) -> N
     assert meta["api_version"] == "v1"
     assert meta["app_version"] == importlib.metadata.version("chestxpg")
     assert meta["code_version"] == "test"
-    assert meta["vocabulary_sha256"] == load_vocabulary(SPEC_VOCAB_PATH).sha256
+    vocabulary = load_vocabulary(SPEC_VOCAB_PATH)
+    assert meta["vocabulary_sha256"] == vocabulary.sha256
+    assert meta["vocabulary_version"] == vocabulary.version
+    assert meta["vocabulary_version"] is not None
     assert "Research use only" in meta["disclaimer"]
     assert "not a diagnostic device" in meta["disclaimer"]
 

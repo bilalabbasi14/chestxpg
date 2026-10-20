@@ -44,6 +44,7 @@ class Meta(_Response):
     api_version: str
     app_version: str
     code_version: str
+    vocabulary_version: str | None  # metadata.version of the vocabulary file
     vocabulary_sha256: str
     disclaimer: str
 

@@ -259,3 +259,14 @@ def test_active_concept_with_only_absent_is_rejected() -> None:
     _concept(data, "BETA")["assertions"] = ["absent"]
 
     assert _rejected_codes(data) == {"assertions_absent_only"}
+
+
+def test_version_is_read_from_the_metadata() -> None:
+    assert load_vocabulary(VALID_MINIMAL).version == "0.0.1-fixture"
+
+
+def test_version_is_none_without_metadata() -> None:
+    data: dict[str, Any] = yaml.safe_load(VALID_MINIMAL.read_text(encoding="utf-8"))
+    del data["metadata"]
+
+    assert Vocabulary(data).version is None

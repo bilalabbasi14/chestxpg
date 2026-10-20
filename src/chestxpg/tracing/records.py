@@ -5,6 +5,7 @@ Every record carries `record_type` and `log_schema` (defaults, so the executor's
 constructor calls are unchanged) and `logged_at`, stamped by the tracer from its clock.
 """
 
+from enum import StrEnum
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -22,6 +23,16 @@ LOG_SCHEMA: Literal[1] = 1
 UNHASHED_VOCABULARY = "<unhashed>"
 # A manifest field the tracer could not learn (manifest derived from records, decision 0011).
 UNKNOWN = "<unknown>"
+
+# Manifest `config` key naming what produced the model outputs (decision 0011 amendment).
+# A run on scripted backends is SIMULATED and its summary says so; its logs are never
+# results.
+BACKEND_KIND = "backend_kind"
+
+
+class BackendKind(StrEnum):
+    SCRIPTED = "scripted"  # chestxpg.backends.scripted: scripted outputs, no model
+    MODEL = "model"
 
 
 class _Record(BaseModel):

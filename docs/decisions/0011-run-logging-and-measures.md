@@ -155,3 +155,29 @@ the field existed, it falls back to the failing node's type from the manifest's
   reader rejects schemas it does not know.
 - **Ali (executor and state owner):** review `FailureRecord.cause`, the report-versions fix,
   and the conflict-type constants.
+
+## Amendments
+
+### 2026-10-20 — Scripted runs are marked SIMULATED
+**Problem.** Scripted backends (decision 0007 amendment) now drive the seed demo run and
+later dry runs. Their logs have the same format as real runs, so a scripted run could be
+read as real results.
+
+**Decision** (`tracing/records.py`, `tracing/measures.py`):
+- **Manifest:** the run's `config` records `backend_kind` (`tracing.BACKEND_KIND`):
+  `"scripted"` for scripted backends, `"model"` for real models (`tracing.BackendKind`).
+  The caller sets it, like `code_version`; every run on scripted backends must set it.
+- **Summary:** `MeasureSummary.backend_kind` carries the value (None when not recorded).
+  `summary.md` always states `Backends: scripted | model | not recorded` in its header,
+  and for `scripted` adds the line **SIMULATED (scripted backends)** directly under the
+  title. The CLI prints `summary.md`, so the line is visible there too.
+- An unknown value is a log problem in the summary, never a guess.
+
+**Demo run** (`scripts/demo_run.py`): records `backend_kind: scripted`, the demo-only cap
+(`demo_max_calls` 33, `demo_reserved_for_guaranteed` 19) and the registered graph's hash in
+the manifest config, and writes a README stating that the run is SIMULATED. Run
+directories stay under `runs/`, never committed.
+
+**Tests:** scripted, model, unrecorded and unknown values in the summary
+(`test_measures.py`); the demo run's manifest and summary carry the flag
+(`test_demo_run.py`).

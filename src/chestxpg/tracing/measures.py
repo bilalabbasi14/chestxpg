@@ -31,7 +31,15 @@ from chestxpg.state.models import (
 from chestxpg.state.rules import unanswered_pertinent_negatives
 from chestxpg.tracing.errors import TracingError
 from chestxpg.tracing.reader import LogProblem, RunLog, load_run
-from chestxpg.tracing.records import LOG_SCHEMA, CallRecord, DecisionRecord, StudyRecord
+from chestxpg.tracing.records import (
+    BACKEND_KIND,
+    LOG_SCHEMA,
+    BackendKind,
+    CallRecord,
+    DecisionRecord,
+    StudyRecord,
+)
+from chestxpg.tracing.writers import MANIFEST_FILE
 from chestxpg.vocab.errors import VocabularyError
 from chestxpg.vocab.vocabulary import Vocabulary
 
@@ -143,6 +151,7 @@ class GroupMeasures(_Model):
 class MeasureSummary(_Model):
     log_schema: Literal[1] = LOG_SCHEMA
     run_id: str
+    backend_kind: BackendKind | None = None  # None: not recorded in the manifest config
     vocabulary_checked: bool
     problems: list[LogProblem]
     groups: list[GroupMeasures]
@@ -158,15 +167,34 @@ def summarize(run_dir: Path, *, vocabulary: Vocabulary | None = None) -> Measure
     run = load_run(run_dir)
     if vocabulary is not None:
         _check_vocabulary(run, vocabulary)
+    backend_kind, kind_problems = _backend_kind(run)
     summary = MeasureSummary(
         run_id=run.manifest.run_id,
+        backend_kind=backend_kind,
         vocabulary_checked=vocabulary is not None,
-        problems=run.problems,
+        problems=[*run.problems, *kind_problems],
         groups=[_group(key, studies, run, vocabulary) for key, studies in _grouped(run)],
     )
     write_atomic(run_dir / SUMMARY_JSON, canonical_bytes(summary.model_dump(mode="json")))
     write_atomic(run_dir / SUMMARY_MD, render_markdown(summary).encode("utf-8"))
     return summary
+
+
+def _backend_kind(run: RunLog) -> tuple[BackendKind | None, list[LogProblem]]:
+    """The manifest's `backend_kind`; an unknown value is a log problem, never a guess."""
+    raw = run.manifest.config.get(BACKEND_KIND)
+    if raw is None:
+        return None, []
+    try:
+        return BackendKind(raw), []
+    except ValueError:
+        problem = LogProblem(
+            file=MANIFEST_FILE,
+            line=1,
+            message=f"unknown {BACKEND_KIND} {raw!r}; expected one of "
+            f"{[k.value for k in BackendKind]}",
+        )
+        return None, [problem]
 
 
 def _check_vocabulary(run: RunLog, vocabulary: Vocabulary) -> None:
@@ -457,6 +485,14 @@ def _study_normal(states: list[State]) -> dict[str, int]:
 
 def render_markdown(summary: MeasureSummary) -> str:
     lines = [f"# Process measures: run {summary.run_id}", ""]
+    if summary.backend_kind is BackendKind.SCRIPTED:
+        lines += [
+            "**SIMULATED (scripted backends)**: model outputs in this run are scripted. "
+            "The measures show the procedure and logging, not results.",
+            "",
+        ]
+    kind = "not recorded" if summary.backend_kind is None else summary.backend_kind.value
+    lines += [f"Backends: {kind}", ""]
     if not summary.vocabulary_checked:
         lines += ["Unanswered pertinent negatives: not computed (no vocabulary given).", ""]
     for problem in summary.problems:

@@ -5,7 +5,9 @@ from chestxpg.tracing.errors import RunLogError, TracingError
 from chestxpg.tracing.measures import MeasureSummary, summarize
 from chestxpg.tracing.reader import LogProblem, RunLog, load_run
 from chestxpg.tracing.records import (
+    BACKEND_KIND,
     LOG_SCHEMA,
+    BackendKind,
     CallRecord,
     DecisionRecord,
     RunManifest,
@@ -15,7 +17,9 @@ from chestxpg.tracing.records import (
 from chestxpg.tracing.writers import JsonlTracer, JsonlWriter, Tracer, utc_now
 
 __all__ = [
+    "BACKEND_KIND",
     "LOG_SCHEMA",
+    "BackendKind",
     "CallRecord",
     "DecisionRecord",
     "JsonlTracer",

@@ -33,7 +33,14 @@ from chestxpg.state import (
     State,
     StudyNormal,
 )
-from chestxpg.tracing import JsonlTracer, MeasureSummary, StudyTotals, summarize
+from chestxpg.tracing import (
+    BACKEND_KIND,
+    BackendKind,
+    JsonlTracer,
+    MeasureSummary,
+    StudyTotals,
+    summarize,
+)
 from tests.unit.tracing.conftest import (
     VOCAB,
     bare_state,
@@ -411,6 +418,56 @@ def test_summary_json_and_markdown_are_written(run_dir: Path) -> None:
     assert "run-1 / D / backbone" in markdown
     assert "| region coverage | 0.875 | 7/8 |" in markdown
     assert "| traceability (verified) | 0.750 | 6/8 |" in markdown
+
+
+SIMULATED = "**SIMULATED (scripted backends)**"
+
+
+def test_scripted_backends_are_flagged_in_the_summary(tmp_path: Path) -> None:
+    """A run on scripted backends can never be read as real results (decision 0011
+    amendment): the manifest config records it, summary.json carries it, summary.md says
+    SIMULATED in its header."""
+    config = {BACKEND_KIND: BackendKind.SCRIPTED.value}
+    with JsonlTracer(tmp_path / "run", manifest=manifest(config=config), clock=counting_clock()):
+        pass
+
+    summary = _summarize(tmp_path / "run")
+    markdown = (tmp_path / "run" / "summary.md").read_text(encoding="utf-8")
+
+    assert summary.backend_kind is BackendKind.SCRIPTED
+    assert markdown.splitlines()[2].startswith(SIMULATED), markdown  # right under the title
+    assert "Backends: scripted" in markdown
+
+
+def test_model_backends_are_named_without_the_simulated_line(tmp_path: Path) -> None:
+    config = {BACKEND_KIND: BackendKind.MODEL.value}
+    with JsonlTracer(tmp_path / "run", manifest=manifest(config=config), clock=counting_clock()):
+        pass
+
+    summary = _summarize(tmp_path / "run")
+    markdown = (tmp_path / "run" / "summary.md").read_text(encoding="utf-8")
+
+    assert summary.backend_kind is BackendKind.MODEL
+    assert "Backends: model" in markdown and "SIMULATED" not in markdown
+
+
+def test_unrecorded_backend_kind_is_stated(run_dir: Path) -> None:
+    summary = _summarize(run_dir)
+    markdown = (run_dir / "summary.md").read_text(encoding="utf-8")
+
+    assert summary.backend_kind is None
+    assert "Backends: not recorded" in markdown and "SIMULATED" not in markdown
+
+
+def test_unknown_backend_kind_is_a_log_problem(tmp_path: Path) -> None:
+    config = {BACKEND_KIND: "simulated-ish"}
+    with JsonlTracer(tmp_path / "run", manifest=manifest(config=config), clock=counting_clock()):
+        pass
+
+    summary = _summarize(tmp_path / "run")
+
+    assert summary.backend_kind is None
+    assert any("backend_kind" in p.message for p in summary.problems)
 
 
 def test_empty_run_gives_empty_groups(tmp_path: Path) -> None:

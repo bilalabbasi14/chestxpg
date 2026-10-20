@@ -6,3 +6,6 @@ __pycache__/
 .coverage
 coverage.xml
 build/
+# Run logs (dataset-derived text, spec §13 item 4; decision 0011): never committed,
+# demo runs included.
+runs/

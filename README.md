@@ -142,25 +142,58 @@ directory, studies by hash.
 ## Reviewer web app
 
 A read-only browser front end over the reviewer API (decision 0013), in `webapp/` (React,
-TypeScript, Vite; Node 24, see `webapp/.nvmrc`). This stage has the graph and run lists;
-the graph explorer, study playback, report and summary views follow.
+TypeScript, Vite; Node 24, see `webapp/.nvmrc`). Stage 1: the graph list and explorer with
+the validation panel, graph diffs, the run list, each run's summary dashboard and study
+list, and study playback with the step panel and the report view.
+
+**Production run** (one command after a build: the app and the API from one localhost
+server):
+
+```sh
+cd webapp && npm ci && npm run build && cd ..
+uv run python -m chestxpg.webapi --runs runs --graphs graphs --serve-frontend webapp/dist
+```
+
+Open <http://127.0.0.1:8000>. App routes are answered with the app, `/api/v1` with the API;
+nothing outside `webapp/dist` is served.
+
+**Development** (live reload):
 
 ```sh
 uv run python -m chestxpg.webapi --runs runs --graphs graphs   # 1. the API on 127.0.0.1:8000
 cd webapp && npm ci && npm run dev                              # 2. the app on 127.0.0.1:5173
 ```
 
-3. Open <http://localhost:5173>. The dev server forwards `/api` to the local API.
+Open <http://localhost:5173>; the dev server forwards `/api` to the local API.
 
-Every page shows "Research use only — not a diagnostic device"; scripted runs carry
-**SIMULATED** and draft graphs **DRAFT**, and neither can be hidden.
-Hosting: local only, with no authentication. A public deployment may serve only scripted
-runs (or IU X-Ray runs once the licence is confirmed), never MIMIC-CXR-derived data.
+**Tests.** `npm test` runs the unit and interaction tests (Vitest, jsdom; no browser). The
+end-to-end smoke test runs Chromium against a SIMULATED demo run and the built app:
+
+```sh
+cd webapp && npm run build
+npm run e2e                                    # Playwright's Chromium (npx playwright install chromium)
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chrome npm run e2e   # or an installed Chromium or Chrome
+```
+
+It starts `scripts/serve_e2e.py` (a demo run in a temporary directory, served with
+`webapp/dist` on 127.0.0.1:8799) and checks the disclaimer, the DRAFT seed and its
+validation, the SIMULATED run and its dashboard, and two demo studies' playback and report.
+CI runs it after the frontend build and keeps the Playwright report when it fails.
+
+**Labelling and hosting** (decision 0013, data governance; spec §13):
+- Every page shows "Research use only — not a diagnostic device"; scripted runs carry
+  **SIMULATED** and draft graphs **DRAFT**, and neither can be hidden.
+- The server binds to 127.0.0.1 by default and has no authentication; any other `--host`
+  prints these rules.
+- A public deployment may serve only runs with `backend_kind: scripted`, or IU X-Ray runs
+  once the IU licence is confirmed.
+- MIMIC-CXR images, reports or derived logs are never served from a publicly reachable
+  deployment; logs with report text follow their dataset's rules.
 
 The API types are generated from the committed schema `webapp/src/api/openapi.json`. After
 an API change, re-export it (`uv run python -m chestxpg.webapi export-openapi
 webapp/src/api/openapi.json`) and run `npm run gen:api` in `webapp/`; an integrity test and
-CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `build`.
+CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `build`, `e2e`.
 
 ## Data rules
 

@@ -13,13 +13,16 @@ safe set becomes a `#<code>;` entity) and `md_cell` (Markdown: HTML-escaped, new
 not nodes), so no graph ID ever reaches Mermaid syntax.
 """
 
+import itertools
 import json
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
 from chestxpg.graph.io import graph_sha256
 from chestxpg.graph.models import Edge, Graph, Node, NodeType
+from chestxpg.tracing.records import CallRecord, StudyRecord
 
 Fmt = Literal["mermaid", "markdown"]
 
@@ -60,6 +63,8 @@ CLASS_STYLES = {
     "optional": "fill:#dcfce7,stroke:#166534,stroke-dasharray:4 3",
     "missing": "fill:#fee2e2,stroke:#991b1b,stroke-dasharray:2 2",
 }
+VISITED_NODE_STYLE = "stroke:#dc2626,stroke-width:3px"
+VISITED_LINK_STYLE = "stroke:#dc2626,stroke-width:3px"
 
 
 def mermaid_text(text: str) -> str:
@@ -208,13 +213,100 @@ def build_diagram(graph: Graph, layout: Layout) -> tuple[Diagram, list[int]]:
     return diagram, links
 
 
-def render(graph: Graph, fmt: Fmt = "mermaid") -> str:
-    """`graph` as a Markdown document (`fmt="markdown"`) or a Mermaid diagram alone."""
+def render(
+    graph: Graph,
+    fmt: Fmt = "mermaid",
+    *,
+    trace: StudyRecord | None = None,
+    trace_calls: Sequence[CallRecord] = (),
+) -> str:
+    """`graph` as a Markdown document (`fmt="markdown"`) or a Mermaid diagram alone.
+
+    With `trace` (one `StudyRecord`, e.g. from `tracing.load_run`), the visited nodes and
+    edges are highlighted and the document gains a numbered step list; `trace_calls` (the
+    run's call records) gives the calls per step. Path nodes that are not graph nodes, and
+    transitions that are not graph edges, are reported under "Trace problems".
+    """
     layout = Layout.of(graph)
-    diagram, _ = build_diagram(graph, layout)
+    diagram, links = build_diagram(graph, layout)
+    extra: list[str] = []
+    if trace is not None:
+        problems = overlay(diagram, graph, layout, links, trace)
+        extra = _trace_sections(graph, trace, trace_calls, problems)
     if fmt == "mermaid":
         return diagram.text() + "\n"
-    return document(graph, layout, diagram.text())
+    return document(graph, layout, diagram.text(), extra)
+
+
+def overlay(
+    diagram: Diagram, graph: Graph, layout: Layout, links: list[int], trace: StudyRecord
+) -> list[str]:
+    """Highlight the trace's nodes and edges in `diagram`; return the trace problems."""
+    problems: list[str] = []
+    path = trace.path
+    for step in path:
+        if step.node_id not in layout.ids:
+            problems.append(
+                f"step {step.step}: node {md_cell(step.node_id)} is not a node of this graph"
+            )
+    for node_id in dict.fromkeys(s.node_id for s in path):
+        if node_id in layout.ids:
+            diagram.add_class("visited", layout.ids[node_id], VISITED_NODE_STYLE)
+    highlighted: list[int] = []
+    for before, after in itertools.pairwise(path):
+        index = next(
+            (
+                i
+                for i, e in enumerate(graph.edges)
+                if (e.source, e.target) == (before.node_id, after.node_id)
+            ),
+            None,
+        )
+        if index is None:
+            problems.append(
+                f"steps {before.step} -> {after.step}: {md_cell(before.node_id)} -> "
+                f"{md_cell(after.node_id)} is not an edge of this graph"
+            )
+        elif links[index] not in highlighted:
+            highlighted.append(links[index])
+    diagram.link_styles.append((sorted(highlighted), VISITED_LINK_STYLE))
+    return problems
+
+
+def _trace_sections(
+    graph: Graph, trace: StudyRecord, calls: Sequence[CallRecord], problems: list[str]
+) -> list[str]:
+    per_step = Counter(
+        (c.step, c.node_id)
+        for c in calls
+        if c.study_hash == trace.study_hash and c.run_id == trace.run_id
+    )
+    if trace.graph_id != graph.graph_id:
+        problems = [
+            f"the trace ran on graph {md_cell(trace.graph_id)}, not {md_cell(graph.graph_id)}",
+            *problems,
+        ]
+    rows = [
+        f"| {s.step} | {md_cell(s.node_id)} | {md_cell(s.action or '')} | {s.outcome.value} | "
+        f"{per_step.get((s.step, s.node_id), 0)} |"
+        for s in trace.path
+    ]
+    lines = [
+        "## Trace",
+        "",
+        f"- study: {md_cell(trace.study_hash)}",
+        f"- run: {md_cell(trace.run_id)}, arm {trace.arm.value}, split {trace.split.value}, "
+        f"graph {md_cell(trace.graph_id)}",
+        f"- steps: {len(trace.path)}, calls: {trace.totals.calls}",
+        "",
+        "| step | node | action | outcome | calls |",
+        "|---|---|---|---|---|",
+        *rows,
+        "",
+    ]
+    if problems:
+        lines += ["## Trace problems", "", *(f"- {p}" for p in problems), ""]
+    return lines
 
 
 def document(graph: Graph, layout: Layout, diagram: str, extra: Sequence[str] = ()) -> str:

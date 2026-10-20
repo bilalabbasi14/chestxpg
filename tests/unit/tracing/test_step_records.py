@@ -34,8 +34,6 @@ from tests.unit.tracing.conftest import (
     study_hash,
 )
 
-pytestmark = pytest.mark.xfail(strict=True, reason="step records land in feat(tracing)")
-
 CAP = 20
 
 

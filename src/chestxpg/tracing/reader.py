@@ -3,6 +3,9 @@
 Every line is validated against the model of its file. A last line without its newline is
 what a crash mid-write leaves: it is skipped and reported in `problems`. Any other bad line,
 a record in the wrong file or an unknown log schema is an error.
+
+Log schemas 1 and 2 are read. Step records (schema 2, decision 0013) are read from
+`steps.jsonl` when present; without the file, `RunLog.steps` is None.
 """
 
 import json
@@ -14,9 +17,11 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from chestxpg.tracing.errors import RunLogError
 from chestxpg.tracing.records import (
     LOG_SCHEMA,
+    SUPPORTED_LOG_SCHEMAS,
     CallRecord,
     DecisionRecord,
     RunManifest,
+    StepRecord,
     StudyRecord,
 )
 from chestxpg.tracing.writers import MANIFEST_FILE, RECORD_FILES
@@ -42,6 +47,7 @@ class RunLog(BaseModel):
     decisions: list[DecisionRecord]
     studies: list[StudyRecord]
     problems: list[LogProblem]
+    steps: list[StepRecord] | None = None  # None: the run has no steps.jsonl (schema 1)
 
 
 def load_run(run_dir: Path) -> RunLog:
@@ -51,8 +57,16 @@ def load_run(run_dir: Path) -> RunLog:
     calls = _load_lines(run_dir, "call", CallRecord, problems)
     decisions = _load_lines(run_dir, "decision", DecisionRecord, problems)
     studies = _load_lines(run_dir, "study", StudyRecord, problems)
+    steps = None
+    if (run_dir / RECORD_FILES["step"]).is_file():
+        steps = _load_lines(run_dir, "step", StepRecord, problems, schemas=frozenset({LOG_SCHEMA}))
     return RunLog(
-        manifest=manifest, calls=calls, decisions=decisions, studies=studies, problems=problems
+        manifest=manifest,
+        calls=calls,
+        decisions=decisions,
+        studies=studies,
+        problems=problems,
+        steps=steps,
     )
 
 
@@ -71,7 +85,14 @@ def _load_manifest(run_dir: Path) -> RunManifest:
         raise RunLogError("manifest_invalid", str(e), file=MANIFEST_FILE) from None
 
 
-def _load_lines(run_dir: Path, kind: str, model: type[R], problems: list[LogProblem]) -> list[R]:
+def _load_lines(
+    run_dir: Path,
+    kind: str,
+    model: type[R],
+    problems: list[LogProblem],
+    *,
+    schemas: frozenset[int] = SUPPORTED_LOG_SCHEMAS,
+) -> list[R]:
     name = RECORD_FILES[kind]
     path = run_dir / name
     if not path.is_file():
@@ -100,7 +121,7 @@ def _load_lines(run_dir: Path, kind: str, model: type[R], problems: list[LogProb
             raise RunLogError("line_invalid", f"not JSON: {e}", file=name, line=number) from None
         if not isinstance(data, dict) or data.get("record_type") != kind:
             raise RunLogError("line_invalid", f"not a {kind!r} record", file=name, line=number)
-        _check_schema(data, name, number)
+        _check_schema(data, name, number, schemas)
         try:
             records.append(model.model_validate(data))
         except ValidationError as e:
@@ -108,11 +129,14 @@ def _load_lines(run_dir: Path, kind: str, model: type[R], problems: list[LogProb
     return records
 
 
-def _check_schema(data: Any, file: str, line: int | None) -> None:
-    if isinstance(data, dict) and data.get("log_schema") != LOG_SCHEMA:
+def _check_schema(
+    data: Any, file: str, line: int | None, schemas: frozenset[int] = SUPPORTED_LOG_SCHEMAS
+) -> None:
+    schema = data.get("log_schema") if isinstance(data, dict) else None
+    if isinstance(data, dict) and not (isinstance(schema, int) and schema in schemas):
         raise RunLogError(
             "schema_unsupported",
-            f"log_schema {data.get('log_schema')!r}, supported: {LOG_SCHEMA}",
+            f"log_schema {data.get('log_schema')!r}, supported: {sorted(schemas)}",
             file=file,
             line=line,
         )

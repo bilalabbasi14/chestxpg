@@ -126,7 +126,7 @@ describe("study page, server-rendered", () => {
     expect(html).toContain(String(call?.raw_output).replace(/"/g, "&quot;"));
   });
 
-  it.fails("shows the report with tagged sentences and the final checks", () => {
+  it("shows the report with tagged sentences and the final checks", () => {
     const html = page("cardiomegaly-probable");
 
     expect(html).toContain("Probable cardiomegaly.");
@@ -143,7 +143,7 @@ describe("study page, server-rendered", () => {
     expect(html).toContain("does not match");
   });
 
-  it.fails("without step records shows the path and the final state, with a notice", () => {
+  it("without step records shows the path and the final state, with a notice", () => {
     const { study } = scenario("normal");
     const steps: StudySteps = {
       ...scenario("normal").steps,

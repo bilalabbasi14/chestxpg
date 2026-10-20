@@ -19,7 +19,7 @@ function sentence(study: StudyRecord, text: string): ReportSentence {
 }
 
 describe("citedEntries (sentence -> evidence)", () => {
-  it.fails("maps a finding sentence to the entries it cites and their source nodes", () => {
+  it("maps a finding sentence to the entries it cites and their source nodes", () => {
     const study = cardiomegaly();
     const cited = citedEntries(sentence(study, "Probable cardiomegaly."), evidence(study));
 
@@ -30,7 +30,7 @@ describe("citedEntries (sentence -> evidence)", () => {
     expect(cited.region).toBeNull();
   });
 
-  it.fails("maps a negative sentence to entries from several regions", () => {
+  it("maps a negative sentence to entries from several regions", () => {
     const study = cardiomegaly();
     const cited = citedEntries(sentence(study, "No pneumothorax."), evidence(study));
 
@@ -38,7 +38,7 @@ describe("citedEntries (sentence -> evidence)", () => {
     expect(cited.sourceNodes).toEqual(["assess_lung_right", "assess_lung_left", "assess_pleura"]);
   });
 
-  it.fails("lists cited IDs that are not in the evidence, and a limitation's region", () => {
+  it("lists cited IDs that are not in the evidence, and a limitation's region", () => {
     const study = cardiomegaly();
     const limitation: ReportSentence = {
       text: "The heart is not adequately assessed.",
@@ -55,7 +55,7 @@ describe("citedEntries (sentence -> evidence)", () => {
 });
 
 describe("reports and final check", () => {
-  it.fails("lists the report versions in order, the final one last", () => {
+  it("lists the report versions in order, the final one last", () => {
     const study = cardiomegaly();
     const versions = reportVersions(study);
 
@@ -65,7 +65,7 @@ describe("reports and final check", () => {
     expect(versions.at(-1)?.text).toBe(study.final_state.report?.text);
   });
 
-  it.fails("shows every final check as pass, fail or not run", () => {
+  it("shows every final check as pass, fail or not run", () => {
     expect(
       finalCheckRows({
         coverage: true,
@@ -86,11 +86,11 @@ describe("reports and final check", () => {
 });
 
 describe("removedSentences", () => {
-  it.fails("lists none for the demo studies", () => {
+  it("lists none for the demo studies", () => {
     expect(removedSentences(cardiomegaly())).toEqual([]);
   });
 
-  it.fails("lists unsupported negatives and sentences dropped by a regeneration", () => {
+  it("lists unsupported negatives and sentences dropped by a regeneration", () => {
     const study = cardiomegaly();
     const final = study.final_state.report as Report;
     const earlier: Report = {

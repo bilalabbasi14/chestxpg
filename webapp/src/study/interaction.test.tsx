@@ -102,7 +102,7 @@ describe("playback interaction", () => {
 });
 
 describe("report interaction", () => {
-  it.fails("clicking a sentence highlights its cited entries and their source nodes", () => {
+  it("clicking a sentence highlights its cited entries and their source nodes", () => {
     const { container } = show("cardiomegaly-probable");
     const study = scenario("cardiomegaly-probable").study;
     const cited = study.final_state.report?.sentences?.find((s) => s.text === "No pneumothorax.");
@@ -123,7 +123,7 @@ describe("report interaction", () => {
     expect(emphasis(container, "assess_pleura")).not.toBe("highlighted");
   });
 
-  it.fails("selecting a report version shows that version's sentences", () => {
+  it("selecting a report version shows that version's sentences", () => {
     show("cardiomegaly-probable");
     const versions = screen.getByRole("combobox", { name: "Report version" });
 

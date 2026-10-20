@@ -1,14 +1,18 @@
 // The study page body: header, playback with the step panel, and the report view (design
 // §3.4, §3.5).
-import type { GraphDetail } from "../graph/types";
+import { useState } from "react";
+
+import type { GraphDetail, Highlight } from "../graph/types";
 import type { RunDetail } from "../run/types";
 import type { AsyncState } from "../ui/useAsync";
 import { Playback } from "./PlaybackView";
 import { conflictClasses, noStepsNotice, replayWarning } from "./playback";
 import { RegionStripView } from "./RegionStripView";
+import { citedEntries } from "./report";
+import { ReportView } from "./ReportView";
 import { StudyHeader } from "./StudyHeader";
 import local from "./study.module.css";
-import type { StudyRecord, StudySteps } from "./types";
+import type { ReportSentence, StudyRecord, StudySteps } from "./types";
 
 export interface StudyViewProps {
   detail: RunDetail;
@@ -42,6 +46,15 @@ export function StudyView({ detail, study, steps, graph, initialStep }: StudyVie
   const notice = noStepsNotice(steps);
   // the executor sets every coverage-list region in order (decision 0006)
   const coverage = Object.keys(study.final_state.regions ?? {});
+  const [sentence, setSentence] = useState<ReportSentence | null>(null);
+  // a picked sentence highlights the nodes that recorded its evidence, instead of the path
+  const highlight: Highlight | null =
+    sentence === null
+      ? null
+      : {
+          nodes: citedEntries(sentence, study.final_state.evidence ?? []).sourceNodes,
+          edges: [],
+        };
   return (
     <section>
       <StudyHeader detail={detail} study={study} steps={steps} />
@@ -61,10 +74,11 @@ export function StudyView({ detail, study, steps, graph, initialStep }: StudyVie
           graph={graph}
           coverage={coverage}
           conflicts={conflictClasses(detail.summary)}
-          highlight={null}
+          highlight={highlight}
           {...(initialStep === undefined ? {} : { initialStep })}
         />
       )}
+      <ReportView study={study} selected={sentence} onSelect={setSentence} />
     </section>
   );
 }

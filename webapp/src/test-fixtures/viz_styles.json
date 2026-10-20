@@ -1,0 +1,19 @@
+{
+  "diff_links": {
+    "added": "stroke:#15803d,stroke-width:3px",
+    "changed": "stroke:#b45309,stroke-width:3px",
+    "removed": "stroke:#b91c1c,stroke-width:2px,stroke-dasharray:4 3"
+  },
+  "diff_statuses": {
+    "added": "fill:#bbf7d0,stroke:#15803d,stroke-width:2px",
+    "changed": "fill:#fde68a,stroke:#b45309,stroke-width:2px",
+    "removed": "fill:#fecaca,stroke:#b91c1c,stroke-dasharray:4 3"
+  },
+  "node_kinds": {
+    "decide": "fill:#fef3c7,stroke:#92400e",
+    "mandatory": "fill:#dbeafe,stroke:#1e3a8a",
+    "missing": "fill:#fee2e2,stroke:#991b1b,stroke-dasharray:2 2",
+    "optional": "fill:#dcfce7,stroke:#166534,stroke-dasharray:4 3",
+    "startend": "fill:#e5e7eb,stroke:#374151"
+  }
+}

@@ -33,7 +33,7 @@ function page(
 }
 
 describe("run page, server-rendered", () => {
-  it.fails("shows the disclaimer, the header, the dashboard and the study list", () => {
+  it("shows the disclaimer, the header, the dashboard and the study list", () => {
     const html = page();
 
     expect(html).toContain(DISCLAIMER);
@@ -96,7 +96,7 @@ describe("run page, server-rendered", () => {
     expect(html).toContain("truncated last line");
   });
 
-  it.fails("renders the header and dashboard while the study list is loading", () => {
+  it("renders the header and dashboard while the study list is loading", () => {
     const html = page(RUN.detail, { status: "loading" });
 
     expect(html).toContain(DISCLAIMER);

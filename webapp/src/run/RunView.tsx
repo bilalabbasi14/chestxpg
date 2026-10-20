@@ -1,7 +1,8 @@
 // The run page body: header, summary dashboard and study list (design §3.3, §3.6).
+import { AsyncView } from "../ui/AsyncView";
 import type { AsyncState } from "../ui/useAsync";
-import styles from "../ui/ui.module.css";
 import { RunHeader } from "./RunHeader";
+import { StudyListView } from "./StudyListView";
 import { SummaryDashboard } from "./SummaryDashboard";
 import type { Meta, RunDetail, StudyList } from "./types";
 
@@ -12,12 +13,17 @@ export interface RunViewProps {
   studies: AsyncState<StudyList>;
 }
 
-export function RunView({ detail, meta }: RunViewProps) {
+export function RunView({ detail, meta, studies }: RunViewProps) {
   return (
     <section>
       <RunHeader detail={detail} meta={meta.status === "ok" ? meta.data : null} />
       <SummaryDashboard summary={detail.summary} />
-      <p className={styles.placeholder}>The study list comes in a later step.</p>
+      <section>
+        <h3>Studies</h3>
+        <AsyncView state={studies}>
+          {(list) => <StudyListView run={detail.run} studies={list.studies} />}
+        </AsyncView>
+      </section>
     </section>
   );
 }

@@ -1,10 +1,13 @@
 // The study page body: header, playback with the step panel, and the report view (design
-// §3.4, §3.5). Stub: implemented with the playback, step panel and report view.
-import type { ReactNode } from "react";
-
+// §3.4, §3.5).
 import type { GraphDetail } from "../graph/types";
 import type { RunDetail } from "../run/types";
 import type { AsyncState } from "../ui/useAsync";
+import { Playback } from "./PlaybackView";
+import { noStepsNotice, replayWarning } from "./playback";
+import { RegionStripView } from "./RegionStripView";
+import { StudyHeader } from "./StudyHeader";
+import local from "./study.module.css";
 import type { StudyRecord, StudySteps } from "./types";
 
 export interface StudyViewProps {
@@ -16,6 +19,51 @@ export interface StudyViewProps {
   initialStep?: string;
 }
 
-export function StudyView(_props: StudyViewProps): ReactNode {
-  throw new Error("not implemented");
+/** Without step records (log schema 1): the path and the final state only. */
+function PathOnly({ study, coverage }: { study: StudyRecord; coverage: string[] }) {
+  return (
+    <section aria-label="Path">
+      <h3>Path</h3>
+      <ol className={local.steps}>
+        {study.path.map((p) => (
+          <li key={p.step}>
+            step {p.step} · {p.node_id} ({p.outcome})
+          </li>
+        ))}
+      </ol>
+      <h4>Regions in the final state</h4>
+      <RegionStripView state={study.final_state} coverage={coverage} />
+    </section>
+  );
+}
+
+export function StudyView({ detail, study, steps, graph, initialStep }: StudyViewProps) {
+  const warning = replayWarning(steps);
+  const notice = noStepsNotice(steps);
+  // the executor sets every coverage-list region in order (decision 0006)
+  const coverage = Object.keys(study.final_state.regions ?? {});
+  return (
+    <section>
+      <StudyHeader detail={detail} study={study} steps={steps} />
+      {warning !== null && (
+        <div role="alert" className={local.warning}>
+          {warning}
+        </div>
+      )}
+      {notice !== null ? (
+        <>
+          <p className={local.notice}>{notice}</p>
+          <PathOnly study={study} coverage={coverage} />
+        </>
+      ) : (
+        <Playback
+          steps={steps}
+          graph={graph}
+          coverage={coverage}
+          highlight={null}
+          {...(initialStep === undefined ? {} : { initialStep })}
+        />
+      )}
+    </section>
+  );
 }

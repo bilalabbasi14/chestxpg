@@ -149,6 +149,10 @@
   box-shadow: 0 0 0 3px #dc2626;
 }
 
+.current {
+  box-shadow: 0 0 0 4px #7c3aed;
+}
+
 .table {
   border-collapse: collapse;
   width: 100%;

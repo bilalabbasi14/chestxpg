@@ -13,6 +13,7 @@ export interface FlowNodeData extends Record<string, unknown> {
   lines: string[];
   node: GraphNode | null; // null: an edge endpoint that is not a node
   diffStatus?: "added" | "removed" | "changed"; // set on the diff page only
+  current?: boolean; // study playback: the node of the step being shown
 }
 
 export interface FlowEdgeData extends Record<string, unknown> {

@@ -5,15 +5,15 @@ import { GraphsPage } from "./pages/GraphsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { RunPage } from "./pages/RunPage";
 import { RunsPage } from "./pages/RunsPage";
-import { StudyPage } from "./pages/StudyPage";
 import { Layout } from "./shell/Layout";
 
-// The graph explorer and diff pages load React Flow; they are split into their own chunks,
-// so the list and run pages do not download it.
+// The graph explorer, diff and study pages load React Flow; they are split into their own
+// chunks, so the list and run pages do not download it.
 const GraphPage = lazy(async () => ({ default: (await import("./pages/GraphPage")).GraphPage }));
 const GraphDiffPage = lazy(async () => ({
   default: (await import("./pages/GraphDiffPage")).GraphDiffPage,
 }));
+const StudyPage = lazy(async () => ({ default: (await import("./pages/StudyPage")).StudyPage }));
 
 /** A lazily loaded page; until its chunk arrives, its title and a loading line. */
 function Lazy({ title, children }: { title: string; children: ReactNode }) {
@@ -55,7 +55,14 @@ export function AppRoutes() {
         />
         <Route path="runs" element={<RunsPage />} />
         <Route path="runs/:run" element={<RunPage />} />
-        <Route path="runs/:run/studies/:studyHash" element={<StudyPage />} />
+        <Route
+          path="runs/:run/studies/:studyHash"
+          element={
+            <Lazy title="Study">
+              <StudyPage />
+            </Lazy>
+          }
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

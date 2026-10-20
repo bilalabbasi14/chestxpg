@@ -39,6 +39,8 @@ const CONDITIONAL_DASH = "6 4";
 // Selection and validation emphasis (the trace overlay's red, viz VISITED_NODE_STYLE).
 export const SELECTED_COLOUR = "#2563eb";
 export const HIGHLIGHT_COLOUR = "#dc2626";
+// Study playback: the node of the step being shown.
+export const CURRENT_COLOUR = "#7c3aed";
 
 export interface MermaidStyle {
   fill?: string;

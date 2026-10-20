@@ -38,7 +38,7 @@ function delta(view: StepView, patch: Partial<StateDelta>): StepView {
 }
 
 describe("playbackSteps (decision 0013: study_start, node, study_end per attempt)", () => {
-  it.fails("plays the final attempt from study_start through the path to study_end", () => {
+  it("plays the final attempt from study_start through the path to study_end", () => {
     const study = scenario("normal").study;
     const sequence = playbackSteps(steps(), 1);
 
@@ -49,7 +49,7 @@ describe("playbackSteps (decision 0013: study_start, node, study_end per attempt
     );
   });
 
-  it.fails("orders by attempt, then kind, then step, whatever the input order", () => {
+  it("orders by attempt, then kind, then step, whatever the input order", () => {
     const rerun = withRerun(scenario("normal").steps);
     const shuffled = [...rerun.steps].reverse();
 
@@ -69,7 +69,7 @@ describe("playbackSteps (decision 0013: study_start, node, study_end per attempt
     expect(nodeSteps).toEqual([...nodeSteps].sort((a, b) => a - b));
   });
 
-  it.fails("keys and labels steps by attempt, kind and step", () => {
+  it("keys and labels steps by attempt, kind and step", () => {
     const sequence = playbackSteps(steps("consolidation-right-indeterminate"), 1);
     const decide = at(sequence, "decide_lung_right");
 
@@ -80,7 +80,7 @@ describe("playbackSteps (decision 0013: study_start, node, study_end per attempt
     expect(stepLabel(sequence.at(-1) as StepView)).toBe("study_end");
   });
 
-  it.fails("takes the state before a step from the previous step", () => {
+  it("takes the state before a step from the previous step", () => {
     const sequence = playbackSteps(steps(), 1);
 
     expect(stateBefore(sequence, 0)).toBeNull();
@@ -142,7 +142,7 @@ describe("evidenceDiff", () => {
 });
 
 describe("regionStrip", () => {
-  it.fails("shows every region pending at study_start, in coverage order", () => {
+  it("shows every region pending at study_start, in coverage order", () => {
     const sequence = playbackSteps(steps(), 1);
     const strip = regionStrip(sequence[0]?.state_after ?? null, COVERAGE);
 
@@ -150,7 +150,7 @@ describe("regionStrip", () => {
     expect(strip.every((c) => c.status === "pending")).toBe(true);
   });
 
-  it.fails("follows the reads step by step", () => {
+  it("follows the reads step by step", () => {
     const sequence = playbackSteps(steps(), 1);
     const after = at(sequence, "assess_lung_right").state_after;
     const strip = regionStrip(after, COVERAGE);
@@ -162,7 +162,7 @@ describe("regionStrip", () => {
     );
   });
 
-  it.fails("marks a region missing from the state as absent", () => {
+  it("marks a region missing from the state as absent", () => {
     expect(regionStrip(null, ["heart"])).toEqual([{ region: "heart", status: "absent" }]);
   });
 });
@@ -235,7 +235,7 @@ describe("failureRows", () => {
 });
 
 describe("pathHighlight", () => {
-  it.fails("highlights the path's nodes and edges, following consecutive side trips", () => {
+  it("highlights the path's nodes and edges, following consecutive side trips", () => {
     const study = scenario("pneumothorax-side-unspecified").study;
     const highlight = pathHighlight(
       detail(SEED_ID).graph,
@@ -255,7 +255,7 @@ describe("pathHighlight", () => {
 });
 
 describe("notices", () => {
-  it.fails("warns when the replayed final state does not match the logged one", () => {
+  it("warns when the replayed final state does not match the logged one", () => {
     const ok = scenario("normal").steps;
 
     expect(replayWarning(ok)).toBeNull();
@@ -265,7 +265,7 @@ describe("notices", () => {
     );
   });
 
-  it.fails("says when there are no step records, with the API's note", () => {
+  it("says when there are no step records, with the API's note", () => {
     const ok = scenario("normal").steps;
     const none = { ...ok, available: false, steps: [], note: "This run has no steps.jsonl." };
 

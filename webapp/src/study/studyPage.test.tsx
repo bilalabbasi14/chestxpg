@@ -55,7 +55,7 @@ function keyOf(name: ScenarioName, nodeId: string): string {
 }
 
 describe("study page, server-rendered", () => {
-  it.fails("shows the disclaimer, the header and the SIMULATED badge", () => {
+  it("shows the disclaimer, the header and the SIMULATED badge", () => {
     const { study, study_hash } = scenario("normal");
     const html = page("normal");
 
@@ -69,7 +69,7 @@ describe("study page, server-rendered", () => {
     expect(html).toContain("attempts: 1");
   });
 
-  it.fails("starts at the final attempt's study_start with every region pending", () => {
+  it("starts at the final attempt's study_start with every region pending", () => {
     const html = page("normal");
 
     expect(html).toContain("study_start (attempt 1)");
@@ -77,7 +77,7 @@ describe("study page, server-rendered", () => {
     expect(html).not.toContain('data-status="assessed"');
   });
 
-  it.fails("left effusion: only the left effusion zoom is a step", () => {
+  it("left effusion: only the left effusion zoom is a step", () => {
     const steps = stepList(page("effusion-left-indeterminate"));
 
     expect(steps).toContain("zoom_effusion_left");
@@ -85,7 +85,7 @@ describe("study page, server-rendered", () => {
     expect(steps).not.toContain("zoom_pneumothorax");
   });
 
-  it.fails("pneumothorax with unspecified side: both pneumothorax zooms are steps", () => {
+  it("pneumothorax with unspecified side: both pneumothorax zooms are steps", () => {
     const steps = stepList(page("pneumothorax-side-unspecified"));
 
     expect(steps).toContain("zoom_pneumothorax_left");
@@ -135,7 +135,7 @@ describe("study page, server-rendered", () => {
     expect(html).toContain("negative_provenance");
   });
 
-  it.fails("warns visibly when the replayed final state does not match", () => {
+  it("warns visibly when the replayed final state does not match", () => {
     const steps = { ...scenario("normal").steps, replay_matches_final: false };
     const html = page("normal", { steps });
 

@@ -1,5 +1,7 @@
-// Study playback derivations (design §3.4; decisions 0011, 0013). Stub: implemented with
-// the step playback and step panel.
+// Study playback derivations (design §3.4; decisions 0011, 0013). Pure functions over the
+// API's step records: nothing is replayed or recomputed here (the API sends the state after
+// each step).
+import { keyedEdges } from "../graph/elements";
 import type { Graph, Highlight } from "../graph/types";
 import type { MeasureSummary } from "../run/types";
 import type { EvidenceEntry, State, StepView, StudySteps } from "./types";
@@ -64,24 +66,40 @@ function pending(): never {
   throw new Error("not implemented");
 }
 
-export function attemptsOf(_steps: StepView[]): number[] {
-  return pending();
+export function attemptsOf(steps: StepView[]): number[] {
+  return [...new Set(steps.map((v) => v.record.attempt))].sort((a, b) => a - b);
 }
 
-export function playbackSteps(_steps: StepView[], _attempt: number): StepView[] {
-  return pending();
+const KIND_ORDER: Record<string, number> = { study_start: 0, node: 1, study_end: 2 };
+
+/** One attempt's steps in playback order: its study_start, its node records by step, and
+ * the study_end (logged once per study, after the final attempt). */
+export function playbackSteps(steps: StepView[], attempt: number): StepView[] {
+  return steps
+    .filter((v) => v.record.attempt === attempt)
+    .sort(
+      (a, b) =>
+        (KIND_ORDER[a.record.kind] ?? 1) - (KIND_ORDER[b.record.kind] ?? 1) ||
+        a.record.step - b.record.step,
+    );
 }
 
-export function stepKey(_view: StepView): string {
-  return pending();
+/** Unique per record: study_start, node and study_end share step numbers (decision 0013). */
+export function stepKey(view: StepView): string {
+  return `${String(view.record.attempt)}:${view.record.kind}:${String(view.record.step)}`;
 }
 
-export function stepLabel(_view: StepView): string {
-  return pending();
+export function stepLabel(view: StepView): string {
+  const { kind, attempt, step, node_id } = view.record;
+  if (kind === "study_start") return `study_start (attempt ${String(attempt)})`;
+  if (kind === "study_end") return "study_end";
+  return `step ${String(step)} · ${node_id ?? "?"}`;
 }
 
-export function stateBefore(_sequence: StepView[], _index: number): State | null {
-  return pending();
+/** The state a step started from: the previous step's state; none before study_start. */
+export function stateBefore(sequence: StepView[], index: number): State | null {
+  if (index <= 0) return null;
+  return sequence[index - 1]?.state_after ?? null;
 }
 
 export function entryRow(_entry: EvidenceEntry): EntryRow {
@@ -108,18 +126,53 @@ export function failureRows(_view: StepView): FailureRow[] {
   return pending();
 }
 
-export function regionStrip(_state: State | null, _coverage: string[]): RegionCell[] {
-  return pending();
+/** Every region's status in `state`, coverage-list order first. */
+export function regionStrip(state: State | null, coverage: string[]): RegionCell[] {
+  const regions = state?.regions ?? {};
+  const order = [...coverage, ...Object.keys(regions).filter((r) => !coverage.includes(r))];
+  return order.map((region) => ({ region, status: regions[region]?.status ?? "absent" }));
 }
 
-export function pathHighlight(_graph: Graph, _nodeIds: string[]): Highlight {
-  return pending();
+const TRIGGERS = "TRIGGERS";
+
+/** The path's nodes and the edges it took. A step from one triggered check to the next is
+ * the next side trip of the same ASSESS_REGION node (decisions 0007, 0009), as in the viz
+ * trace overlay. */
+export function pathHighlight(graph: Graph, nodeIds: string[]): Highlight {
+  const keyed = keyedEdges(graph.edges);
+  const edges: string[] = [];
+  for (let i = 1; i < nodeIds.length; i++) {
+    const [before, after] = [nodeIds[i - 1], nodeIds[i]];
+    const direct = keyed.find((k) => k.edge.source === before && k.edge.target === after);
+    const sideTrip = keyed.find(
+      (k) =>
+        k.edge.relation === TRIGGERS &&
+        k.edge.target === after &&
+        keyed.some(
+          (t) =>
+            t.edge.relation === TRIGGERS && t.edge.source === k.edge.source && t.edge.target === before,
+        ),
+    );
+    const taken = direct ?? sideTrip;
+    if (taken !== undefined && !edges.includes(taken.id)) edges.push(taken.id);
+  }
+  return { nodes: [...new Set(nodeIds)], edges };
 }
 
-export function replayWarning(_steps: StudySteps): string | null {
-  return pending();
+/** A visible warning when the API could not replay the step records to the logged final
+ * state: the playback may then show a history the study did not have (decision 0013). */
+export function replayWarning(steps: StudySteps): string | null {
+  const caveat = "The playback may not show what the study did.";
+  if (steps.replay_error != null) {
+    return `Replay error: ${steps.replay_error}. ${caveat}`;
+  }
+  if (steps.replay_matches_final === false) {
+    return `The replayed final state does not match the logged final state: the step records are incomplete. ${caveat}`;
+  }
+  return null;
 }
 
-export function noStepsNotice(_steps: StudySteps): string | null {
-  return pending();
+export function noStepsNotice(steps: StudySteps): string | null {
+  if (steps.available) return null;
+  return `${steps.note ?? "No step records for this study."} Showing the path and the final state only.`;
 }

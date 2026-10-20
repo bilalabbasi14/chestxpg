@@ -66,6 +66,7 @@ def test_every_expected_file_exists(run_dir: Path) -> None:
         "calls.jsonl",
         "studies.jsonl",
         "decisions.jsonl",
+        "steps.jsonl",
         "summary.md",
         "summary.json",
         "README.md",
@@ -122,7 +123,6 @@ def test_overlays_have_no_trace_problems_and_reports_are_written(run_dir: Path) 
     assert (run_dir / "report-normal.txt").read_text("utf-8").startswith("No ")
 
 
-@pytest.mark.xfail(strict=True, reason="step emission lands in feat(executor)")
 def test_every_demo_study_replays_from_its_step_records(run_dir: Path) -> None:
     """Decision 0013 integrity rule, on the logs as written to disk."""
     run = load_run(run_dir)

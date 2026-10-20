@@ -2,6 +2,10 @@
 
 The executor owns `state.path`, `state.budget` and `state.failures`; runners write the
 rest. Every model call a runner reports through its `NodeContext` is counted and traced.
+
+Step records (decision 0013): a `study_start` when the attempt begins, then one record per
+path step, sent when the next node starts or the attempt ends, so a step's record also
+holds the executor's bookkeeping after the node's own result.
 """
 
 import hashlib
@@ -77,6 +81,9 @@ class Attempt:
         self._call_counter = 0
         self._terms: list[str] | None = None
         self._decide_reserve = 0  # reserve from the current DECIDE's continuation
+        # the state as of the last step record sent; None when the tracer takes none
+        self.sent_state: State | None = None
+        self._step_pending = False
 
     # -- bookkeeping -------------------------------------------------------------------
 
@@ -109,7 +116,7 @@ class Attempt:
         (path, budget, failures) always overwrite whatever a runner returned."""
         step = self._step()
         for call in calls:
-            self.trace.log_call(node.id, step, call)
+            self.trace.log_call(node.id, step, call, attempt=self.attempt)
         used = self.state.budget
         new.budget = BudgetUsage(
             calls_used=used.calls_used + len(calls),
@@ -124,13 +131,33 @@ class Attempt:
         ]
         new.failures = [*self.state.failures, *failures]
         self.state = new
+        self._step_pending = True
+
+    def _send_step(self) -> None:
+        """The committed step's record: every change since the last record sent."""
+        if self.sent_state is None or not self._step_pending:
+            return
+        self.trace.log_node_step(self.attempt, self.sent_state, self.state)
+        self.sent_state = self.state.model_copy(deep=True)
+        self._step_pending = False
 
     # -- the loop ----------------------------------------------------------------------
 
     def run(self) -> State:
+        if self.trace.step_tracer is not None:
+            self.trace.log_study_start(self.attempt, self.state)
+            self.sent_state = self.state.model_copy(deep=True)
+        try:
+            return self._run()
+        except BaseException:
+            self._send_step()  # a step committed before the failure keeps its record
+            raise
+
+    def _run(self) -> State:
         started = self.config.clock()
         node_id = self.view.start
         while True:
+            self._send_step()
             self.visits[node_id] += 1
             node = self.view.nodes[node_id]
             if node.type is NodeType.END:
@@ -157,6 +184,7 @@ class Attempt:
 
     def _finish(self) -> State:
         self.state.derived.study_normal = derive_study_normal(self.state, vocab=self.vocabulary)
+        self._send_step()
         return self.state
 
     def _check_time(self, started: float) -> None:
@@ -260,6 +288,7 @@ class Attempt:
                 self._floor(node, step, f"triggered {edge.target} refused at the reserve")
                 continue
             self.visits[edge.target] += 1
+            self._send_step()
             if self._run_node(self.view.nodes[edge.target]) is Outcome.BUDGET_EXHAUSTED:
                 return False
             self._check_time(started)

@@ -178,7 +178,7 @@ reported or read as a finding, a measure of performance or evidence about the me
 
 | File | Content |
 |---|---|
-| `manifest.json`, `calls.jsonl`, `studies.jsonl`, `decisions.jsonl` | run logs (decision 0011) |
+| `manifest.json`, `*.jsonl` (calls, studies, decisions, steps) | run logs (decisions 0011, 0013) |
 | `summary.md`, `summary.json` | process measures (SIMULATED) |
 | `{graph_id}.md` | the seed graph rendered |
 | `trace-<scenario>.md` | one study's path overlaid on the graph |

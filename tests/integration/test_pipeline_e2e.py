@@ -36,7 +36,7 @@ from chestxpg.tracing import Tracer
 from chestxpg.validation import validate
 from chestxpg.vocab import Vocabulary, load_vocabulary
 from tests.conftest import FIXTURES_DIR
-from tests.fakes.tracer import StepRecordingTracer
+from tests.fakes.tracer import StepRecordingTracer, assert_replays
 
 pytestmark = pytest.mark.integrity
 
@@ -144,6 +144,8 @@ class Study:
             runners=runners,  # None: execute()'s standard runners
         )
         assert_m3(self.state)
+        if isinstance(self.tracer, StepRecordingTracer):
+            assert_replays(self.tracer.steps, self.tracer.studies)
 
     @property
     def texts(self) -> list[str]:

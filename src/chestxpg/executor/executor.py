@@ -78,7 +78,7 @@ def execute(
     else:
         assert state is not None
         state = _empty_report(state, errors)
-        trace.log_study(state)
+        _log_end(trace, attempt, state)
         return state
     assert state is not None
     if errors:  # recovered by the rerun: still logged as system_fail (decision 0007)
@@ -88,8 +88,15 @@ def execute(
             ),
             *state.failures,
         ]
-    trace.log_study(state)
+    _log_end(trace, attempt, state)
     return state
+
+
+def _log_end(trace: TraceContext, attempt: Attempt, state: State) -> None:
+    """The study_end step record (decision 0013), then the study record."""
+    if attempt.sent_state is not None:
+        trace.log_study_end(attempt.attempt, attempt.sent_state, state)
+    trace.log_study(state)
 
 
 def _runnable(graph: Graph, vocabulary: Vocabulary, runners: NodeRunners) -> GraphView:

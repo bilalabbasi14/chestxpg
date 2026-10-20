@@ -1,0 +1,526 @@
+{
+  "budget": {
+    "max_calls": "<set from P0>",
+    "reserved_for_guaranteed": "<computed>"
+  },
+  "coverage_list": [
+    "airway_mediastinum",
+    "lung_right",
+    "lung_left",
+    "pleura",
+    "heart",
+    "bones_soft_tissue",
+    "devices"
+  ],
+  "cycle_policy": {
+    "allow_cycles": true,
+    "max_revisits_per_node": 1
+  },
+  "edges": [
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "start",
+      "target": "quality_check"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "quality_check",
+      "target": "assess_airway_mediastinum"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "assess_airway_mediastinum",
+      "target": "decide_airway_mediastinum"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "decide_airway_mediastinum",
+      "target": "assess_lung_right"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "assess_lung_right",
+      "target": "decide_lung_right"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "decide_lung_right",
+      "target": "assess_lung_left"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "assess_lung_left",
+      "target": "decide_lung_left"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "decide_lung_left",
+      "target": "assess_pleura"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "assess_pleura",
+      "target": "decide_pleura"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "decide_pleura",
+      "target": "assess_heart"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "assess_heart",
+      "target": "decide_heart"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "decide_heart",
+      "target": "assess_bones_soft_tissue"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "assess_bones_soft_tissue",
+      "target": "decide_bones_soft_tissue"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "decide_bones_soft_tissue",
+      "target": "assess_devices"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "assess_devices",
+      "target": "decide_devices"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "decide_devices",
+      "target": "record"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "record",
+      "target": "verify"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "verify",
+      "target": "generate_report"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "generate_report",
+      "target": "final_check"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "final_check",
+      "target": "end"
+    },
+    {
+      "condition": "any(e.concept=='PLEURAL_EFFUSION' and e.side in ['left','bilateral','n/a'] and e.assertion=='indeterminate')",
+      "guidance": "Re-examine the left costophrenic region on the left-hemithorax crop before recording.",
+      "pitfalls": "Do not change an entry unless the re-read is independent and agrees with another source.",
+      "relation": "TRIGGERS",
+      "source": "assess_pleura",
+      "target": "zoom_effusion_left"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "zoom_effusion_left",
+      "target": "decide_pleura"
+    },
+    {
+      "condition": "any(e.concept=='PLEURAL_EFFUSION' and e.side in ['right','bilateral','n/a'] and e.assertion=='indeterminate')",
+      "guidance": "Re-examine the right costophrenic region on the right-hemithorax crop before recording.",
+      "pitfalls": "Do not change an entry unless the re-read is independent and agrees with another source.",
+      "relation": "TRIGGERS",
+      "source": "assess_pleura",
+      "target": "zoom_effusion_right"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "zoom_effusion_right",
+      "target": "decide_pleura"
+    },
+    {
+      "condition": "any(e.concept=='PNEUMOTHORAX' and e.side in ['left','bilateral','n/a'] and e.assertion=='indeterminate')",
+      "guidance": "Re-examine the left pleural space for pneumothorax using the left-hemithorax crop.",
+      "pitfalls": "Do not change an entry unless the re-read is independent and agrees with another source.",
+      "relation": "TRIGGERS",
+      "source": "assess_pleura",
+      "target": "zoom_pneumothorax_left"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "zoom_pneumothorax_left",
+      "target": "decide_pleura"
+    },
+    {
+      "condition": "any(e.concept=='PNEUMOTHORAX' and e.side in ['right','bilateral','n/a'] and e.assertion=='indeterminate')",
+      "guidance": "Re-examine the right pleural space for pneumothorax using the right-hemithorax crop.",
+      "pitfalls": "Do not change an entry unless the re-read is independent and agrees with another source.",
+      "relation": "TRIGGERS",
+      "source": "assess_pleura",
+      "target": "zoom_pneumothorax_right"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "zoom_pneumothorax_right",
+      "target": "decide_pleura"
+    },
+    {
+      "condition": "any(e.concept=='CONSOLIDATION' and e.region=='lung_right' and e.assertion=='indeterminate')",
+      "guidance": "Re-examine the right lung for consolidation using the right-hemithorax crop.",
+      "pitfalls": "Do not change an entry unless an independent source agrees.",
+      "relation": "OPTION",
+      "source": "decide_lung_right",
+      "target": "zoom_consolidation_right"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "zoom_consolidation_right",
+      "target": "assess_lung_left"
+    },
+    {
+      "condition": "any(e.concept=='LUNG_LESION' and e.region=='lung_right' and e.assertion=='indeterminate')",
+      "guidance": "Re-examine the right lung for pulmonary nodule or mass using the right-hemithorax crop.",
+      "pitfalls": "Do not change an entry unless an independent source agrees.",
+      "relation": "OPTION",
+      "source": "decide_lung_right",
+      "target": "zoom_lesion_right"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "zoom_lesion_right",
+      "target": "assess_lung_left"
+    },
+    {
+      "condition": "any(e.concept=='CONSOLIDATION' and e.region=='lung_left' and e.assertion=='indeterminate')",
+      "guidance": "Re-examine the left lung for consolidation using the left-hemithorax crop.",
+      "pitfalls": "Do not change an entry unless an independent source agrees.",
+      "relation": "OPTION",
+      "source": "decide_lung_left",
+      "target": "zoom_consolidation_left"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "zoom_consolidation_left",
+      "target": "assess_pleura"
+    },
+    {
+      "condition": "any(e.concept=='LUNG_LESION' and e.region=='lung_left' and e.assertion=='indeterminate')",
+      "guidance": "Re-examine the left lung for pulmonary nodule or mass using the left-hemithorax crop.",
+      "pitfalls": "Do not change an entry unless an independent source agrees.",
+      "relation": "OPTION",
+      "source": "decide_lung_left",
+      "target": "zoom_lesion_left"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "zoom_lesion_left",
+      "target": "assess_pleura"
+    },
+    {
+      "condition": "any(e.concept=='CARDIOMEGALY' and e.assertion in ['present_probable','indeterminate'])",
+      "guidance": "Re-examine the heart for cardiomegaly using the classifier second read.",
+      "pitfalls": "Do not change an entry unless the classifier agrees with another source.",
+      "relation": "OPTION",
+      "source": "decide_heart",
+      "target": "second_read_heart"
+    },
+    {
+      "condition": null,
+      "guidance": null,
+      "pitfalls": null,
+      "relation": "NEXT",
+      "source": "second_read_heart",
+      "target": "assess_bones_soft_tissue"
+    }
+  ],
+  "graph_id": "seed-v0-draft",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "START"
+    },
+    {
+      "id": "quality_check",
+      "type": "QUALITY_CHECK"
+    },
+    {
+      "covers": [
+        "airway_mediastinum"
+      ],
+      "id": "assess_airway_mediastinum",
+      "input": "full_image",
+      "max_calls": 2,
+      "operation": "vlm_query",
+      "output_schema": "region_findings_v2:airway_mediastinum",
+      "prompt_template": "assess_region:airway_mediastinum",
+      "type": "ASSESS_REGION"
+    },
+    {
+      "id": "decide_airway_mediastinum",
+      "type": "DECIDE"
+    },
+    {
+      "covers": [
+        "lung_right"
+      ],
+      "id": "assess_lung_right",
+      "input": "full_image",
+      "max_calls": 2,
+      "operation": "vlm_query",
+      "output_schema": "region_findings_v2:lung_right",
+      "prompt_template": "assess_region:lung_right",
+      "type": "ASSESS_REGION"
+    },
+    {
+      "id": "decide_lung_right",
+      "type": "DECIDE"
+    },
+    {
+      "covers": [
+        "lung_left"
+      ],
+      "id": "assess_lung_left",
+      "input": "full_image",
+      "max_calls": 2,
+      "operation": "vlm_query",
+      "output_schema": "region_findings_v2:lung_left",
+      "prompt_template": "assess_region:lung_left",
+      "type": "ASSESS_REGION"
+    },
+    {
+      "id": "decide_lung_left",
+      "type": "DECIDE"
+    },
+    {
+      "covers": [
+        "pleura"
+      ],
+      "id": "assess_pleura",
+      "input": "full_image",
+      "max_calls": 2,
+      "operation": "vlm_query",
+      "output_schema": "region_findings_v2:pleura",
+      "prompt_template": "assess_region:pleura",
+      "type": "ASSESS_REGION"
+    },
+    {
+      "id": "decide_pleura",
+      "type": "DECIDE"
+    },
+    {
+      "covers": [
+        "heart"
+      ],
+      "id": "assess_heart",
+      "input": "full_image",
+      "max_calls": 2,
+      "operation": "vlm_query",
+      "output_schema": "region_findings_v2:heart",
+      "prompt_template": "assess_region:heart",
+      "type": "ASSESS_REGION"
+    },
+    {
+      "id": "decide_heart",
+      "type": "DECIDE"
+    },
+    {
+      "covers": [
+        "bones_soft_tissue"
+      ],
+      "id": "assess_bones_soft_tissue",
+      "input": "full_image",
+      "max_calls": 2,
+      "operation": "vlm_query",
+      "output_schema": "region_findings_v2:bones_soft_tissue",
+      "prompt_template": "assess_region:bones_soft_tissue",
+      "type": "ASSESS_REGION"
+    },
+    {
+      "id": "decide_bones_soft_tissue",
+      "type": "DECIDE"
+    },
+    {
+      "covers": [
+        "devices"
+      ],
+      "id": "assess_devices",
+      "input": "full_image",
+      "max_calls": 2,
+      "operation": "vlm_query",
+      "output_schema": "region_findings_v2:devices",
+      "prompt_template": "assess_region:devices",
+      "type": "ASSESS_REGION"
+    },
+    {
+      "id": "decide_devices",
+      "type": "DECIDE"
+    },
+    {
+      "id": "record",
+      "type": "RECORD"
+    },
+    {
+      "id": "verify",
+      "type": "VERIFY_EVIDENCE",
+      "variant": "V1_independent_support"
+    },
+    {
+      "id": "generate_report",
+      "type": "GENERATE_REPORT"
+    },
+    {
+      "id": "final_check",
+      "type": "FINAL_CHECK",
+      "variant": "F1_full"
+    },
+    {
+      "id": "end",
+      "type": "END"
+    },
+    {
+      "concept": "PLEURAL_EFFUSION",
+      "crop": "crop:left",
+      "id": "zoom_effusion_left",
+      "type": "ZOOM"
+    },
+    {
+      "concept": "PLEURAL_EFFUSION",
+      "crop": "crop:right",
+      "id": "zoom_effusion_right",
+      "type": "ZOOM"
+    },
+    {
+      "concept": "PNEUMOTHORAX",
+      "crop": "crop:left",
+      "id": "zoom_pneumothorax_left",
+      "type": "ZOOM"
+    },
+    {
+      "concept": "PNEUMOTHORAX",
+      "crop": "crop:right",
+      "id": "zoom_pneumothorax_right",
+      "type": "ZOOM"
+    },
+    {
+      "concept": "CONSOLIDATION",
+      "crop": "crop:right",
+      "id": "zoom_consolidation_right",
+      "type": "ZOOM"
+    },
+    {
+      "concept": "LUNG_LESION",
+      "crop": "crop:right",
+      "id": "zoom_lesion_right",
+      "type": "ZOOM"
+    },
+    {
+      "concept": "CONSOLIDATION",
+      "crop": "crop:left",
+      "id": "zoom_consolidation_left",
+      "type": "ZOOM"
+    },
+    {
+      "concept": "LUNG_LESION",
+      "crop": "crop:left",
+      "id": "zoom_lesion_left",
+      "type": "ZOOM"
+    },
+    {
+      "id": "second_read_heart",
+      "type": "SECOND_READ"
+    }
+  ],
+  "parent_id": null,
+  "schema_version": "1.1",
+  "vocabulary_sha256": null,
+  "vocabulary_version": "0.1.0-draft"
+}

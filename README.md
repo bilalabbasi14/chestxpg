@@ -31,6 +31,7 @@ src/chestxpg/
   executor/     execute(): control loop, DECIDE two-step, budget reserve, failure handling,
                 node runners
   viz/          graph -> Markdown/Mermaid, trace overlay, structural diff
+  webapi/       read-only reviewer API (FastAPI) over the registry, validator and run logs
 graphs/         graph registry (`_index.json`, one canonical JSON per graph) and the
                 template manifest (`templates.txt`)
 config/         draft classifier label -> concept table
@@ -44,6 +45,7 @@ enums ← state ← backends ← tracing ← executor
 enums ← vocab ← conditions
 graph ← validation, viz
 executor ← graph, vocab, state, backends, tracing
+webapi ← every module above (nothing imports webapi)
 ```
 
 ## Install and test
@@ -115,6 +117,26 @@ value on an in-memory copy of the graph, and no real images or models are used. 
 demonstrates the procedure and the logging, **not results**. The manifest records
 `backend_kind: scripted` and every summary of such a run is headed
 **SIMULATED (scripted backends)**.
+
+## Reviewer API
+
+A read-only JSON API for the reviewer web app (decision 0013), under `/api/v1`: the graph
+registry, each graph with its validation (every check I1–I4, B1–B9, worst-case calls and the
+reserve), graph diffs, and run folders with their summary, studies and step-by-step
+playback (calls and decisions joined to each step, the state replayed after it).
+
+```sh
+uv run python -m chestxpg.webapi --runs runs --graphs graphs   # http://127.0.0.1:8000/api/v1/meta
+uv run python -m chestxpg.webapi export-openapi openapi.json   # schema for the frontend types
+```
+
+Options: `--vocab`, `--templates`, `--port`, `--cors-origin` (repeatable; default the Vite
+dev server `http://localhost:5173`), `--code-version`. It binds to `127.0.0.1` by default;
+another `--host` prints the hosting rules: there is no authentication, and only runs with
+`backend_kind: scripted` (or IU X-Ray runs once the licence is confirmed) may ever be served
+beyond the local machine; MIMIC-CXR-derived data never. The API has no write endpoints and
+takes no file paths: graphs are named by registered ID, runs by folder name under the runs
+directory, studies by hash.
 
 ## Data rules
 

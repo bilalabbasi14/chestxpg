@@ -7,8 +7,6 @@ from typing import Any
 
 import pytest
 
-PENDING = pytest.mark.xfail(strict=True, reason="command line lands in a later commit")
-
 
 class FakeServe:
     def __init__(self) -> None:
@@ -25,7 +23,6 @@ def _main(argv: list[str], serve: FakeServe | None = None) -> int:
     return result
 
 
-@PENDING
 def test_openapi_export_is_deterministic(tmp_path: Path) -> None:
     first, second = tmp_path / "a.json", tmp_path / "b.json"
 
@@ -49,7 +46,6 @@ def test_openapi_export_is_deterministic(tmp_path: Path) -> None:
     assert all(set(ops) == {"get"} for ops in schema["paths"].values())
 
 
-@PENDING
 def test_openapi_export_needs_no_data_files(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.chdir(tmp_path)  # no graphs/, runs/ or vocabulary here
 
@@ -57,7 +53,6 @@ def test_openapi_export_needs_no_data_files(tmp_path: Path, monkeypatch: Any) ->
     assert (tmp_path / "openapi.json").is_file()
 
 
-@PENDING
 def test_serve_uses_the_arguments_and_binds_to_localhost_by_default(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -72,7 +67,6 @@ def test_serve_uses_the_arguments_and_binds_to_localhost_by_default(
     assert "WARNING" not in capsys.readouterr().err
 
 
-@PENDING
 @pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.10", "::"])
 def test_non_localhost_host_prints_the_hosting_rules(
     host: str, capsys: pytest.CaptureFixture[str]
@@ -88,7 +82,6 @@ def test_non_localhost_host_prints_the_hosting_rules(
     assert serve.calls[0][1]["host"] == host
 
 
-@PENDING
 @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1"])
 def test_localhost_spellings_print_no_warning(
     host: str, capsys: pytest.CaptureFixture[str]
@@ -97,7 +90,6 @@ def test_localhost_spellings_print_no_warning(
     assert "WARNING" not in capsys.readouterr().err
 
 
-@PENDING
 def test_cors_origin_is_configurable(tmp_path: Path) -> None:
     serve = FakeServe()
 

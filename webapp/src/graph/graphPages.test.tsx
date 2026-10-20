@@ -23,7 +23,7 @@ function inShell(page: ReactNode): string {
 }
 
 describe("graph explorer, server-rendered", () => {
-  it.fails("shows the header, the canvas, the validation panel and the disclaimer", () => {
+  it("shows the header, the canvas, the validation panel and the disclaimer", () => {
     const html = inShell(
       <GraphExplorer
         detail={detail(SEED_ID)}
@@ -40,7 +40,7 @@ describe("graph explorer, server-rendered", () => {
     expect(html).toContain("assess_pleura");
   });
 
-  it.fails("renders while the validation report is loading", () => {
+  it("renders while the validation report is loading", () => {
     const html = inShell(
       <GraphExplorer detail={detail("backbone")} validation={{ status: "loading" }} />,
     );

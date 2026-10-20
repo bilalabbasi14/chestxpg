@@ -11,12 +11,12 @@ function rows(graphId: string) {
 }
 
 describe("checkRows", () => {
-  it.fails("lists every check in order", () => {
+  it("lists every check in order", () => {
     expect(rows(SEED_ID).map((r) => r.check)).toEqual(ALL_CHECKS);
     expect(rows("backbone").every((r) => r.tone === "passed")).toBe(true);
   });
 
-  it.fails("shows the seed's placeholder-cap B5 failure as expected until P0", () => {
+  it("shows the seed's placeholder-cap B5 failure as expected until P0", () => {
     const b5 = rows(SEED_ID).find((r) => r.check === "B5");
 
     expect(b5?.status).toBe("failed");
@@ -26,7 +26,7 @@ describe("checkRows", () => {
     expect(rows(SEED_ID).filter((r) => r.tone === "failed")).toEqual([]);
   });
 
-  it.fails("shows any other B5 failure as a failure", () => {
+  it("shows any other B5 failure as a failure", () => {
     const b5 = rows("b5-cap-too-low").find((r) => r.check === "B5");
 
     expect(b5?.tone).toBe("failed");
@@ -34,7 +34,7 @@ describe("checkRows", () => {
     expect(b5?.issues[0]?.highlight).toBeNull(); // graph-level
   });
 
-  it.fails("maps an edge failure to its edge", () => {
+  it("maps an edge failure to its edge", () => {
     const b6 = rows("b6-condition-syntax").find((r) => r.check === "B6");
 
     expect(b6?.tone).toBe("failed");
@@ -44,13 +44,13 @@ describe("checkRows", () => {
     });
   });
 
-  it.fails("maps a node failure to its node", () => {
+  it("maps a node failure to its node", () => {
     const b7 = rows("b7-template-missing").find((r) => r.check === "B7");
 
     expect(b7?.issues[0]?.highlight).toEqual({ nodes: ["assess_heart"], edges: [] });
   });
 
-  it.fails("shows skipped checks with their reason", () => {
+  it("shows skipped checks with their reason", () => {
     const skipped = {
       ...report("backbone"),
       checks: report("backbone").checks.map((c) =>
@@ -65,14 +65,14 @@ describe("checkRows", () => {
 });
 
 describe("locations", () => {
-  it.fails("parses node, edge and graph-level locations", () => {
+  it("parses node, edge and graph-level locations", () => {
     expect(parseLocation("node:assess_heart")).toEqual({ kind: "node", id: "assess_heart" });
     expect(parseLocation("edge:a->b")).toEqual({ kind: "edge", source: "a", target: "b" });
     expect(parseLocation(null)).toBeNull();
     expect(parseLocation("somewhere")).toBeNull();
   });
 
-  it.fails("highlights nothing for an element the graph does not have", () => {
+  it("highlights nothing for an element the graph does not have", () => {
     const graph = detail("backbone").graph;
 
     expect(highlightOf("node:not_a_node", graph)).toBeNull();
@@ -81,7 +81,7 @@ describe("locations", () => {
 });
 
 describe("summaryLine", () => {
-  it.fails("names the expected cap failure and the bounds", () => {
+  it("names the expected cap failure and the bounds", () => {
     const line = summaryLine(report(SEED_ID));
 
     expect(line).toContain(EXPECTED_UNTIL_P0);

@@ -36,7 +36,7 @@ from chestxpg.tracing import Tracer
 from chestxpg.validation import validate
 from chestxpg.vocab import Vocabulary, load_vocabulary
 from tests.conftest import FIXTURES_DIR
-from tests.fakes.tracer import InMemoryTracer
+from tests.fakes.tracer import StepRecordingTracer
 
 pytestmark = pytest.mark.integrity
 
@@ -128,7 +128,7 @@ class Study:
             scripts["zoom:AIR_LEAK"] = zoom
         self.vlm = ScriptedVLM(scripts)
         self.text_llm = ScriptedTextLLM({TextLLMRole.REPORT_WRITER: [plan_writer(VOCAB)]})
-        self.tracer: Tracer = tracer if tracer is not None else InMemoryTracer()
+        self.tracer: Tracer = tracer if tracer is not None else StepRecordingTracer()
         self.state: State = execute(
             _graph(cap),
             StudyInput(study_id=study_id, split=Split.DEV, arm=Arm.D, image_ref="img"),

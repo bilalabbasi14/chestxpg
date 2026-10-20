@@ -14,7 +14,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from types import TracebackType
-from typing import BinaryIO, Literal, Protocol
+from typing import BinaryIO, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel
 
@@ -25,6 +25,7 @@ from chestxpg.tracing.records import (
     CallRecord,
     DecisionRecord,
     RunManifest,
+    StepRecord,
     StudyRecord,
 )
 
@@ -59,6 +60,14 @@ class Tracer(Protocol):
     def log_study(self, record: StudyRecord) -> None: ...
 
     def log_decision(self, record: DecisionRecord) -> None: ...
+
+
+@runtime_checkable
+class StepTracer(Tracer, Protocol):
+    """A tracer that also takes per-step records (decision 0013). The method is optional:
+    the executor sends step records only to a tracer that has it."""
+
+    def log_step(self, record: StepRecord) -> None: ...
 
 
 class JsonlWriter:

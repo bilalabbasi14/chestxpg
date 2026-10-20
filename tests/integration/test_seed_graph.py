@@ -21,6 +21,7 @@ from chestxpg.backends.scripted import (
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Arm, Assertion, Split
 from chestxpg.executor import StudyInput, execute
+from chestxpg.executor._attempt import initial_state
 from chestxpg.executor._graph import GraphView
 from chestxpg.executor.runners import (
     DEFAULT_CLASSIFIER_TABLE,
@@ -33,6 +34,7 @@ from chestxpg.graph import Graph, NodeType
 from chestxpg.graph.io import canonical_json
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry, GraphStatus
 from chestxpg.state import SentenceKind, State, SupportSource
+from chestxpg.tracing import StepKind
 from chestxpg.validation import (
     DEFAULT_TEMPLATE_MANIFEST,
     CheckId,
@@ -43,7 +45,7 @@ from chestxpg.validation import (
 from chestxpg.viz import render
 from chestxpg.vocab import load_vocabulary
 from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
-from tests.fakes.tracer import InMemoryTracer
+from tests.fakes.tracer import StepRecordingTracer
 from tests.integration.test_pipeline_e2e import QUALITY, assert_m3, f, yn
 
 pytestmark = pytest.mark.integrity
@@ -203,6 +205,9 @@ NORMAL: dict[str, Any] = {
 OPTIONAL = {NodeType.ZOOM, NodeType.SECOND_READ, NodeType.PROBE}
 
 
+SEED_INPUT = StudyInput(study_id="seed-study", split=Split.DEV, arm=Arm.D, image_ref="img")
+
+
 class SeedStudy:
     """One study through the seed: per-region replies, per-template zoom replies, scripted
     guidance and controller, classifier probabilities by label."""
@@ -224,12 +229,12 @@ class SeedStudy:
         self.guidance = ScriptedGuidance(list(guidance))
         self.controller = ScriptedController(list(controller))
         self.classifier = ScriptedClassifier(probabilities)
-        self.tracer = InMemoryTracer()
+        self.tracer = StepRecordingTracer()
         table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, VOCAB)
         self.graph = seed()
         self.state: State = execute(
             with_cap(self.graph, TEST_CAP, reserved=19),
-            StudyInput(study_id="seed-study", split=Split.DEV, arm=Arm.D, image_ref="img"),
+            SEED_INPUT,
             vocabulary=VOCAB,
             backends=make_backends(
                 self.guidance,
@@ -387,3 +392,13 @@ def test_overlay_follows_consecutive_triggered_side_trips() -> None:
         ("zoom_pneumothorax_right", "decide_pleura"),
     } <= highlighted
     assert ("zoom_pneumothorax_left", "decide_pleura") not in highlighted
+
+
+@pytest.mark.xfail(strict=True, reason="step emission lands in feat(executor)")
+def test_logged_initial_state_is_the_executors_for_the_seed() -> None:
+    """Decision 0013: replay starts from the logged initial state, never a rebuilt one."""
+    study = SeedStudy()
+    (start,) = [s for s in study.tracer.steps if s.kind is StepKind.STUDY_START]
+    view = GraphView.build(with_cap(study.graph, TEST_CAP, reserved=19), VOCAB)
+
+    assert start.initial_state == initial_state(view, SEED_INPUT)

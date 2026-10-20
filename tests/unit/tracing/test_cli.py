@@ -1,6 +1,5 @@
 """`python -m chestxpg.tracing summarize <run_dir> [--vocab PATH]` (spec §12.3; decision 0011)."""
 
-import importlib
 import subprocess
 import sys
 from pathlib import Path
@@ -8,17 +7,15 @@ from pathlib import Path
 import pytest
 
 from chestxpg.tracing import JsonlTracer
+from chestxpg.tracing.__main__ import main
 from tests.conftest import FIXTURES_DIR
 from tests.unit.tracing.conftest import bare_state, counting_clock, manifest, study
-
-pytestmark = pytest.mark.xfail(strict=True, reason="CLI is implemented in a later commit")
 
 VALIDATOR_VOCAB = FIXTURES_DIR / "vocab" / "validator.yaml"
 
 
 def _main(argv: list[str]) -> int:
-    code: int = importlib.import_module("chestxpg.tracing.__main__").main(argv)
-    return code
+    return main(argv)
 
 
 @pytest.fixture

@@ -4078,7 +4078,7 @@
   "info": {
     "description": "Research use only — not a diagnostic device. This tool displays artefacts of a research pipeline; it is not for diagnosis or any clinical decision. Read-only access to graphs and run logs.",
     "title": "ChestXPG reviewer API",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "openapi": "3.1.0",
   "paths": {

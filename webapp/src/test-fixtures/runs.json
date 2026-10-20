@@ -510,7 +510,7 @@
   },
   "meta": {
     "api_version": "v1",
-    "app_version": "0.2.0",
+    "app_version": "0.3.0",
     "code_version": "fixtures",
     "disclaimer": "Research use only — not a diagnostic device. This tool displays artefacts of a research pipeline; it is not for diagnosis or any clinical decision.",
     "vocabulary_sha256": "5546e2e86b6f23fa0caa82148fb9528a9457da3a46ae388131503d120c76482b",

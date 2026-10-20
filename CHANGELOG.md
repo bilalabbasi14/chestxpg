@@ -4,6 +4,52 @@ Milestone releases of the ChestXPG graph core. Versions are tagged on `main` aft
 (`v<version>`); the CI release job attaches the rendered graphs and graph files. Everything
 is a draft until the vocabulary and the seed graph are frozen (spec §6 step 1, M2b).
 
+## [0.3.0-reviewer-app-s1] — unreleased (tag `v0.3.0-reviewer-app-s1` after merge)
+
+Stage 1 of the reviewer web app (decision 0013): read-only review of graphs and run logs in
+a browser. Nothing in it runs models, edits graphs or writes logs.
+
+### Added
+- **Decision 0013**: the reviewer web app design (principles W1–W5, stages S1–S4, views,
+  API, per-step trace records, data governance and hosting, build plan), with amendments for
+  the backend API and production serving.
+- **Per-step trace records** (log schema 2): `steps.jsonl` with `study_start` per attempt
+  (the logged initial state), one `node` record per executed step and one `study_end` per
+  study, each with a state delta; `tracing.replay` / `replay_study` rebuild the final state
+  exactly (integrity-tested for every end-to-end, seed, executor and demo study).
+  `CallRecord.attempt` and `DecisionRecord.attempt` join calls and decisions to steps.
+- **Read-only backend API** `chestxpg.webapi` (FastAPI): `/api/v1` meta, graph registry,
+  graph with validation per check (the seed's B5 marked `placeholder_cap`), worst-case calls
+  and reserve, structured diff, runs with summary, studies, and step playback with joined
+  calls and decisions and the replayed state. Path-safe IDs only, GET only; binds to
+  127.0.0.1 with a hosting-rules warning otherwise; deterministic OpenAPI export.
+- **Reviewer web app** in `webapp/` (React, TypeScript, Vite, React Flow): disclaimer on
+  every page and non-dismissible SIMULATED / DRAFT badges; graph list and explorer with the
+  validation panel; graph diff; run list; run page with the summary dashboard (every rate
+  with numerator and denominator; advisory and resolved conflicts apart) and the study list;
+  study playback (path on the graph, step slider, attempts, step panel with model calls,
+  evidence diff, conflicts, failures and DECIDE choices, region strip) and the report view
+  (sentence to evidence links, versions, final checks, removed sentences). The graph,
+  diff and study pages load React Flow lazily.
+- **Production serving**: `python -m chestxpg.webapi --serve-frontend webapp/dist` serves
+  the built app and the API from one localhost server.
+- **Tests**: Vitest unit and interaction tests (jsdom) on fixtures exported from the API
+  (`scripts/export_webapp_fixtures.py`, drift-checked), and a Playwright end-to-end smoke
+  test in Chromium over a SIMULATED demo run (`scripts/serve_e2e.py`).
+- **CI**: frontend job (generated types, typecheck, lint, tests, build) and an end-to-end
+  job (pre-installed Chromium if present, else Playwright's Chromium only; report kept on
+  failure).
+- Shared logic exposed for the API instead of copied: `viz.graph_diff`,
+  `validation.worst_case_calls`, `executor.reserve_at_start`, `tracing.measure_run` /
+  `measure_log`.
+
+### Changed
+- Tracing errors abort the run instead of being recorded as study failures.
+- Dependencies: FastAPI 0.142.2 (Starlette 1.7.0 as a uv constraint), uvicorn; dev: httpx;
+  frontend toolchain pinned exactly in `webapp/package-lock.json`, with jsdom 29.1.1,
+  @testing-library/react 16.3.3 and @playwright/test 1.63.0 for tests.
+- Package and web app version 0.3.0.
+
 ## [0.2.0-seed-draft] — unreleased (tag `v0.2.0-seed-draft` after merge)
 
 ### Added

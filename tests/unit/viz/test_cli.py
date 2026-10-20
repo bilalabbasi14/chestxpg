@@ -1,25 +1,22 @@
 """`python -m chestxpg.viz <graph.json> --out <file.md> [--trace <run_dir> --study <hash>]`
 and `python -m chestxpg.viz diff <old.json> <new.json> --out <file.md>` (spec §14 M3)."""
 
-import importlib
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from chestxpg.viz.__main__ import main
 from tests.conftest import FIXTURES_DIR
 from tests.unit.viz.conftest import graph
-
-pytestmark = pytest.mark.xfail(strict=True, reason="CLI is implemented in a later commit")
 
 BACKBONE = FIXTURES_DIR / "graphs" / "valid" / "backbone.json"
 VERIFIER_V2 = FIXTURES_DIR / "graphs" / "valid" / "verifier_v2.json"
 
 
 def _main(argv: list[str]) -> int:
-    code: int = importlib.import_module("chestxpg.viz.__main__").main(argv)
-    return code
+    return main(argv)
 
 
 def test_ci_render_command_shape(tmp_path: Path) -> None:

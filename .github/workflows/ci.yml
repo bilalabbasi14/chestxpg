@@ -122,6 +122,65 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  e2e:
+    name: Reviewer web app (end-to-end, Chromium)
+    needs: frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: webapp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv and dependencies (from uv.lock)
+        run: |
+          pip install uv
+          uv sync --frozen
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: webapp/.nvmrc
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+      - name: Install dependencies (from package-lock.json; no browser download)
+        run: npm ci
+      - run: npm run build
+      # Use the runner's pre-installed Chromium or Chrome; only without one, install
+      # Playwright's Chromium (and nothing else), cached by Playwright version.
+      - name: Find a pre-installed Chromium
+        id: browser
+        run: |
+          for name in chromium chromium-browser google-chrome google-chrome-stable; do
+            if path="$(command -v "$name")"; then
+              echo "PLAYWRIGHT_CHROMIUM_EXECUTABLE=$path" >> "$GITHUB_ENV"
+              echo "found=true" >> "$GITHUB_OUTPUT"
+              echo "Using $path"
+              exit 0
+            fi
+          done
+          echo "found=false" >> "$GITHUB_OUTPUT"
+          echo "PLAYWRIGHT_VERSION=$(node -p 'require("./node_modules/@playwright/test/package.json").version')" >> "$GITHUB_ENV"
+      - name: Cache Playwright's Chromium
+        if: steps.browser.outputs.found != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Install Playwright's Chromium only
+        if: steps.browser.outputs.found != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end smoke test (demo run, built frontend, localhost)
+        run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            webapp/playwright-report/
+            webapp/test-results/
+          if-no-files-found: ignore
+
   render-graph:
     name: Render seed graph
     if: github.event_name == 'push'

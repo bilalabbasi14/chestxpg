@@ -141,3 +141,4 @@ demonstrates the procedure and the logging, **not results**. The manifest record
 | [0010](docs/decisions/0010-node-runners.md) | Node runners and the end-to-end study |
 | [0011](docs/decisions/0011-run-logging-and-measures.md) | Run logging, process measures and the SIMULATED flag for scripted runs |
 | [0012](docs/decisions/0012-seed-graph.md) | Seed graph `seed-v0-draft`: design decisions D1–D13, template manifest, classifier table |
+| [0013](docs/decisions/0013-reviewer-web-app.md) | Reviewer web app design (Stage 1) and per-step trace records |

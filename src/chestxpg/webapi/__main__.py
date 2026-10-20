@@ -2,13 +2,14 @@
 
     python -m chestxpg.webapi [--runs DIR] [--graphs DIR] [--vocab FILE] [--templates FILE]
                               [--host HOST] [--port PORT] [--cors-origin URL ...]
-                              [--code-version ID]
+                              [--code-version ID] [--serve-frontend DIST]
     python -m chestxpg.webapi export-openapi FILE
 
 The first form serves the read-only API with uvicorn, on 127.0.0.1 unless `--host` says
-otherwise; any other host prints the hosting rules. The second writes the OpenAPI schema as
-canonical JSON (sorted keys, LF), from which the frontend generates its TypeScript types;
-it needs no data files.
+otherwise; any other host prints the hosting rules. With `--serve-frontend webapp/dist` the
+same server also serves the built reviewer app (production mode). The second writes the
+OpenAPI schema as canonical JSON (sorted keys, LF), from which the frontend generates its
+TypeScript types; it needs no data files.
 """
 
 import argparse
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from chestxpg.webapi.app import create_app
+from chestxpg.webapi.frontend import INDEX_FILE, is_build
 from chestxpg.webapi.settings import DEFAULT_CORS_ORIGINS, Settings
 
 Serve = Callable[..., Any]
@@ -85,6 +87,13 @@ def _serve_parser() -> argparse.ArgumentParser:
         default=None,
         help="code version shown in /meta (default: git describe --always --dirty)",
     )
+    parser.add_argument(
+        "--serve-frontend",
+        type=Path,
+        default=None,
+        metavar="DIST",
+        help="also serve the built reviewer app from DIST (npm run build: webapp/dist)",
+    )
     return parser
 
 
@@ -104,6 +113,13 @@ def main(argv: Sequence[str] | None = None, *, serve: Serve | None = None) -> in
         args.file.write_bytes(openapi_bytes())
         return 0
     args = _serve_parser().parse_args(args_list)
+    if args.serve_frontend is not None and not is_build(args.serve_frontend):
+        print(
+            f"error: {args.serve_frontend} has no {INDEX_FILE}; build the app first "
+            "(cd webapp && npm run build)",
+            file=sys.stderr,
+        )
+        return 2
     settings = Settings(
         runs_dir=args.runs,
         graphs_dir=args.graphs,
@@ -113,6 +129,7 @@ def main(argv: Sequence[str] | None = None, *, serve: Serve | None = None) -> in
         port=args.port,
         cors_origins=tuple(args.cors_origin) if args.cors_origin else DEFAULT_CORS_ORIGINS,
         code_version=args.code_version if args.code_version is not None else git_code_version(),
+        frontend_dir=args.serve_frontend,
     )
     if not settings.is_localhost:
         print(HOSTING_RULES.format(host=settings.host), file=sys.stderr)

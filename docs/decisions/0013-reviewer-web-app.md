@@ -317,3 +317,12 @@ written.
   state; a replay error is reported, not hidden.
 - A run without `steps.jsonl` (log schema 1) returns `available: false` with a note, so the
   frontend falls back to the path and the final state.
+
+**Production serving** (build step 9). `python -m chestxpg.webapi --serve-frontend
+webapp/dist` serves the built app and the API from one server (same origin, so no CORS is
+needed): files of the build folder as they are, `index.html` for every other app route
+(single-page app fallback), GET only. Paths under `api/` are never answered with the app,
+so `/api/v1` is unchanged; a path with a parent segment, backslash, drive colon or NUL is
+404, and a resolved file must lie inside the build folder. The route is left out of the
+OpenAPI schema. Binding, the non-localhost warning and the read-only rules are as for the
+API alone; a folder without `index.html` is refused at start-up.

@@ -16,7 +16,6 @@ from chestxpg.backends import (
     StubTextLLM,
     StubVLM,
 )
-from chestxpg.viz import render
 
 X: Any = object()
 PATH = Path("unused")
@@ -28,8 +27,6 @@ STUBS: dict[str, Callable[[], object]] = {
     "backends.StubController.choose": lambda: StubController().choose(X, X),
     "backends.StubClassifier.predict": lambda: StubClassifier().predict(X),
     "backends.StubTextLLM.generate": lambda: StubTextLLM().generate(X),
-    # viz
-    "viz.render": lambda: render(X),
 }
 
 

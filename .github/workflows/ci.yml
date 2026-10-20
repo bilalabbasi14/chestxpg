@@ -116,6 +116,8 @@ jobs:
           mkdir -p build
           if [ -d src/chestxpg/viz ] && ls graphs/*.json >/dev/null 2>&1; then
             for g in graphs/*.json; do
+              # the registry index (decision 0008) is not a graph
+              [ "$(basename "$g")" = "_index.json" ] && continue
               uv run python -m chestxpg.viz "$g" --out "build/$(basename "$g" .json).md"
             done
             sha256sum graphs/*.json > build/GRAPH_SHA256SUMS

@@ -3,7 +3,7 @@
 from chestxpg.executor.interface import CallLog, StudyInput
 from chestxpg.graph.io import graph_sha256
 from chestxpg.graph.models import Graph
-from chestxpg.state.models import State
+from chestxpg.state.models import Report, State
 from chestxpg.tracing.records import CallRecord, DecisionRecord, StudyRecord, StudyTotals
 from chestxpg.tracing.writers import Tracer
 from chestxpg.vocab.errors import VocabularyError
@@ -83,7 +83,7 @@ class TraceContext:
                 graph_id=self.graph.graph_id,
                 final_state=state,
                 path=state.path,
-                report_versions=[state.report] if state.report is not None else [],
+                report_versions=_report_versions(state),
                 final_check=state.report.final_check if state.report is not None else None,
                 totals=StudyTotals(
                     calls=len(self.calls),
@@ -94,3 +94,12 @@ class TraceContext:
                 ),
             )
         )
+
+
+def _report_versions(state: State) -> list[Report]:
+    """Every report version (§12.3), in order; the final report is appended when a path set
+    it without recording a version (e.g. the empty report after `system_fail`, §5.2)."""
+    versions = list(state.report_versions)
+    if state.report is not None and (not versions or versions[-1] != state.report):
+        versions.append(state.report)
+    return versions

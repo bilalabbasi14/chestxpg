@@ -1,21 +1,16 @@
 """Structural diff old -> new graph (spec §11.6 item 4: cumulative structural diff seed ->
 evolved graph)."""
 
-import importlib
 import json
 from typing import Any
 
-import pytest
-
 from chestxpg.graph import Graph
+from chestxpg.viz import render_diff
 from tests.unit.viz.conftest import graph, mermaid_block, section
-
-pytestmark = pytest.mark.xfail(strict=True, reason="diff is implemented in a later commit")
 
 
 def _diff(old: Graph, new: Graph) -> str:
-    text: str = importlib.import_module("chestxpg.viz").render_diff(old, new)
-    return text
+    return render_diff(old, new)
 
 
 def _cell(text: str) -> str:

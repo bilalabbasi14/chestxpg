@@ -8,15 +8,24 @@ from collections.abc import Callable
 import pytest
 
 from chestxpg.backends.scripted import ScriptedController, ScriptedGuidance
-from chestxpg.enums import FailureCode, RegionStatus
-from chestxpg.executor import ExecutorConfig, execute
+from chestxpg.enums import FailureCode, Outcome, RegionStatus
+from chestxpg.executor import ExecutorConfig, NodeContext, NodeRunners, execute
 from chestxpg.executor._attempt import initial_state
 from chestxpg.executor._graph import GraphView
 from chestxpg.executor.scripted import make_backends
-from chestxpg.tracing import CallRecord, DecisionRecord, StepKind, StepRecord, StudyRecord
+from chestxpg.graph import NodeType
+from chestxpg.state import State
+from chestxpg.tracing import (
+    CallRecord,
+    DecisionRecord,
+    StepKind,
+    StepRecord,
+    StudyRecord,
+    TracingError,
+)
 from chestxpg.vocab import Vocabulary
 from tests.fakes.runners import ScriptedRunners, Visit
-from tests.fakes.tracer import InMemoryTracer, assert_replays
+from tests.fakes.tracer import InMemoryTracer, StepRecordingTracer, assert_replays
 from tests.unit.executor.conftest import (
     AIR_LEAK_RIGHT,
     STUDY,
@@ -253,3 +262,68 @@ def test_tracers_without_log_step_get_the_same_study(
     assert state == recorded.state
     assert tracer.studies[0].final_state == recorded.tracer.studies[0].final_state
     assert recorded.tracer.steps  # and the recording tracer did get step records
+
+
+# ---------------------------------------------------------------------------
+# tracing errors abort the run; they are never study failures
+# ---------------------------------------------------------------------------
+
+
+class _ChangesTheImage:
+    """A faulty runner: changes an identity field, which no delta can express."""
+
+    runs = 0
+
+    def __init__(self, ctx: NodeContext) -> None:
+        self.ctx = ctx
+
+    def run(self, state: State) -> tuple[State, Outcome]:
+        type(self).runs += 1
+        new = state.model_copy(deep=True)
+        new.image_ref = "another-image"
+        return new, Outcome.OK
+
+
+def _execute(vocab: Vocabulary, tracer: InMemoryTracer, runners: NodeRunners) -> State:
+    return execute(
+        make_graph(),
+        STUDY,
+        vocabulary=vocab,
+        backends=make_backends(ScriptedGuidance(), ScriptedController()),
+        tracer=tracer,
+        runners=runners,
+    )
+
+
+@pytest.mark.integrity
+def test_an_unrepresentable_change_aborts_the_run(vocab: Vocabulary) -> None:
+    registry = ScriptedRunners().registry()
+    factories = {**registry.factories, NodeType.QUALITY_CHECK: _ChangesTheImage}
+    runners = NodeRunners(factories=factories, forced_template=registry.forced_template)
+    tracer = StepRecordingTracer()
+    _ChangesTheImage.runs = 0
+
+    with pytest.raises(TracingError) as exc:
+        _execute(vocab, tracer, runners)
+    assert exc.value.code == "delta_unrepresentable"
+    assert f"study {STUDY.study_id}" in exc.value.message
+    assert "attempt 1, step 1, node quality" in exc.value.message
+    assert _ChangesTheImage.runs == 1  # no rerun
+    assert tracer.studies == []  # no study record, so no system_fail for it
+
+
+class _RefusingTracer(StepRecordingTracer):
+    def log_call(self, record: CallRecord) -> None:
+        raise TracingError("writer_closed", "the tracer is closed")
+
+
+@pytest.mark.integrity
+def test_a_tracer_refusal_aborts_the_run(vocab: Vocabulary) -> None:
+    scripted = ScriptedRunners()
+    tracer = _RefusingTracer()
+
+    with pytest.raises(TracingError) as exc:
+        _execute(vocab, tracer, scripted.registry())
+    assert exc.value.code == "writer_closed"
+    assert scripted.visits == ["quality"]  # the first call's log stopped the run, no rerun
+    assert tracer.studies == []

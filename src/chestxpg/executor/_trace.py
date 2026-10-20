@@ -6,6 +6,7 @@ from chestxpg.graph.io import graph_sha256
 from chestxpg.graph.models import Graph
 from chestxpg.state.models import Report, State
 from chestxpg.tracing.deltas import StateDelta, diff_states
+from chestxpg.tracing.errors import TracingError
 from chestxpg.tracing.records import (
     UNHASHED_VOCABULARY,
     CallRecord,
@@ -96,12 +97,25 @@ class TraceContext:
 
     def log_node_step(self, attempt: int, before: State, after: State) -> None:
         """One executed step: `after` has exactly one more path step than `before`."""
-        self._log_step(attempt, StepKind.NODE, diff_states(before, after), after)
+        where = f"step {after.path[-1].step}, node {after.path[-1].node_id}"
+        self._log_step(attempt, StepKind.NODE, self._diff(attempt, where, before, after), after)
 
     def log_study_end(self, attempt: int, before: State, after: State) -> None:
         """The changes after the final attempt's last step record (§5.2: the rerun's
         system_fail, the empty report, what a failing node changed)."""
-        self._log_step(attempt, StepKind.STUDY_END, diff_states(before, after), after)
+        where = f"study_end after step {len(after.path) - 1}"
+        delta = self._diff(attempt, where, before, after)
+        self._log_step(attempt, StepKind.STUDY_END, delta, after)
+
+    def _diff(self, attempt: int, where: str, before: State, after: State) -> StateDelta:
+        """The step's delta; a change no delta can express names the study, attempt, step
+        and node."""
+        try:
+            return diff_states(before, after)
+        except TracingError as e:
+            raise TracingError(
+                e.code, f"study {self.study.study_id}, attempt {attempt}, {where}: {e.message}"
+            ) from None
 
     def _log_step(
         self,

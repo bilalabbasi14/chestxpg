@@ -137,9 +137,9 @@ class Attempt:
         """The committed step's record: every change since the last record sent."""
         if self.sent_state is None or not self._step_pending:
             return
+        self._step_pending = False  # not retried if logging it raises
         self.trace.log_node_step(self.attempt, self.sent_state, self.state)
         self.sent_state = self.state.model_copy(deep=True)
-        self._step_pending = False
 
     # -- the loop ----------------------------------------------------------------------
 

@@ -201,6 +201,8 @@ the study record has only the final state. Step records are specified in decisio
   `call_id`.
 - **Replay:** `replay_study(steps, study_hash)` rebuilds a study's final state from its
   final attempt; `diff_states` and `apply_delta` are the delta primitives.
+- Tracing errors abort the run; they are never recorded as study failures. The executor
+  re-raises a `TracingError` instead of rerunning the study or logging `system_fail`.
 - `MeasureSummary.log_schema` is the version of the summary format (`SUMMARY_SCHEMA`, 1),
   not of the logs it reads; the summary does not use step records.
 

@@ -14,6 +14,7 @@ from chestxpg.executor.interface import (
 )
 from chestxpg.graph.models import Graph, NodeType
 from chestxpg.state.models import FailureRecord, Report, State
+from chestxpg.tracing.errors import TracingError
 from chestxpg.tracing.writers import Tracer
 from chestxpg.vocab.vocabulary import Vocabulary
 
@@ -42,6 +43,9 @@ def execute(
     report; the per-study log (§12.3) needs the final state. `runners` supplies node
     behaviour; None means `standard_runners(vocabulary)` (decision 0010). `config` sets
     the run ID and time limit.
+
+    A `TracingError` (a refused log record, a state change no step delta can express)
+    aborts the run: it is never rerun or recorded as a study failure (decision 0013).
 
     Raises `GraphNotRunnableError` before any call for a graph that cannot run: a
     placeholder budget (decisions 0008, 0009), a missing runner, a condition that does not
@@ -72,6 +76,8 @@ def execute(
         try:
             state = attempt.run()
             break
+        except TracingError:  # the log would be wrong: abort, never a study outcome (0013)
+            raise
         except Exception as e:  # §5.2 executor error / timeout, incl. ConditionError (0006)
             errors.append(f"attempt {number}: {type(e).__name__}: {e}")
             state = attempt.state

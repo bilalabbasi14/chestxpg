@@ -5,12 +5,12 @@ recording, the findings-vs-yes/no conflict (spec §3.2, §4.5, §5.2; decisions 
 import pytest
 import yaml
 
+from chestxpg.backends.scripted import EMPTY, UNPARSABLE, ScriptedVLM
 from chestxpg.enums import Assertion, Outcome, RegionStatus, Side
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import AssessRegionNode, Graph
 from chestxpg.state import ConflictStatus
 from chestxpg.vocab import Vocabulary
-from tests.fakes.backends import make_backends
-from tests.fakes.models import EMPTY, UNPARSABLE, ScriptedVLM
 from tests.unit.executor.runners.conftest import (
     VOCAB_PATH,
     Ran,

@@ -17,24 +17,25 @@ from typing import Any
 
 import pytest
 
+from chestxpg.backends.scripted import (
+    UNPARSABLE,
+    ScriptedClassifier,
+    ScriptedController,
+    ScriptedGuidance,
+    ScriptedTextLLM,
+    ScriptedVLM,
+)
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Arm, RegionStatus, Split
 from chestxpg.executor import NodeRunners, StudyInput, execute
 from chestxpg.executor.runners import standard_runners
+from chestxpg.executor.scripted import make_backends, plan_writer
 from chestxpg.graph import Graph
 from chestxpg.state import SentenceKind, State, StudyNormal, SupportSource, stateable_negatives
 from chestxpg.tracing import Tracer
 from chestxpg.validation import validate
 from chestxpg.vocab import Vocabulary, load_vocabulary
 from tests.conftest import FIXTURES_DIR
-from tests.fakes.backends import ScriptedController, ScriptedGuidance, make_backends
-from tests.fakes.models import (
-    UNPARSABLE,
-    ScriptedClassifier,
-    ScriptedTextLLM,
-    ScriptedVLM,
-    plan_writer,
-)
 from tests.fakes.tracer import InMemoryTracer
 
 pytestmark = pytest.mark.integrity

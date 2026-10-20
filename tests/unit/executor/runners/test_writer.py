@@ -3,14 +3,14 @@ decisions 0005, 0010 answer 3)."""
 
 import pytest
 
+from chestxpg.backends.scripted import UNPARSABLE, ScriptedTextLLM, sentences_reply
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Assertion, RegionStatus, Side, Zone
 from chestxpg.executor.runners import TemplateWriter, plan_report
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import Graph
 from chestxpg.state import SentenceKind, State
 from chestxpg.vocab import Vocabulary
-from tests.fakes.backends import make_backends
-from tests.fakes.models import UNPARSABLE, ScriptedTextLLM, sentences_reply
 from tests.unit.executor.runners.conftest import Ran, entry, node_of, run_node, state_with
 
 A = Assertion

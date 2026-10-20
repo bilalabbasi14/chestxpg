@@ -10,6 +10,13 @@ from typing import Any
 
 import pytest
 
+from chestxpg.backends.scripted import (
+    ScriptedClassifier,
+    ScriptedController,
+    ScriptedGuidance,
+    ScriptedTextLLM,
+    ScriptedVLM,
+)
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Arm, Assertion, Split
 from chestxpg.executor import StudyInput, execute
@@ -20,6 +27,7 @@ from chestxpg.executor.runners import (
     load_classifier_table,
     standard_runners,
 )
+from chestxpg.executor.scripted import make_backends, plan_writer
 from chestxpg.graph import Graph, NodeType
 from chestxpg.graph.io import canonical_json
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry, GraphStatus
@@ -34,8 +42,6 @@ from chestxpg.validation import (
 from chestxpg.viz import render
 from chestxpg.vocab import load_vocabulary
 from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
-from tests.fakes.backends import ScriptedController, ScriptedGuidance, make_backends
-from tests.fakes.models import ScriptedClassifier, ScriptedTextLLM, ScriptedVLM, plan_writer
 from tests.fakes.tracer import InMemoryTracer
 from tests.integration.test_pipeline_e2e import QUALITY, assert_m3, f, yn
 

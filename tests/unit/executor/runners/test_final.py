@@ -2,14 +2,14 @@
 
 import pytest
 
+from chestxpg.backends.scripted import ScriptedTextLLM, sentences_reply
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Assertion, RegionStatus, Side
 from chestxpg.executor.runners import plan_report
+from chestxpg.executor.scripted import make_backends, plan_writer
 from chestxpg.graph import FinalCheckNode, Graph, NodeType
 from chestxpg.state import Report, ReportSentence, SentenceKind, State
 from chestxpg.vocab import Vocabulary
-from tests.fakes.backends import make_backends
-from tests.fakes.models import ScriptedTextLLM, plan_writer, sentences_reply
 from tests.unit.executor.runners.conftest import Ran, entry, run_node, state_with
 from tests.unit.executor.runners.test_writer import _normal
 

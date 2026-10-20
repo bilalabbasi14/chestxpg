@@ -12,13 +12,14 @@ from typing import Any
 
 import pytest
 
+from chestxpg.backends.scripted import ScriptedController, ScriptedGuidance
 from chestxpg.enums import Arm, Assertion, Side, Split, Zone
 from chestxpg.executor import ExecutorConfig, StudyInput, execute
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import Graph
 from chestxpg.state import EvidenceEntry, State
 from chestxpg.vocab import Vocabulary, load_vocabulary
 from tests.conftest import FIXTURES_DIR
-from tests.fakes.backends import ScriptedController, ScriptedGuidance, make_backends
 from tests.fakes.runners import ScriptedRunners
 from tests.fakes.tracer import InMemoryTracer
 

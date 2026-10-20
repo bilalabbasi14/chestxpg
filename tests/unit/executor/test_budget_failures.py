@@ -6,11 +6,11 @@ from collections.abc import Callable
 
 import pytest
 
+from chestxpg.backends.scripted import ScriptedController, ScriptedGuidance
 from chestxpg.conditions import ConditionError
 from chestxpg.enums import FailureCode, Outcome, RegionStatus
 from chestxpg.executor import ExecutorConfig
 from chestxpg.vocab import Vocabulary
-from tests.fakes.backends import ScriptedController, ScriptedGuidance
 from tests.fakes.runners import ScriptedRunners, Visit
 from tests.unit.executor.conftest import (
     AIR_LEAK_RIGHT,

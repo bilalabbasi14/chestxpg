@@ -239,3 +239,33 @@ least one test.
   - **P0 must report the `budget_floor` rate** (per arm, per decision node and trigger);
   - **the call cap is chosen with this reserve in mind**, so the non-reserved budget
     leaves room for optional checks.
+
+## Amendments
+
+### 2026-10-20 — Scripted backends move into the package
+**Why the earlier rejection is revisited.** This record kept the fakes in `tests/fakes/`
+and rejected "configurable fakes in `src/backends/stubs.py`" because they were test
+doubles: test behaviour does not belong in the package. The scripted VLM, text LLM,
+classifier, guidance LLM and controller are now also used outside the tests, by the seed
+demo run and by later dry runs (§12.3, §14 M3). A script in `scripts/` cannot import from
+`tests/`. So they are now scripted **backends**: implementations of the `backends`
+protocols that return scripted outputs instead of calling a model. They live in clearly
+named modules of their own, not in `stubs.py`, so a scripted run is never mistaken for a
+model run by its imports.
+
+**Decision.**
+- `chestxpg.backends.scripted`: `ScriptedVLM`, `ScriptedTextLLM`, `ScriptedClassifier`,
+  `ScriptedGuidance`, `ScriptedController`, the call-metadata helper `meta`, the
+  `UNPARSABLE` / `EMPTY` script markers, `sentences_reply` and `perfect_writer`. It
+  imports nothing above `backends` (decision 0002 order; tested).
+- `chestxpg.executor.scripted`: `make_backends` (a `Backends` bundle with scripted or stub
+  defaults) and `plan_writer` (a report writer that answers with the code plan). They
+  build executor types (`Backends`, `plan_report`), so they cannot live in `backends`.
+- Behaviour is unchanged; the code moved as it was. The `Stub*` classes and the protocols
+  are unchanged.
+- Test doubles stay in `tests/fakes/`: `ScriptedRunners` (scripted node runners) and
+  `InMemoryTracer`.
+
+**Consequences.** Tests import the scripted backends from the package. A run on scripted
+backends must say so in its logs; the demo-run task records this in the run manifest and
+the summary.

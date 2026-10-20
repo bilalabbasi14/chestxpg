@@ -3,8 +3,10 @@
 
 import pytest
 
+from chestxpg.backends.scripted import UNPARSABLE, ScriptedTextLLM
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Assertion, RegionStatus, Side
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import Graph, NodeType, VerifyEvidenceNode
 from chestxpg.state import (
     Conflict,
@@ -15,8 +17,6 @@ from chestxpg.state import (
     SupportSource,
 )
 from chestxpg.vocab import Vocabulary
-from tests.fakes.backends import make_backends
-from tests.fakes.models import UNPARSABLE, ScriptedTextLLM
 from tests.unit.executor.runners.conftest import Ran, entry, run_node, state_with
 
 A = Assertion

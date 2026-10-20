@@ -3,8 +3,8 @@ failure and discarded advice (spec §4.3, §5.2; decision 0007)."""
 
 import pytest
 
+from chestxpg.backends.scripted import ScriptedController, ScriptedGuidance
 from chestxpg.vocab import Vocabulary
-from tests.fakes.backends import ScriptedController, ScriptedGuidance
 from tests.fakes.runners import ScriptedRunners, Visit
 from tests.unit.executor.conftest import PLEURAL_FLUID, Run
 

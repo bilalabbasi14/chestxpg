@@ -3,11 +3,12 @@
 
 import pytest
 
+from chestxpg.backends.scripted import ScriptedController
 from chestxpg.enums import Arm, Assertion, Outcome, RegionStatus, Side, Split
 from chestxpg.executor import ExecutorConfig, GraphNotRunnableError, StudyInput, execute
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import NodeType, graph_sha256
 from chestxpg.vocab import Vocabulary
-from tests.fakes.backends import make_backends
 from tests.fakes.runners import RUNNER_TYPES, ScriptedRunners, Visit
 from tests.fakes.tracer import InMemoryTracer
 from tests.unit.executor.conftest import (
@@ -171,7 +172,6 @@ def test_later_trigger_refused_at_the_reserve_is_logged(vocab: Vocabulary) -> No
 
 
 def _probe_loop(vocab: Vocabulary, max_revisits: int) -> Run:
-    from tests.fakes.backends import ScriptedController
     from tests.unit.executor.conftest import PLEURAL_FLUID
 
     data = graph_data()

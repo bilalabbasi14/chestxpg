@@ -17,6 +17,7 @@ from chestxpg.executor.runners._common import log_response, polarity
 from chestxpg.executor.runners._config import DECODING, VERIFIER_TEMPLATE_PREFIX
 from chestxpg.graph.models import VerifyEvidenceNode
 from chestxpg.state.models import (
+    LLM_FLAG,
     Conflict,
     ConflictStatus,
     EvidenceEntry,
@@ -85,7 +86,7 @@ class VerifyRunner:
                 else []
             )
             if ids:
-                out.append(Conflict(entry_ids=ids, type="llm_flag", status=ConflictStatus.OPEN))
+                out.append(Conflict(entry_ids=ids, type=LLM_FLAG, status=ConflictStatus.OPEN))
         return out
 
 

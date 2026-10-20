@@ -1,7 +1,10 @@
 """State, evidence record and assertion-state hard rules (spec §4.1, §4.5)."""
 
 from chestxpg.state.models import (
+    ADVISORY_CONFLICT_TYPES,
+    LLM_FLAG,
     OTHER_CONCEPT_ID,
+    UNSIDED_WRITTEN_SEPARATELY,
     BudgetUsage,
     Conflict,
     ConflictStatus,
@@ -38,7 +41,10 @@ from chestxpg.state.rules import (
 )
 
 __all__ = [
+    "ADVISORY_CONFLICT_TYPES",
+    "LLM_FLAG",
     "OTHER_CONCEPT_ID",
+    "UNSIDED_WRITTEN_SEPARATELY",
     "BudgetUsage",
     "Conflict",
     "ConflictStatus",

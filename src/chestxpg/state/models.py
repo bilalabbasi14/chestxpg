@@ -123,6 +123,15 @@ class RegionState(_StateModel):
     not_assessed_concepts: list[str] = Field(default_factory=list)
 
 
+# Conflict types that only flag and never change an entry (decision 0010): the verifier's
+# advisory LLM review, and the writer's note that an unsided entry was written in its own
+# sentence. Reported apart from the conflicts the verifier handles, so evolution's conflict
+# statistics (§7.2) are not inflated (decision 0011).
+LLM_FLAG = "llm_flag"
+UNSIDED_WRITTEN_SEPARATELY = "unsided_written_separately"
+ADVISORY_CONFLICT_TYPES = frozenset({LLM_FLAG, UNSIDED_WRITTEN_SEPARATELY})
+
+
 class Conflict(_StateModel):
     entry_ids: list[str] = Field(min_length=1)
     # DRAFT(spec§5.4): conflict type is a free string; §5.4 describes assertion, side and

@@ -27,8 +27,6 @@ from tests.unit.executor.conftest import (
 )
 from tests.unit.executor.test_budget_failures import SECTION_5_2, _fluid
 
-pytestmark = pytest.mark.xfail(strict=True, reason="step emission lands in feat(executor)")
-
 
 def _recovered_rerun(vocab: Vocabulary) -> Run:
     runners = ScriptedRunners({"assess_heart": [Visit(raises=RuntimeError("transient")), Visit()]})

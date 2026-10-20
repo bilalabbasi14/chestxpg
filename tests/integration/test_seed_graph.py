@@ -45,7 +45,7 @@ from chestxpg.validation import (
 from chestxpg.viz import render
 from chestxpg.vocab import load_vocabulary
 from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
-from tests.fakes.tracer import StepRecordingTracer
+from tests.fakes.tracer import StepRecordingTracer, assert_replays
 from tests.integration.test_pipeline_e2e import QUALITY, assert_m3, f, yn
 
 pytestmark = pytest.mark.integrity
@@ -247,6 +247,7 @@ class SeedStudy:
             runners=standard_runners(VOCAB, RunnerConfig(classifier_table=table)),
         )
         assert_m3(self.state, VOCAB)
+        assert_replays(self.tracer.steps, self.tracer.studies)
 
     @property
     def optional_path(self) -> list[str]:
@@ -394,7 +395,6 @@ def test_overlay_follows_consecutive_triggered_side_trips() -> None:
     assert ("zoom_pneumothorax_left", "decide_pleura") not in highlighted
 
 
-@pytest.mark.xfail(strict=True, reason="step emission lands in feat(executor)")
 def test_logged_initial_state_is_the_executors_for_the_seed() -> None:
     """Decision 0013: replay starts from the logged initial state, never a rebuilt one."""
     study = SeedStudy()

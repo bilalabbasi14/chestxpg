@@ -1,17 +1,21 @@
-"""Builds §12.3 log records (per call, per decision, per study) for the tracer."""
+"""Builds §12.3 log records (per call, per decision, per study) for the tracer, and the
+per-step records (decision 0013) for a tracer that takes them."""
 
 from chestxpg.executor.interface import CallLog, StudyInput
 from chestxpg.graph.io import graph_sha256
 from chestxpg.graph.models import Graph
 from chestxpg.state.models import Report, State
+from chestxpg.tracing.deltas import StateDelta, diff_states
 from chestxpg.tracing.records import (
     UNHASHED_VOCABULARY,
     CallRecord,
     DecisionRecord,
+    StepKind,
+    StepRecord,
     StudyRecord,
     StudyTotals,
 )
-from chestxpg.tracing.writers import Tracer
+from chestxpg.tracing.writers import StepTracer, Tracer
 from chestxpg.vocab.errors import VocabularyError
 from chestxpg.vocab.vocabulary import Vocabulary
 
@@ -40,8 +44,11 @@ class TraceContext:
         except VocabularyError:
             self.vocabulary_hash = UNHASHED_VOCABULARY
         self.calls: list[CallLog] = []
+        # Step records go only to a tracer with the optional `log_step` (decision 0013);
+        # otherwise no deltas are computed.
+        self.step_tracer = tracer if isinstance(tracer, StepTracer) else None
 
-    def log_call(self, node_id: str, step: int, call: CallLog) -> None:
+    def log_call(self, node_id: str, step: int, call: CallLog, *, attempt: int) -> None:
         self.calls.append(call)
         meta = call.meta
         self.tracer.log_call(
@@ -55,6 +62,7 @@ class TraceContext:
                 study_hash=self.study.study_id,
                 node_id=node_id,
                 step=step,
+                attempt=attempt,
                 call_id=call.call_id,
                 template_id=call.template_id,
                 template_hash=None,  # template text is unwritten (spec §3.2, §9.4)
@@ -76,6 +84,53 @@ class TraceContext:
 
     def log_decision(self, record: DecisionRecord) -> None:
         self.tracer.log_decision(record)
+
+    def log_study_start(self, attempt: int, state: State) -> None:
+        self._log_step(
+            attempt,
+            StepKind.STUDY_START,
+            StateDelta(budget=state.budget.model_copy()),
+            state,
+            initial_state=state.model_copy(deep=True),
+        )
+
+    def log_node_step(self, attempt: int, before: State, after: State) -> None:
+        """One executed step: `after` has exactly one more path step than `before`."""
+        self._log_step(attempt, StepKind.NODE, diff_states(before, after), after)
+
+    def log_study_end(self, attempt: int, before: State, after: State) -> None:
+        """The changes after the final attempt's last step record (§5.2: the rerun's
+        system_fail, the empty report, what a failing node changed)."""
+        self._log_step(attempt, StepKind.STUDY_END, diff_states(before, after), after)
+
+    def _log_step(
+        self,
+        attempt: int,
+        kind: StepKind,
+        delta: StateDelta,
+        after: State,
+        initial_state: State | None = None,
+    ) -> None:
+        if self.step_tracer is None:
+            return
+        cap = self.graph.budget.max_calls
+        assert isinstance(cap, int)  # placeholders are refused before any attempt
+        path_step = delta.path_step
+        self.step_tracer.log_step(
+            StepRecord(
+                run_id=self.run_id,
+                study_hash=self.study.study_id,
+                attempt=attempt,
+                kind=kind,
+                step=path_step.step if path_step is not None else len(after.path),
+                node_id=path_step.node_id if path_step is not None else None,
+                outcome=path_step.outcome if path_step is not None else None,
+                calls_used=after.budget.calls_used,
+                budget_remaining=cap - after.budget.calls_used,
+                delta=delta,
+                initial_state=initial_state,
+            )
+        )
 
     def log_study(self, state: State) -> None:
         gpu = [c.meta.gpu_seconds for c in self.calls]

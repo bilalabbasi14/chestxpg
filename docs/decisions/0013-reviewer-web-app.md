@@ -274,6 +274,8 @@ expose; each is now a public function that the existing code path also uses:
   placeholder-cap message, used by B5 itself and by the API.
 - `executor.reserve_at_start(graph, vocabulary)`: the executor's reserve at START (Q1,
   decision 0007; None for a graph the executor refuses).
+- `Vocabulary.version`: the file's `metadata.version` as written (None when absent), for
+  `/meta`'s `vocabulary_version` (added with the frontend skeleton, build step 5).
 - `tracing.measure_run(run_dir, vocabulary=)` and `tracing.measure_log(run, vocabulary=)`:
   the process measures without writing `summary.json` / `summary.md`; `summarize` is
   `measure_run` plus the writes.

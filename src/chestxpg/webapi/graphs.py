@@ -50,6 +50,7 @@ def get_meta(res: Res) -> Meta:
         api_version=API_VERSION,
         app_version=app_version(),
         code_version=res.settings.code_version or "unknown",
+        vocabulary_version=res.vocabulary.version,
         vocabulary_sha256=res.vocabulary.sha256,
         disclaimer=DISCLAIMER,
     )

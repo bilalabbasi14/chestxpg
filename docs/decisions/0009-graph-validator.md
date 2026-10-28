@@ -494,3 +494,7 @@ in the backbone's ZOOM guidance); now 9 valid and 53 invalid fixture files.
 
 **Tests** (`tests/unit/validation/test_validator.py`): guidance and pitfalls cases on the
 fixture vocabulary; a term inside another word still passes.
+
+### 2026-10-29 — Blockable terms from vocabulary v0.2
+With vocabulary v0.2 (spec v0.7 §4.5, V7-9) the B8 blockable-term table holds 11 terms
+(PNEUMONIA 3, NO_FINDING 8). The seed's edge text passes B8 and B9 with them.

@@ -429,3 +429,15 @@ its own polarity.
 indeterminate entry), `tests/unit/executor/runners/test_verify.py` (no flag in V1–V3; no
 backing), `tests/unit/conditions/test_evaluate.py`, `tests/unit/state/test_models.py`,
 `webapp/src/study/playback.test.ts`.
+
+### 2026-10-29 — Vocabulary v0.2: the OTHER checks are active; `absent_sided` unused
+With vocabulary v0.2 (spec v0.7 §4.5, V7-1, V7-9) the OTHER checks run with the real lists
+(9 negation cues; 11 blockable terms of PNEUMONIA and NO_FINDING), so seed runs now drop
+"no finding" and "pneumonia" OTHER text on both routes, as `concept_unmapped`: "There is no
+finding.", "Probable no finding." and "There is pneumonia." are never written. Cues match
+whole words only ("no" does not match "nodule"). The writer still renders negatives as
+"No {display}."; the v0.2 phrase `lexicon.absent_sided` is not enabled and not read. Of
+the "Vocab v0.2" consequences above, the `n/a` lists and the sided phrase (not enabled) are
+done; device subtypes are unchanged (spec §20 #38).
+
+**Tests:** `tests/integration/test_vocab_v0_2.py`.

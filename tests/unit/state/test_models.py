@@ -256,3 +256,13 @@ def test_r2_replace_rebuilds_through_constructor() -> None:
 def test_replace_rejects_unknown_fields() -> None:
     with pytest.raises(ValidationError):
         _entry().replace(presence=True)
+
+
+@pytest.mark.xfail(strict=True, reason="B2.9: support cannot be neutral yet")
+def test_support_may_be_neutral() -> None:
+    """V7-12: classifier support on an indeterminate entry is recorded but is neither
+    agreement nor disagreement (`agrees` None)."""
+    support = Support(source=SupportSource.CLASSIFIER, agrees=None, assertion=Assertion.ABSENT)
+
+    assert support.agrees is None
+    assert Support.model_validate(support.model_dump()) == support

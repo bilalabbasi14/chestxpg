@@ -400,6 +400,76 @@
               "value": 0.0
             }
           },
+          "other_naming_active": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "other_naming_active_by_region": {
+            "airway_mediastinum": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "bones_soft_tissue": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "devices": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "heart": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "lung_left": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "lung_right": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "pleura": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            }
+          },
           "other_rate": {
             "denominator": 38,
             "numerator": 0,
@@ -559,6 +629,11 @@
           },
           "side_inconsistency_by_concept": {},
           "studies_with_other": {
+            "denominator": 5,
+            "numerator": 0,
+            "value": 0.0
+          },
+          "studies_with_other_naming_active": {
             "denominator": 5,
             "numerator": 0,
             "value": 0.0

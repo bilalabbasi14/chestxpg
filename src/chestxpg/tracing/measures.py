@@ -6,6 +6,7 @@ denominator; the denominators are recorded in decision 0011. Measures that need 
 text (errors, check or advice help/harm, the outcome contradiction rate) are out of scope.
 """
 
+import re
 import statistics
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
@@ -138,6 +139,10 @@ class GroupMeasures(_Model):
     traceability_verified: Rate
     other_rate: Rate
     studies_with_other: Rate
+    # OTHER text naming an active concept (V7-9, B2.8); None and empty without a vocabulary
+    other_naming_active: Rate | None  # such entries / OTHER entries
+    studies_with_other_naming_active: Rate | None
+    other_naming_active_by_region: dict[str, CodeCount]  # every vocabulary region
     unanswered_pertinent_negatives: Rate | None  # None without a vocabulary
     studies_with_unanswered: Rate | None
     failures_by_code: dict[str, CodeCount]
@@ -268,6 +273,7 @@ def _group(
     unanswered, with_unanswered = _unanswered(states, vocabulary)
     advisory, handled = _conflicts(states)
     inconsistent = [_side_inconsistent(s) for s in states]
+    naming, studies_naming, naming_by_region = _other_naming_active(states, vocabulary)
     return GroupMeasures(
         key=key,
         n_studies=n,
@@ -279,6 +285,9 @@ def _group(
         traceability_verified=_traceability(states, verified=True),
         other_rate=_other_rate(states),
         studies_with_other=Rate.of(sum(any(_is_other(e) for e in _own(s)) for s in states), n),
+        other_naming_active=naming,
+        studies_with_other_naming_active=studies_naming,
+        other_naming_active_by_region=naming_by_region,
         unanswered_pertinent_negatives=unanswered,
         studies_with_unanswered=with_unanswered,
         failures_by_code={
@@ -421,6 +430,40 @@ def _other_rate(states: list[State]) -> Rate:
     """OTHER entries / all entries, merged entries excluded."""
     entries = [e for s in states for e in _own(s)]
     return Rate.of(sum(_is_other(e) for e in entries), len(entries))
+
+
+def _other_naming_active(
+    states: list[State], vocabulary: Vocabulary | None
+) -> tuple[Rate | None, Rate | None, dict[str, CodeCount]]:
+    """OTHER entries whose text names an active concept (a display name or synonym, as a
+    whole word or phrase, any case): findings the aggregator cannot attribute but evaluators
+    read (spec v0.7 §4.5, §10.2; V7-9). Such entries / OTHER entries, studies with one /
+    studies, and per vocabulary region; None and empty without a vocabulary."""
+    if vocabulary is None:
+        return None, None, {}
+    terms = sorted(
+        {
+            term.lower()
+            for concept in map(vocabulary.concept, vocabulary.active_concept_ids())
+            for term in [concept.display, *concept.synonyms]
+            if term
+        }
+    )
+    patterns = [re.compile(rf"(?<![a-z0-9]){re.escape(t)}(?![a-z0-9])") for t in terms]
+    others = [[e for e in _own(s) if _is_other(e)] for s in states]
+    naming = [
+        [e for e in found if any(p.search((e.other_text or "").lower()) for p in patterns)]
+        for found in others
+    ]
+    by_region = {
+        region: _code_count([[e for e in found if e.region == region] for found in naming])
+        for region in vocabulary.region_ids()
+    }
+    return (
+        Rate.of(sum(map(len, naming)), sum(map(len, others))),
+        Rate.of(sum(map(bool, naming)), len(states)),
+        by_region,
+    )
 
 
 def _unanswered(
@@ -726,6 +769,14 @@ def _rows(g: GroupMeasures) -> list[str]:
         _rate_row("traceability (verified)", g.traceability_verified),
         _rate_row("OTHER rate", g.other_rate),
         _rate_row("studies with OTHER", g.studies_with_other),
+        _rate_row("OTHER naming an active concept", g.other_naming_active),
+        _rate_row(
+            "studies with OTHER naming an active concept", g.studies_with_other_naming_active
+        ),
+        *(
+            _count_row(f"OTHER naming an active concept: {region}", c)
+            for region, c in g.other_naming_active_by_region.items()
+        ),
         _rate_row("unanswered pertinent negatives", g.unanswered_pertinent_negatives),
         _rate_row("studies with unanswered negatives", g.studies_with_unanswered),
         *(_count_row(f"failure: {code}", c) for code, c in g.failures_by_code.items()),

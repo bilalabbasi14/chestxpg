@@ -791,6 +791,11 @@ export interface components {
             not_assessed_by_region: {
                 [key: string]: components["schemas"]["Rate"];
             };
+            other_naming_active: components["schemas"]["Rate"] | null;
+            /** Other Naming Active By Region */
+            other_naming_active_by_region: {
+                [key: string]: components["schemas"]["CodeCount"];
+            };
             other_rate: components["schemas"]["Rate"];
             /** Per Node */
             per_node: {
@@ -805,6 +810,7 @@ export interface components {
                 [key: string]: components["schemas"]["Rate"];
             };
             studies_with_other: components["schemas"]["Rate"];
+            studies_with_other_naming_active: components["schemas"]["Rate"] | null;
             studies_with_unanswered: components["schemas"]["Rate"] | null;
             /** Study Normal */
             study_normal: {

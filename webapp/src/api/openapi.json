@@ -1858,6 +1858,23 @@
             "title": "Not Assessed By Region",
             "type": "object"
           },
+          "other_naming_active": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "other_naming_active_by_region": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CodeCount"
+            },
+            "title": "Other Naming Active By Region",
+            "type": "object"
+          },
           "other_rate": {
             "$ref": "#/components/schemas/Rate"
           },
@@ -1889,6 +1906,16 @@
           },
           "studies_with_other": {
             "$ref": "#/components/schemas/Rate"
+          },
+          "studies_with_other_naming_active": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rate"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "studies_with_unanswered": {
             "anyOf": [
@@ -1954,6 +1981,9 @@
           "traceability_verified",
           "other_rate",
           "studies_with_other",
+          "other_naming_active",
+          "studies_with_other_naming_active",
+          "other_naming_active_by_region",
           "unanswered_pertinent_negatives",
           "studies_with_unanswered",
           "failures_by_code",

@@ -621,8 +621,6 @@ def test_new_measures_are_in_the_markdown_summary(tmp_path: Path) -> None:
 # OTHER naming an active concept (spec v0.7 §10.2, §4.5; V7-9, B2.8)
 # ---------------------------------------------------------------------------
 
-NAMING = "B2.8: no measure of OTHER text naming an active concept yet"
-
 
 def _b2_8_run(tmp_path: Path) -> Path:
     misplaced = bare_state("A")
@@ -643,7 +641,6 @@ def _b2_8_run(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.mark.xfail(strict=True, reason=NAMING)
 def test_other_naming_an_active_concept_per_entry_study_and_region(tmp_path: Path) -> None:
     """An active concept's display name or synonym ("lung spot", "free air") in OTHER text:
     entries over OTHER entries, studies over studies, and per region (every region)."""
@@ -660,7 +657,6 @@ def test_other_naming_an_active_concept_per_entry_study_and_region(tmp_path: Pat
     }
 
 
-@pytest.mark.xfail(strict=True, reason=NAMING)
 def test_other_naming_an_active_concept_needs_the_vocabulary(tmp_path: Path) -> None:
     a = _group(_summarize(_b2_8_run(tmp_path)), "backbone")
 
@@ -669,7 +665,6 @@ def test_other_naming_an_active_concept_needs_the_vocabulary(tmp_path: Path) -> 
     assert a.other_naming_active_by_region == {}
 
 
-@pytest.mark.xfail(strict=True, reason=NAMING)
 def test_other_naming_an_active_concept_is_in_the_markdown_summary(tmp_path: Path) -> None:
     path = _b2_8_run(tmp_path)
     _summarize(path, vocabulary=VOCAB)

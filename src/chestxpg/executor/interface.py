@@ -167,11 +167,18 @@ class NodeRunners:
     forced_template: ForcedTemplate
 
 
+# DRAFT(spec§20#26): advice cap 120 tokens
+ADVICE_MAX_NEW_TOKENS = 120
+
+
 @dataclass(frozen=True)
 class ExecutorConfig:
     """Run settings (decision 0007). `clock` (seconds, monotonic) times the timeout and the
-    per-study wall-clock time; it is injectable so both are testable."""
+    per-study wall-clock time; it is injectable so both are testable.
+    `advice_max_new_tokens`: the guidance LLM's `max_new_tokens`, the advice length cap
+    (§4.3)."""
 
     run_id: str = "run"
     time_limit_s: float | None = None
     clock: Callable[[], float] = field(default=time.monotonic)
+    advice_max_new_tokens: int = ADVICE_MAX_NEW_TOKENS

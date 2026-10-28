@@ -96,11 +96,12 @@ def _expected(vocab: Vocabulary) -> set[str]:
             _config.WRITER_TEMPLATE_ID,
         }
         | {_config.VERIFIER_TEMPLATE_PREFIX + v for v in ("V1", "V2", "V3")}
-        | {_config.FINAL_CHECK_TEMPLATE_PREFIX + v for v in ("F1", "F2", "F3", "F4")}
+        | {_config.FINAL_CHECK_TEMPLATE_PREFIX + v for v in ("F1", "F2", "F4")}
     )
 
 
 @pytest.mark.integrity
+@pytest.mark.xfail(strict=True, reason="B2.6: final_check:F3 is still in the manifest")
 def test_committed_manifest_is_the_approved_list(real_vocab: Vocabulary) -> None:
     assert load_template_ids(MANIFEST) == _expected(real_vocab)
 

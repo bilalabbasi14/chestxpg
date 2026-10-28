@@ -118,3 +118,4 @@ class FailureCode(StrEnum):
     # §5.5 FINAL_CHECK (decisions 0001 amendment, 0010)
     UNSUPPORTED_NEGATIVE = "unsupported_negative"  # negative sentence removed (R3)
     CONTRADICTION_UNRESOLVED = "contradiction_unresolved"  # LLM flag a regeneration can't clear
+    TEMPLATE_CHECK_FAILED = "template_check_failed"  # code template fails a code check (CC-1)

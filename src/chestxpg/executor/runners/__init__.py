@@ -8,10 +8,12 @@ from chestxpg.executor.runners._classifier import (
 )
 from chestxpg.executor.runners._config import ClassifierLabel, RunnerConfig
 from chestxpg.executor.runners._factory import standard_runners
+from chestxpg.executor.runners._final import CheckedTemplateWriter
 from chestxpg.executor.runners._writer import TemplateWriter, plan_report
 
 __all__ = [
     "DEFAULT_CLASSIFIER_TABLE",
+    "CheckedTemplateWriter",
     "ClassifierLabel",
     "ClassifierTableError",
     "RunnerConfig",

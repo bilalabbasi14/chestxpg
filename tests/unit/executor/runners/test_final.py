@@ -233,8 +233,6 @@ def test_rule_b_flags_one_other_text_written_one_sided_and_bilateral(
 # the code template's output is checked (CC-1, B2.21)
 # ---------------------------------------------------------------------------
 
-B2_21 = "B2.21: template output is not checked yet"
-
 
 def _side_inconsistent() -> State:
     """AIR_LEAK right from the right lung, bilateral from the pleura: the template writes
@@ -259,7 +257,6 @@ def _fields(result: FinalCheckResult | None) -> tuple[bool | None, ...]:
     )
 
 
-@pytest.mark.xfail(strict=True, reason=B2_21)
 def test_template_failing_a_check_is_kept_and_logged(vocab: Vocabulary, graph: Graph) -> None:
     state = _side_inconsistent()
     plan = plan_report(state, vocab)
@@ -279,7 +276,7 @@ def test_template_failing_a_check_is_kept_and_logged(vocab: Vocabulary, graph: G
     ("variant", "laterality"),
     [
         ("F1_full", True),
-        pytest.param("F3_no_laterality", None, marks=pytest.mark.xfail(strict=True, reason=B2_21)),
+        ("F3_no_laterality", None),
         ("F4_two_regenerations", True),
     ],
 )
@@ -293,7 +290,6 @@ def test_passing_template_records_the_measured_results(
     assert _fields(ran.state.report.final_check) == (True, True, True, laterality, True)  # type: ignore[union-attr]
 
 
-@pytest.mark.xfail(strict=True, reason=B2_21)
 def test_template_after_an_unusable_regeneration_is_checked(
     vocab: Vocabulary, graph: Graph
 ) -> None:
@@ -309,7 +305,6 @@ def test_template_after_an_unusable_regeneration_is_checked(
     assert ran.state.report.final_check.contradiction is False  # type: ignore[union-attr]
 
 
-@pytest.mark.xfail(strict=True, reason=B2_21)
 def test_template_without_a_report_to_check_is_checked(vocab: Vocabulary, graph: Graph) -> None:
     ran, llm = _check(vocab, graph, _side_inconsistent())
 
@@ -318,7 +313,6 @@ def test_template_without_a_report_to_check_is_checked(vocab: Vocabulary, graph:
     assert llm.requests == []
 
 
-@pytest.mark.xfail(strict=True, reason=B2_21)
 def test_forced_template_writer_records_measured_results(vocab: Vocabulary) -> None:
     """§5.2 budget exhaustion: the executor's forced template is checked as in F1."""
     pending = state_with(None, _side_inconsistent().evidence)

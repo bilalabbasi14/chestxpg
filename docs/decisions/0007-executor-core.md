@@ -306,3 +306,15 @@ each logged with status `error`; a region read whose retry raises logs both call
 seed study whose heart read raises on its retry, where every VLM request is now traced
 (`tests/integration/test_seed_graph.py`). The scripted test runner gained
 `Visit.calls_before_raise`.
+
+### 2026-10-28 — The forced template at budget exhaustion is checked
+**Decision** (spec v0.7.1 CC-1, B2.21; `executor/_attempt.py::Attempt._budget_exhausted`):
+the `ForcedTemplate` protocol is unchanged, but the report it returns now carries its own
+check results (`Report.final_check`). The standard forced template (`CheckedTemplateWriter`,
+decision 0010 amendment of 2026-10-28) runs the code checks on its output as in F1. After
+the `forced_template` record, the executor adds one `template_check_failed` record (same
+step and node, no cause) naming every check whose result is `false`, and keeps the template
+report. A forced template whose results are all `true` or not recorded adds nothing.
+
+**Tests:** `tests/unit/executor/test_budget_failures.py` (a failing result is logged with
+the failing check names; a passing one adds no record).

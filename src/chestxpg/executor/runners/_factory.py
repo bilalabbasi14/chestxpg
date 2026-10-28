@@ -4,12 +4,12 @@ from chestxpg.executor.interface import NodeContext, NodeRunner, NodeRunners, Ru
 from chestxpg.executor.runners._assess import AssessRunner
 from chestxpg.executor.runners._backends import log_failed_calls
 from chestxpg.executor.runners._config import RunnerConfig
-from chestxpg.executor.runners._final import FinalCheckRunner
+from chestxpg.executor.runners._final import CheckedTemplateWriter, FinalCheckRunner
 from chestxpg.executor.runners._quality import QualityRunner
 from chestxpg.executor.runners._reads import ProbeRunner, SecondReadRunner, ZoomRunner
 from chestxpg.executor.runners._record import RecordRunner
 from chestxpg.executor.runners._verify import VerifyRunner
-from chestxpg.executor.runners._writer import TemplateWriter, WriterRunner
+from chestxpg.executor.runners._writer import WriterRunner
 from chestxpg.graph.models import NodeType
 from chestxpg.vocab.vocabulary import Vocabulary
 
@@ -39,7 +39,7 @@ def standard_runners(vocabulary: Vocabulary, config: RunnerConfig | None = None)
     if config.classifier_table is not None:
         factories[NodeType.SECOND_READ] = second_read
     factories = {t: _logging_failed_calls(f) for t, f in factories.items()}
-    return NodeRunners(factories=factories, forced_template=TemplateWriter(vocabulary))
+    return NodeRunners(factories=factories, forced_template=CheckedTemplateWriter(vocabulary))
 
 
 def _logging_failed_calls(factory: RunnerFactory) -> RunnerFactory:

@@ -1,9 +1,9 @@
 """standard_runners() wiring (decision 0010)."""
 
 from chestxpg.executor.runners import (
+    CheckedTemplateWriter,
     ClassifierLabel,
     RunnerConfig,
-    TemplateWriter,
     standard_runners,
 )
 from chestxpg.graph import NodeType
@@ -16,7 +16,8 @@ def test_every_node_type_but_second_read_has_a_runner(vocab: Vocabulary) -> None
     runners = standard_runners(vocab)
 
     assert set(runners.factories) == set(NodeType) - EXECUTOR_TYPES - {NodeType.SECOND_READ}
-    assert isinstance(runners.forced_template, TemplateWriter)
+    # budget exhaustion: the code template, checked as in F1 (CC-1)
+    assert isinstance(runners.forced_template, CheckedTemplateWriter)
 
 
 def test_second_read_runner_needs_a_classifier_table(vocab: Vocabulary) -> None:

@@ -318,3 +318,18 @@ report. A forced template whose results are all `true` or not recorded adds noth
 
 **Tests:** `tests/unit/executor/test_budget_failures.py` (a failing result is logged with
 the failing check names; a passing one adds no record).
+
+### 2026-10-28 — A `budget_floor` names its refused targets
+**Problem.** A refused optional check was identified only in the free-text `detail`, so its
+trigger edge could not be counted (B2.17: `budget_floor` per decision node and trigger).
+
+**Decision** (`state/models.py::FailureRecord.targets`, `executor/_attempt.py`): every
+`budget_floor` record lists the optional nodes it refused in `targets`. A refused trigger
+logs one record at the triggering node naming its target. A DECIDE visit still logs **one**
+record however many options were refused (§5.2 "one per DECIDE visit"), naming all of
+them, so records per decision node stay refused visits. `detail` is unchanged. `targets` is
+empty for every other failure and in logs written before the field.
+
+**Tests:** `tests/unit/executor/test_budget_failures.py` (a refused option and a refused
+trigger name their targets), `tests/unit/executor/test_loop.py` (only the later, refused
+trigger is named), `tests/unit/state/test_models.py`.

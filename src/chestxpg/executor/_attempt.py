@@ -314,7 +314,7 @@ class Attempt:
             if not self._can_enter(edge.target):
                 continue
             if not self._affordable(edge.target, continues_at):
-                self._floor(node, step, f"triggered {edge.target} refused at the reserve")
+                self._floor(node, step, edge.target)
                 continue
             self.visits[edge.target] += 1
             self._send_step()
@@ -331,12 +331,18 @@ class Attempt:
         free = self.calls_remaining() - self.view.reserve[continuation]
         return self.view.cost[target] + overhead <= free
 
-    def _floor(self, node: Node, step: int, detail: str) -> None:
-        """§5.2 `budget_floor` for a triggered check, logged at the triggering node's step.
-        DECIDE logs its own in `_decide`."""
+    def _floor(self, node: Node, step: int, target: str) -> None:
+        """§5.2 `budget_floor` for a triggered check, logged at the triggering node's step
+        and naming the refused target. DECIDE logs its own in `_admissible_options`."""
         self.state.failures = [
             *self.state.failures,
-            self._failure(step, node, FailureCode.BUDGET_FLOOR, detail),
+            self._failure(
+                step,
+                node,
+                FailureCode.BUDGET_FLOOR,
+                f"triggered {target} refused at the reserve",
+                targets=[target],
+            ),
         ]
 
     # -- DECIDE (§4.3 two-step) --------------------------------------------------------
@@ -360,13 +366,14 @@ class Attempt:
                 admissible.append(e)
             else:
                 refused.append(e.target)
-        if refused:
+        if refused:  # one record per DECIDE visit, naming every refused option (§5.2)
             failures.append(
                 self._failure(
                     self._step(),
                     node,
                     FailureCode.BUDGET_FLOOR,
                     f"refused at the reserve: {refused}",
+                    targets=refused,
                 )
             )
         return admissible
@@ -513,8 +520,12 @@ class Attempt:
         return self._terms
 
     @staticmethod
-    def _failure(step: int, node: Node, code: FailureCode, detail: str) -> FailureRecord:
-        return FailureRecord(step=step, node_id=node.id, code=code, detail=detail)
+    def _failure(
+        step: int, node: Node, code: FailureCode, detail: str, targets: list[str] | None = None
+    ) -> FailureRecord:
+        return FailureRecord(
+            step=step, node_id=node.id, code=code, detail=detail, targets=targets or []
+        )
 
 
 def _hash(text: str) -> str:

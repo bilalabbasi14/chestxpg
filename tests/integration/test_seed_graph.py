@@ -279,9 +279,11 @@ def test_normal_study_has_only_pertinent_negatives_and_no_guidance() -> None:
     assert study.state.failures == []
 
 
-def test_region_read_whose_retry_raises_still_traces_its_first_call() -> None:
-    """§4.2 (B2.4): the heart read's first, unparsable call is traced and counted although
-    the stricter retry then raises; both attempts fail the same way."""
+@pytest.mark.xfail(strict=True, reason="B2.4: a backend call that raises is not logged yet")
+def test_region_read_whose_retry_raises_traces_both_calls() -> None:
+    """§4.2 (B2.4): the heart read's first, unparsable call and its stricter retry, whose
+    backend raises (logged with status error), are traced and counted; both attempts fail
+    the same way."""
     scripts: dict[str, list[Any]] = {"quality_v1": [QUALITY]}
     scripts |= {f"assess_region:{region}": [read] for region, read in NORMAL.items()}
     scripts["assess_region:heart"] = [UNPARSABLE]
@@ -302,12 +304,13 @@ def test_region_read_whose_retry_raises_still_traces_its_first_call() -> None:
     assert [f.code.value for f in state.failures] == ["system_fail", "system_fail"]
     assert [(c.attempt, c.template_id, c.status.value) for c in heart] == [
         (1, "assess_region:heart", "parse_fail"),
+        (1, "assess_region:heart:strict", "error"),
         (2, "assess_region:heart", "parse_fail"),
+        (2, "assess_region:heart:strict", "error"),
     ]
     (study,) = tracer.studies
-    assert study.totals.calls == len(tracer.calls)
-    # the retries that raised returned no response, so the runner reported no call for them
-    assert len(tracer.calls) == len(vlm.requests) - 2
+    assert study.totals.calls == len(tracer.calls) == len(vlm.requests)  # every request
+    assert state.budget.calls_used == len([c for c in tracer.calls if c.attempt == 2])
     assert_replays(tracer.steps, tracer.studies)
 
 

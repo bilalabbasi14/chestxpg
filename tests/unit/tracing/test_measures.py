@@ -422,6 +422,163 @@ def test_wall_clock_per_study_over_studies_that_logged_it(tmp_path: Path) -> Non
     ).read_text(encoding="utf-8")
 
 
+# ---------------------------------------------------------------------------
+# guidance calls, failures per node and decision node (B2.17)
+# ---------------------------------------------------------------------------
+
+B2_17 = "B2.17: measures not implemented yet"
+
+
+@pytest.mark.xfail(strict=True, reason=B2_17)
+def test_guidance_call_rate_and_guidance_calls_per_study(run_dir: Path) -> None:
+    """§10.2, §9.3: decisions with a guidance call / decisions (DECIDE visits); guidance
+    calls per study, reported apart from all calls."""
+    a = _group(_summarize(run_dir), "backbone")
+
+    assert _rate(a.guidance_call_rate) == (3, 4)  # S1: 2 of 3 (one only `proceed`); S2: 1
+    calls = a.guidance_calls_per_study
+    assert (calls.n, calls.total, calls.max) == (2, 3.0, 2.0)
+    assert _group(_summarize(run_dir), "other-graph").guidance_call_rate.denominator == 0
+
+
+@pytest.mark.xfail(strict=True, reason=B2_17)
+def test_failures_by_node(run_dir: Path) -> None:
+    a = _group(_summarize(run_dir), "backbone")
+    by_node = {
+        node: {code: (c.total, _rate(c.studies)) for code, c in codes.items()}
+        for node, codes in a.failures_by_node.items()
+    }
+
+    assert by_node == {
+        "assess_lung_left": {"parse_fail": (1, (1, 2))},
+        "assess_lung_right": {"concept_unmapped": (2, (1, 2))},
+        "final": {"forced_template": (1, (1, 2)), "unsupported_negative": (1, (1, 2))},
+        "generate": {"forced_template": (1, (1, 2))},
+    }
+
+
+def _floor(
+    step: int, node_id: str | None, code: FailureCode = FailureCode.BUDGET_FLOOR, detail: str = ""
+) -> FailureRecord:
+    return FailureRecord(step=step, node_id=node_id, code=code, detail=detail)
+
+
+@pytest.mark.xfail(strict=True, reason=B2_17)
+def test_budget_floor_by_decision_node_and_study_level_failures(tmp_path: Path) -> None:
+    s1, s2 = bare_state("S1"), bare_state("S2")
+    s1.failures = [_floor(3, "decide_pleura"), _floor(1, "assess_pleura")]  # DECIDE; trigger
+    s2.failures = [_floor(0, None, FailureCode.SYSTEM_FAIL)]
+    path = tmp_path / "run"
+    with JsonlTracer(path, manifest=manifest(), clock=counting_clock()) as tracer:
+        for name in ("S1", "S2"):
+            tracer.log_decision(decision(name, decision_node="decide_pleura"))
+        tracer.log_decision(decision("S2", decision_node="decide_heart"))
+        tracer.log_study(study(s1))
+        tracer.log_study(study(s2))
+    a = _group(_summarize(path), "backbone")
+
+    floors = {n: (c.total, _rate(c.studies)) for n, c in a.budget_floor_by_decision_node.items()}
+    assert floors == {"decide_heart": (0, (0, 2)), "decide_pleura": (1, (1, 2))}
+    assert set(a.failures_by_node) == {"assess_pleura", "decide_pleura", "(study level)"}
+    assert a.failures_by_node["(study level)"]["system_fail"].total == 1
+
+
+# ---------------------------------------------------------------------------
+# cross-region side inconsistency; template checks (B2.25)
+# ---------------------------------------------------------------------------
+
+B2_25 = "B2.25: measures not implemented yet"
+P = Assertion.PRESENT_DEFINITE
+
+
+def _sided(entry_id: str, concept: str, region: str, side: Side, **fields: Any) -> EvidenceEntry:
+    return _entry(entry_id, concept, region, **{"assertion": P, "side": side, **fields})
+
+
+def _b2_25_run(tmp_path: Path) -> Path:
+    inconsistent = bare_state("A")  # right from the right lung, bilateral from the pleura
+    inconsistent.evidence = [
+        _sided("r", "AIR_LEAK", "lung_right", Side.RIGHT),
+        _sided("b", "AIR_LEAK", "pleura", Side.BILATERAL, assertion=Assertion.INDETERMINATE),
+        _sided("o1", OTHER_CONCEPT_ID, "lung_right", Side.RIGHT, other_text="rib notch"),
+        _sided("o2", OTHER_CONCEPT_ID, "pleura", Side.BILATERAL, other_text="rib notch"),
+    ]
+    inconsistent.failures = [
+        _floor(18, "final", FailureCode.FORCED_TEMPLATE),
+        _floor(18, "final", FailureCode.TEMPLATE_CHECK_FAILED, "contradiction"),
+    ]
+    consistent = bare_state("B")
+    consistent.evidence = [
+        # a bilateral merge of the two lungs: its sources are not written, so no conflict
+        _sided("r", "LUNG_SPOT", "lung_right", Side.RIGHT),
+        _sided("l", "LUNG_SPOT", "lung_left", Side.LEFT),
+        _sided(
+            "m", "LUNG_SPOT", "lung_right", Side.BILATERAL, call_id=None, derived_from=["r", "l"]
+        ),
+        # different OTHER texts are different findings
+        _sided("o1", OTHER_CONCEPT_ID, "lung_right", Side.RIGHT, other_text="rib notch"),
+        _sided("o2", OTHER_CONCEPT_ID, "pleura", Side.BILATERAL, other_text="skin fold"),
+        # one region holding both sides is not cross-region; absent entries never count
+        _sided("p1", "AIR_LEAK", "pleura", Side.BILATERAL),
+        _sided("p2", "AIR_LEAK", "pleura", Side.RIGHT),
+        _entry("a", "AIR_LEAK", "lung_left", side=Side.LEFT),
+    ]
+    consistent.failures = [
+        _floor(18, "final", FailureCode.FORCED_TEMPLATE),
+        _floor(18, "final", FailureCode.TEMPLATE_CHECK_FAILED, "coverage, contradiction"),
+    ]
+    untouched = bare_state("C")
+    untouched.failures = [_floor(17, "generate", FailureCode.FORCED_TEMPLATE)]
+    path = tmp_path / "run"
+    with JsonlTracer(path, manifest=manifest(), clock=counting_clock()) as tracer:
+        for state in (inconsistent, consistent, untouched, bare_state("D")):
+            tracer.log_study(study(state))
+    return path
+
+
+@pytest.mark.xfail(strict=True, reason=B2_25)
+def test_cross_region_side_inconsistency_per_study_and_per_concept(tmp_path: Path) -> None:
+    """v0.7.1 §10.2 (CC-3): a (concept, OTHER text) whose present_*/indeterminate entries
+    include `bilateral` from one region and a one-sided entry from another."""
+    a = _group(_summarize(_b2_25_run(tmp_path)), "backbone")
+
+    assert _rate(a.side_inconsistency) == (1, 4)
+    assert {k: _rate(r) for k, r in a.side_inconsistency_by_concept.items()} == {
+        "AIR_LEAK": (1, 4),
+        "OTHER": (1, 4),
+    }
+
+
+@pytest.mark.xfail(strict=True, reason=B2_25)
+def test_template_check_failed_rate_and_counts_by_check(tmp_path: Path) -> None:
+    """v0.7.1 §10.2 (CC-1): studies with a failing template check / studies with a forced
+    template; counts per check name, zeros included."""
+    a = _group(_summarize(_b2_25_run(tmp_path)), "backbone")
+
+    assert _rate(a.template_check_failed) == (2, 3)
+    assert a.template_check_failed_by_check == {
+        "coverage": 1,
+        "traceability": 0,
+        "contradiction": 2,
+        "laterality": 0,
+        "negative_provenance": 0,
+    }
+
+
+@pytest.mark.xfail(strict=True, reason=f"{B2_17}; {B2_25}")
+def test_new_measures_are_in_the_markdown_summary(tmp_path: Path) -> None:
+    path = _b2_25_run(tmp_path)
+    _summarize(path)
+    markdown = (path / "summary.md").read_text(encoding="utf-8")
+
+    assert "| guidance-call rate | n/a | 0/0 |" in markdown
+    assert "| cross-region side inconsistency | 0.250 | 1/4 |" in markdown
+    assert "| side inconsistency: AIR_LEAK | 0.250 | 1/4 |" in markdown
+    assert "| template_check_failed (studies with a forced template) | 0.667 | 2/3 |" in markdown
+    assert "| template_check_failed: contradiction | 2 | |" in markdown
+    assert "| failures at final: forced_template | 2 | studies 2/4 |" in markdown
+
+
 def test_report_length_and_study_normal(run_dir: Path) -> None:
     summary = _summarize(run_dir)
     a, b = _group(summary, "backbone"), _group(summary, "other-graph")

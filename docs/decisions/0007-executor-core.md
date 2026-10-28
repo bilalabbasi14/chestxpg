@@ -333,3 +333,25 @@ empty for every other failure and in logs written before the field.
 **Tests:** `tests/unit/executor/test_budget_failures.py` (a refused option and a refused
 trigger name their targets), `tests/unit/executor/test_loop.py` (only the later, refused
 trigger is named), `tests/unit/state/test_models.py`.
+
+### 2026-10-29 — The reserve at START is written into the graph and checked
+**Problem** (Spec v0.7 §3.1, §4.3; V7-13). Q1 and conflict **e** left
+`budget.reserved_for_guaranteed` as an integer that had to be present but was never used:
+the executor computes the reserve itself, so the recorded number could be anything.
+
+**Decision:**
+- **The graph builder writes the executor's reserve at START** into
+  `reserved_for_guaranteed` (19 for the seed), and **B5 checks it** against the computed
+  value (decision 0009 amendment 2026-10-29). The executor still reads its own per-node
+  table at every step; the recorded number is a reviewable copy of that table's START
+  entry, not an input to admissibility.
+- **One computation:** the per-node reserve (`guaranteed_reserves`) and
+  `GUARANTEED_TYPES` (with its `DRAFT(spec§3.1)` marker) move from `executor/_graph.py` to
+  `validation/_budget.py` and `validation/_rules.py`, because the validator cannot import the
+  executor. `GraphView.reserve` is built from it; `reserve_at_start(graph, vocabulary)`
+  keeps its signature and is what the builders call.
+- The executor still refuses a placeholder reserve before any call (unchanged).
+
+**Tests:** `tests/unit/validation/test_validator.py` (the recorded reserve equals
+`reserve_at_start` for every valid fixture; a differing or placeholder reserve fails B5),
+`tests/integration/test_seed_graph.py` (the seed records 19).

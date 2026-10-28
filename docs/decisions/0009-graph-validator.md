@@ -444,3 +444,27 @@ only spend a refiner round or pass the gate by noise.
 
 **Fixtures:** new invalid fixture `I4_removed_variant_f3` (the backbone's final check set
 to `F3_no_laterality`); now 9 valid and 50 invalid fixture files.
+
+### 2026-10-29 — B5 checks the recorded reserve at START (V7-13)
+**Problem** (Spec v0.7 §3.1; V7-13). `budget.reserved_for_guaranteed` was never compared
+with anything ("the reserve is not part of B5", Q2 table), so a graph could carry any
+number, or the §3.1 placeholder.
+
+**Decision** (`validation/_budget.py`; the spec names neither the check nor the
+placeholder rule, both decided on 2026-10-29):
+- **B5 also requires `reserved_for_guaranteed` = the reserve at START**, computed with the
+  executor's rule (decision 0007 Q1, amendment 2026-10-29) from this file's cost table.
+  The message names both numbers: `reserved_for_guaranteed is 12; the reserve at START is
+  13 calls`.
+- **A placeholder reserve fails B5, draft or not**, as a placeholder cap does. Without a
+  START->END path the reserve is not computed; only a placeholder is then reported.
+- The node-cost table is unchanged. An unknown final-check variant still costs the most
+  (5), so it moves the computed reserve as well as failing I4.
+
+**Fixtures** (builder): the builder writes the reserve at START into every fixture (the
+backbone holds 13; a graph the executor cannot build keeps the backbone's), unless the
+change sets the field. New invalid fixtures `B5_reserve_differs` (12) and
+`B5_placeholder_reserve` (`"<computed>"`); now 9 valid and 52 invalid fixture files.
+
+**Consequences.** Any later graph writer (the M7 operation applier) must write the
+reserve at START, or every candidate whose edit changes a guaranteed node's cost fails B5.

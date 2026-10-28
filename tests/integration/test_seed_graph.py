@@ -313,6 +313,40 @@ def test_region_read_whose_retry_raises_traces_both_calls() -> None:
     assert_replays(tracer.steps, tracer.studies)
 
 
+@pytest.mark.xfail(strict=True, reason="B2.21: template output is not checked yet")
+def test_cross_region_side_inconsistency_keeps_the_template_and_logs_its_check() -> None:
+    """CC-1, CC-3: pneumothorax right from the right lung and bilateral from the pleura.
+    The template is the report; its rule (b) failure is recorded and logged, not hidden."""
+    study = SeedStudy(
+        reads={
+            "lung_right": {
+                "findings": [f("lung_right", "PNEUMOTHORAX", side="right")],
+                "yes_no": [
+                    yn("lung_right", "CONSOLIDATION"),
+                    yn("lung_right", "PNEUMOTHORAX", "present_definite"),
+                ],
+            },
+            "pleura": {
+                "findings": [f("pleura", "PNEUMOTHORAX", side="bilateral")],
+                "yes_no": [
+                    yn("pleura", "PLEURAL_EFFUSION"),
+                    yn("pleura", "PNEUMOTHORAX", "present_definite"),
+                ],
+            },
+        }
+    )
+    report = study.state.report
+    assert report is not None
+
+    assert "There is right pneumothorax. There is bilateral pneumothorax." in report.text
+    assert [(x.code.value, x.detail) for x in study.state.failures] == [
+        ("forced_template", "still failing after regeneration"),
+        ("template_check_failed", "contradiction"),
+    ]
+    assert report.final_check.contradiction is False
+    assert report.final_check.traceability is True
+
+
 def test_indeterminate_left_effusion_fires_only_the_left_effusion_zoom() -> None:
     study = SeedStudy(
         reads={

@@ -146,7 +146,7 @@ class TraceContext:
             )
         )
 
-    def log_study(self, state: State) -> None:
+    def log_study(self, state: State, *, wall_clock_s: float) -> None:
         gpu = [c.meta.gpu_seconds for c in self.calls]
         self.tracer.log_study(
             StudyRecord(
@@ -165,6 +165,7 @@ class TraceContext:
                     tokens_out=sum(c.meta.tokens_out for c in self.calls),
                     latency_s=sum(c.meta.latency_s for c in self.calls),
                     gpu_seconds=None if None in gpu else sum(g for g in gpu if g is not None),
+                    wall_clock_s=wall_clock_s,
                 ),
             )
         )

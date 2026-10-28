@@ -213,3 +213,27 @@ the study record has only the final state. Step records are specified in decisio
 **Tests:** delta round trips and errors (`test_deltas.py`); records, `steps.jsonl`, schema 1
 runs and replay (`test_step_records.py`); executor emission and exact replay
 (`tests/unit/executor/test_step_records.py`, the end-to-end, seed and demo tests).
+
+### 2026-10-28 — Per-study wall-clock time
+**Problem.** §6 step 7 (spec v0.7, B2.15) asks for wall-clock time per study, recorded
+separately from `latency_s`, which is the sum of call latencies.
+
+**Decision** (`tracing/records.py`, `executor/executor.py`, `executor/_trace.py`,
+`tracing/measures.py`):
+- **`StudyTotals.wall_clock_s`** (seconds, default None): elapsed time from the start of the
+  study's first attempt to its end, every attempt included, measured with
+  `ExecutorConfig.clock` (monotonic by default; the clock the timeout already uses, so
+  tests inject it). Additive with a default, so the log schema stays 2; records written
+  before it read as None.
+- **Summary:** `wall_clock_s_per_study` (n, total, mean, median, max over the studies that
+  logged it), next to latency and GPU time; `summary.md` row "wall-clock (s) per study".
+  The reviewer app shows it in the cost group, and labels latency as the sum of call
+  latencies.
+- **Determinism:** a wall-clock value differs between runs unless the executor clock is
+  fixed. `scripts/demo_run.py::run_demo` takes `timer` (the executor clock; default
+  `time.monotonic`) next to `clock` (the log stamps); the demo-run test and the web app
+  fixture export pass a counting timer, so their runs stay byte-identical.
+
+**Tests:** `tests/unit/executor/test_loop.py` (wall-clock over both attempts of a rerun),
+`tests/unit/tracing/test_measures.py` (the statistic over studies that logged it, and its
+summary row), `tests/integration/test_demo_run.py` (every demo study logs it).

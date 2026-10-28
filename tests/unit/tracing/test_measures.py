@@ -393,7 +393,6 @@ def test_cost_per_study_and_per_node(run_dir: Path) -> None:
     assert (verify.calls, verify.calls_per_study) == (1, pytest.approx(0.5))
 
 
-@pytest.mark.xfail(strict=True, reason="B2.15: wall-clock time is not logged yet")
 def test_wall_clock_per_study_over_studies_that_logged_it(tmp_path: Path) -> None:
     """§6 step 7 (B2.15). Studies logged before the field existed have none."""
     path = tmp_path / "run"

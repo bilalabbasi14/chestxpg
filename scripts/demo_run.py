@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import re
 import subprocess
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -240,10 +241,13 @@ def run_demo(
     out_root: Path = REPO_ROOT / "runs",
     *,
     clock: Clock | None = None,
+    timer: Callable[[], float] = time.monotonic,
     code_version: str | None = None,
     registry_dir: Path = REPO_ROOT / DEFAULT_REGISTRY_DIR,
 ) -> Path:
-    """Run the five scenarios and write the run directory; returns its path."""
+    """Run the five scenarios and write the run directory; returns its path. `clock` stamps
+    the logs; `timer` is the executor's clock (timeout and per-study wall-clock time), so a
+    fixed pair of both gives byte-identical runs."""
     clock = clock or utc_now
     code_version = code_version if code_version is not None else git_code_version()
     vocabulary = load_vocabulary(VOCAB_PATH)
@@ -298,7 +302,7 @@ def run_demo(
                 backends=backends,
                 tracer=tracer,
                 runners=runners,
-                config=ExecutorConfig(run_id=run_id),
+                config=ExecutorConfig(run_id=run_id, clock=timer),
             )
             reports[scenario.name] = "" if state.report is None else state.report.text
 

@@ -62,6 +62,7 @@ def execute(
     )
     errors: list[str] = []
     state: State | None = None
+    started = config.clock()  # wall-clock per study, over every attempt (§6 step 7)
     for number in range(1, MAX_ATTEMPTS + 1):
         attempt = Attempt(
             view=view,
@@ -84,7 +85,7 @@ def execute(
     else:
         assert state is not None
         state = _empty_report(state, errors)
-        _log_end(trace, attempt, state)
+        _log_end(trace, attempt, state, config.clock() - started)
         return state
     assert state is not None
     if errors:  # recovered by the rerun: still logged as system_fail (decision 0007)
@@ -94,15 +95,15 @@ def execute(
             ),
             *state.failures,
         ]
-    _log_end(trace, attempt, state)
+    _log_end(trace, attempt, state, config.clock() - started)
     return state
 
 
-def _log_end(trace: TraceContext, attempt: Attempt, state: State) -> None:
+def _log_end(trace: TraceContext, attempt: Attempt, state: State, wall_clock_s: float) -> None:
     """The study_end step record (decision 0013), then the study record."""
     if attempt.sent_state is not None:
         trace.log_study_end(attempt.attempt, attempt.sent_state, state)
-    trace.log_study(state)
+    trace.log_study(state, wall_clock_s=wall_clock_s)
 
 
 def _runnable(graph: Graph, vocabulary: Vocabulary, runners: NodeRunners) -> GraphView:

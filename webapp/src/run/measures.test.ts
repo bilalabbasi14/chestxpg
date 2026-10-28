@@ -41,6 +41,7 @@ const EXPECTED: Record<MeasureField, SectionId> = {
   tokens_in_per_study: "cost",
   tokens_out_per_study: "cost",
   latency_s_per_study: "cost",
+  wall_clock_s_per_study: "cost",
   gpu_seconds_per_study: "cost",
   per_node: "cost",
 };

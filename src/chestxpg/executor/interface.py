@@ -169,7 +169,8 @@ class NodeRunners:
 
 @dataclass(frozen=True)
 class ExecutorConfig:
-    """Run settings (decision 0007). `clock` is injectable so the timeout is testable."""
+    """Run settings (decision 0007). `clock` (seconds, monotonic) times the timeout and the
+    per-study wall-clock time; it is injectable so both are testable."""
 
     run_id: str = "run"
     time_limit_s: float | None = None

@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from chestxpg.backends.scripted import (
+    UNPARSABLE,
     ScriptedClassifier,
     ScriptedController,
     ScriptedGuidance,
@@ -276,6 +277,39 @@ def test_normal_study_has_only_pertinent_negatives_and_no_guidance() -> None:
     assert study.optional_path == [] and study.offered == []
     assert study.guidance.contexts == [] and study.controller.calls == []
     assert study.state.failures == []
+
+
+@pytest.mark.xfail(strict=True, reason="B2.4: calls before a raise are not traced yet")
+def test_region_read_whose_retry_raises_still_traces_its_first_call() -> None:
+    """§4.2 (B2.4): the heart read's first, unparsable call is traced and counted although
+    the stricter retry then raises; both attempts fail the same way."""
+    scripts: dict[str, list[Any]] = {"quality_v1": [QUALITY]}
+    scripts |= {f"assess_region:{region}": [read] for region, read in NORMAL.items()}
+    scripts["assess_region:heart"] = [UNPARSABLE]
+    scripts["assess_region:heart:strict"] = [RuntimeError("backend down")]
+    vlm = ScriptedVLM(scripts)
+    tracer = StepRecordingTracer()
+    table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, VOCAB)
+    state = execute(
+        with_cap(seed(), TEST_CAP, reserved=19),
+        SEED_INPUT,
+        vocabulary=VOCAB,
+        backends=make_backends(vlm=vlm),
+        tracer=tracer,
+        runners=standard_runners(VOCAB, RunnerConfig(classifier_table=table)),
+    )
+    heart = [c for c in tracer.calls if c.node_id == "assess_heart"]
+
+    assert [f.code.value for f in state.failures] == ["system_fail", "system_fail"]
+    assert [(c.attempt, c.template_id, c.status.value) for c in heart] == [
+        (1, "assess_region:heart", "parse_fail"),
+        (2, "assess_region:heart", "parse_fail"),
+    ]
+    (study,) = tracer.studies
+    assert study.totals.calls == len(tracer.calls)
+    # the retries that raised returned no response, so the runner reported no call for them
+    assert len(tracer.calls) == len(vlm.requests) - 2
+    assert_replays(tracer.steps, tracer.studies)
 
 
 def test_indeterminate_left_effusion_fires_only_the_left_effusion_zoom() -> None:

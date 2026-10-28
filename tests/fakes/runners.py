@@ -1,7 +1,8 @@
 """Scripted node runners (node behaviour is 7b; these only drive the control loop).
 
 Each visit of a node runs one `Visit` script: how many model calls it reports, the evidence
-it adds, failures it reports, the outcome it returns, or an exception it raises. Defaults:
+it adds, failures it reports, the outcome it returns, or an exception it raises (after
+reporting `calls_before_raise` calls). Defaults:
 ASSESS_REGION marks its covered regions assessed; GENERATE_REPORT writes a report; every
 model-calling node reports one call (PROBE: k).
 """
@@ -35,6 +36,7 @@ class Visit:
     failures: list[FailureCode] = field(default_factory=list)
     outcome: Outcome = Outcome.OK
     raises: Exception | None = None
+    calls_before_raise: int = 0  # calls reported before `raises` is raised
     drop_regions: bool = False  # wipe state.regions (to provoke region_not_in_state)
 
 
@@ -85,22 +87,13 @@ class _Runner:
         script = owner.scripts.get(node.id, [Visit()])
         visit = script[min(owner.visit_count(node.id), len(script)) - 1]
         if visit.raises is not None:
+            self._log_calls(visit.calls_before_raise, Outcome.OK)
             raise visit.raises
 
         n_calls = visit.calls
         if n_calls is None:
             n_calls = node.k if isinstance(node, ProbeNode) else int(node.type in MODEL_CALLING)
-        for i in range(n_calls):
-            call_id = self.ctx.new_call_id()
-            self.ctx.log_call(
-                call_id=call_id,
-                template_id=f"fake:{node.id}",
-                input_hash=f"in-{node.id}-{i}",
-                raw_output="{}",
-                parsed_output={},
-                meta=meta(),
-                status=visit.outcome if i == n_calls - 1 else Outcome.OK,
-            )
+        self._log_calls(n_calls, visit.outcome)
         for code in visit.failures:
             self.ctx.report_failure(code, f"scripted at {node.id}")
 
@@ -119,3 +112,16 @@ class _Runner:
         if node.type is NodeType.GENERATE_REPORT and visit.outcome is Outcome.OK:
             new.report = Report(text="fake report", version=1)
         return new, visit.outcome
+
+    def _log_calls(self, n_calls: int, last_status: Outcome) -> None:
+        node = self.ctx.node
+        for i in range(n_calls):
+            self.ctx.log_call(
+                call_id=self.ctx.new_call_id(),
+                template_id=f"fake:{node.id}",
+                input_hash=f"in-{node.id}-{i}",
+                raw_output="{}",
+                parsed_output={},
+                meta=meta(),
+                status=last_status if i == n_calls - 1 else Outcome.OK,
+            )

@@ -83,6 +83,17 @@ FIXED_CALLS: dict[NodeType, int] = {
     NodeType.GENERATE_REPORT: 1,
 }
 FINAL_CHECK_CALLS: dict[str, int] = {"F1": 3, "F2": 1, "F4": 5}
+
+# DRAFT(spec§3.1): the invariant-guaranteed steps the reserve protects: the nodes I1-I4
+# require on every path (§3.2 "Protected by"). QUALITY_CHECK and optional nodes are not.
+GUARANTEED_TYPES = frozenset(
+    {
+        NodeType.ASSESS_REGION,
+        NodeType.VERIFY_EVIDENCE,
+        NodeType.GENERATE_REPORT,
+        NodeType.FINAL_CHECK,
+    }
+)
 # Exhaustive worst-case search stops (and fails B5) after this many explored walk prefixes.
 MAX_WALKS = 100_000
 

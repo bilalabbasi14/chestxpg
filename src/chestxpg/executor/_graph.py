@@ -11,20 +11,10 @@ from chestxpg.validation import (
     OPTION,
     OPTIONAL_TYPES,
     TRIGGERS,
+    guaranteed_reserves,
     worst_case_node_calls,
 )
 from chestxpg.vocab.vocabulary import Vocabulary
-
-# DRAFT(spec§3.1): the invariant-guaranteed steps the reserve protects: the nodes I1-I4
-# require on every path (§3.2 "Protected by"). QUALITY_CHECK and optional nodes are not.
-GUARANTEED_TYPES = frozenset(
-    {
-        NodeType.ASSESS_REGION,
-        NodeType.VERIFY_EVIDENCE,
-        NodeType.GENERATE_REPORT,
-        NodeType.FINAL_CHECK,
-    }
-)
 
 
 @dataclass(frozen=True)
@@ -71,7 +61,9 @@ class GraphView:
             start=starts[0],
             max_visits=1 + graph.cycle_policy.max_revisits_per_node,
             cost=cost,
-            reserve=_reserves(nodes, out, cost),
+            reserve=guaranteed_reserves(
+                nodes, {node_id: [e.target for e in edges] for node_id, edges in out.items()}, cost
+            ),
         )
 
     def is_optional(self, node_id: str) -> bool:
@@ -121,27 +113,11 @@ class GraphView:
         return grouped
 
 
-def _reserves(
-    nodes: dict[str, Node], out: dict[str, list[Edge]], cost: dict[str, int]
-) -> dict[str, int]:
-    """Q1: for each node, the worst case (most expensive simple path to END) of the calls of
-    the invariant-guaranteed nodes from that node on, itself included. Graphs are small
-    (~10-25 nodes) and cycles run only through optional, DECIDE and RECORD nodes (B4)."""
-
-    def best(node_id: str, visiting: frozenset[str]) -> int:
-        own = cost[node_id] if nodes[node_id].type in GUARANTEED_TYPES else 0
-        ahead = [
-            best(e.target, visiting | {node_id}) for e in out[node_id] if e.target not in visiting
-        ]
-        return own + max(ahead, default=0)
-
-    return {node_id: best(node_id, frozenset()) for node_id in nodes}
-
-
 def reserve_at_start(graph: Graph, vocabulary: Vocabulary) -> int | None:
     """The reserve for invariant-guaranteed steps at START (Q1, decision 0007): the calls
-    held back from optional checks when a study begins. None for a graph the executor
-    refuses to run (`GraphNotRunnableError`)."""
+    held back from optional checks when a study begins, which the graph builder writes into
+    `budget.reserved_for_guaranteed` (V7-13). None for a graph the executor refuses to run
+    (`GraphNotRunnableError`)."""
     try:
         view = GraphView.build(graph, vocabulary)
     except GraphNotRunnableError:

@@ -1,4 +1,5 @@
-"""B5: worst-case path call count <= call cap (spec §3.4 B5, §3.2; decision 0009).
+"""B5: worst-case path call count <= call cap (spec §3.4 B5, §3.2; decision 0009), and the
+recorded reserve at START equals the computed one (spec v0.7 §3.1; V7-13).
 
 The worst case is the most expensive START->END walk in which every node is visited at most
 `1 + cycle_policy.max_revisits_per_node` times, found by exhaustive DFS. It is an upper bound
@@ -8,6 +9,8 @@ Triggered checks are not branches: the executor fires every true TRIGGERS edge o
 ASSESS_REGION node and then continues at its NEXT target (§4.3; decision 0007), so a visit
 of that node costs its own calls plus those of all its TRIGGERS targets (0009 amendment).
 """
+
+from collections.abc import Mapping, Sequence
 
 from chestxpg.graph.models import (
     AssessRegionNode,
@@ -101,9 +104,25 @@ def worst_case_calls(
     return best
 
 
+def guaranteed_reserves(
+    nodes: Mapping[str, Node], succ: Mapping[str, Sequence[str]], cost: Mapping[str, int]
+) -> dict[str, int]:
+    """The reserve per node (decision 0007 Q1): the worst case (most expensive simple path to
+    END) of the calls of the invariant-guaranteed nodes from that node on, itself included.
+    Graphs are small (~10-25 nodes) and cycles run only through optional, DECIDE and RECORD
+    nodes (B4). The executor reads this table at every step; B5 checks the START entry."""
+
+    def best(node_id: str, visiting: frozenset[str]) -> int:
+        own = cost[node_id] if nodes[node_id].type in r.GUARANTEED_TYPES else 0
+        ahead = [best(nxt, visiting | {node_id}) for nxt in succ[node_id] if nxt not in visiting]
+        return own + max(ahead, default=0)
+
+    return {node_id: best(node_id, frozenset()) for node_id in nodes}
+
+
 def check_b5(graph: Graph, topo: Topology, *, paths_available: bool) -> list[CheckFailure]:
-    """Worst-case calls <= `budget.max_calls`. An unresolved placeholder cap is a failure,
-    never a guess. The reserve for guaranteed steps is the executor's (§5.2), not B5's."""
+    """Worst-case calls <= `budget.max_calls`, and `budget.reserved_for_guaranteed` equals
+    the reserve at START (V7-13). An unresolved placeholder is a failure, never a guess."""
     out: list[CheckFailure] = []
     cap = graph.budget.max_calls
     worst: int | None = None
@@ -130,7 +149,28 @@ def check_b5(graph: Graph, topo: Topology, *, paths_available: bool) -> list[Che
                 check=CheckId.B5, message=f"worst-case path needs {worst} calls; cap is {cap}"
             )
         )
+    out += _check_reserve(graph, topo, paths_available=paths_available)
     return out
+
+
+def _check_reserve(graph: Graph, topo: Topology, *, paths_available: bool) -> list[CheckFailure]:
+    """V7-13: the graph builder writes the reserve at START into `reserved_for_guaranteed`;
+    a placeholder or any other value fails, draft or not. Without a START->END path the
+    reserve is not computed, and only a placeholder is reported."""
+    recorded = graph.budget.reserved_for_guaranteed
+    reserve = (
+        guaranteed_reserves(topo.nodes, topo.succ, node_costs(graph, topo))[topo.start]
+        if paths_available
+        else None
+    )
+    computed = "" if reserve is None else f"; the reserve at START is {reserve} calls"
+    if not isinstance(recorded, int):
+        message = f"reserved_for_guaranteed is the placeholder {recorded!r}{computed}"
+        return [CheckFailure(check=CheckId.B5, message=message)]
+    if reserve is not None and recorded != reserve:
+        message = f"reserved_for_guaranteed is {recorded}{computed}"
+        return [CheckFailure(check=CheckId.B5, message=message)]
+    return []
 
 
 def graph_worst_case_calls(graph: Graph) -> int | None:

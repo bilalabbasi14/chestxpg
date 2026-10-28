@@ -8,7 +8,7 @@ import pytest
 from chestxpg.graph import GraphRegistry, GraphStatus
 from chestxpg.validation import CheckId, GraphValidationError, validate_and_freeze
 from chestxpg.vocab import Vocabulary
-from tests.unit.validation.conftest import backbone_data, find_node, graph_from
+from tests.unit.validation.conftest import backbone_data, find_node, graph_from, own_reserve
 
 pytestmark = pytest.mark.integrity
 
@@ -35,6 +35,7 @@ def test_invalid_graph_is_refused_and_stays_draft(
 ) -> None:
     data = backbone_data()
     find_node(data, "final")["variant"] = "F5_no_provenance"  # I4
+    own_reserve(data, vocab)  # an unknown variant costs the most, which moves the reserve
     registry = _register(tmp_path, data)
 
     with pytest.raises(GraphValidationError) as exc:

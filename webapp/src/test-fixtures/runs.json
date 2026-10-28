@@ -8,7 +8,7 @@
         "backend_kind": "scripted",
         "demo_max_calls": 33,
         "demo_reserved_for_guaranteed": 19,
-        "registered_graph_sha256": "907e5f393b7c456a4fe1686f66aa4b0f95f60be44be1eba76097d02f2e95cbbc"
+        "registered_graph_sha256": "2759c6154f8773116c73bfdabcfea6a634318bae8d81dbc2bf7a64811a542dab"
       },
       "ended_at": "2026-10-20T00:03:46Z",
       "graph_id": "seed-v0-draft",

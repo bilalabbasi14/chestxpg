@@ -2509,6 +2509,10 @@
             "title": "Sentences",
             "type": "array"
           },
+          "source": {
+            "$ref": "#/components/schemas/ReportSource",
+            "default": "writer"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -2592,6 +2596,15 @@
         ],
         "title": "ReportSentence",
         "type": "object"
+      },
+      "ReportSource": {
+        "description": "What wrote a report's text: the writer LLM, or the code template (§5.2 forced\ntemplate). FINAL_CHECK gives a template report the code checks only (CC-1).",
+        "enum": [
+          "writer",
+          "template"
+        ],
+        "title": "ReportSource",
+        "type": "string"
       },
       "ReportVersionsChange": {
         "additionalProperties": false,

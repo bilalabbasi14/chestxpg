@@ -16,8 +16,10 @@ from typing import Any
 
 import yaml
 
+from chestxpg.executor import reserve_at_start
 from chestxpg.graph import Graph
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry, RegistryEntry
+from chestxpg.vocab import load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 VOCAB_PATH = REPO_ROOT / "docs" / "spec" / "vocab_v0.1.yaml"
@@ -190,21 +192,25 @@ def build() -> Graph:
         _next("second_read_heart", proceed["heart"]),
     ]
 
-    return Graph.model_validate(
-        {
-            "graph_id": GRAPH_ID,  # D13
-            "parent_id": None,
-            "schema_version": "1.1",
-            "vocabulary_version": _vocabulary_version(),
-            "vocabulary_sha256": None,  # D13: recorded at freeze, after M2b
-            "cycle_policy": {"allow_cycles": True, "max_revisits_per_node": 1},  # §3.1
-            "coverage_list": REGIONS,
-            # D13 / §3.1: the cap is set from P0; the executor computes the reserve.
-            "budget": {"max_calls": "<set from P0>", "reserved_for_guaranteed": "<computed>"},
-            "nodes": nodes,
-            "edges": edges,
-        }
-    )
+    data: dict[str, Any] = {
+        "graph_id": GRAPH_ID,  # D13
+        "parent_id": None,
+        "schema_version": "1.1",
+        "vocabulary_version": _vocabulary_version(),
+        "vocabulary_sha256": None,  # D13: recorded at freeze, after M2b
+        "cycle_policy": {"allow_cycles": True, "max_revisits_per_node": 1},  # §3.1
+        "coverage_list": REGIONS,
+        # D13 / §3.1: the cap is set from P0; the reserve at START is written below.
+        "budget": {"max_calls": "<set from P0>", "reserved_for_guaranteed": 0},
+        "nodes": nodes,
+        "edges": edges,
+    }
+    # V7-13: the builder writes the executor's reserve at START (19), a reviewable number
+    # that B5 checks against the graph.
+    reserve = reserve_at_start(Graph.model_validate(data), load_vocabulary(VOCAB_PATH))
+    assert reserve is not None, "the seed must be runnable"
+    data["budget"]["reserved_for_guaranteed"] = reserve
+    return Graph.model_validate(data)
 
 
 def register(root: Path = REGISTRY_DIR) -> RegistryEntry:

@@ -19,6 +19,7 @@ from tests.unit.validation.conftest import (
     find_edge,
     find_node,
     graph_from,
+    own_reserve,
 )
 
 C = CheckId
@@ -34,9 +35,8 @@ def _validate(
 def _capped(data: dict[str, Any], vocab: Vocabulary, cap: int) -> dict[str, Any]:
     """`data` with call cap `cap` and the graph's own reserve at START (V7-13), so that
     only the cap can fail B5."""
-    data["budget"] = {"max_calls": cap, "reserved_for_guaranteed": 0}
-    data["budget"]["reserved_for_guaranteed"] = reserve_at_start(graph_from(data), vocab)
-    return data
+    data["budget"]["max_calls"] = cap
+    return own_reserve(data, vocab)
 
 
 def _with_guidance(text: str) -> dict[str, Any]:
@@ -62,6 +62,7 @@ def test_collects_all_failures_not_just_the_first(
     find_edge(data, "start", "quality")["relation"] = "FOLLOWS"  # B1
     find_edge(data, *ZOOM_EDGE)["guidance"] = "Air leak shows in 30% of reads."  # B8
     find_node(data, "final")["variant"] = "F5_no_provenance"  # I4
+    own_reserve(data, vocab)  # an unknown variant costs the most, which moves the reserve
 
     assert failed_checks(_validate(data, vocab, templates)) == {C.B1, C.B8, C.I4}
 
@@ -98,6 +99,7 @@ def test_removed_variant_f3_fails_i4(
     """V7-5: F3 behaved exactly like F1, so it is not in the whitelist (F1, F2, F4)."""
     data = backbone_data()
     find_node(data, "final")["variant"] = variant
+    own_reserve(data, vocab)  # an unknown variant costs the most, which moves the reserve
 
     failed = _validate(data, vocab, templates).failed
     assert {f.check for f in failed} == {C.I4}  # the variant, and the path it leaves unchecked
@@ -204,8 +206,6 @@ def test_walk_limit_fails_b5_instead_of_guessing(
 # ---------------------------------------------------------------------------
 # backbone reserve: 4 x ASSESS 2 + VERIFY 1 + GENERATE 1 + FINAL_CHECK F1 3 = 13
 
-RESERVE = "B2.10: B5 does not check reserved_for_guaranteed yet"
-
 
 @pytest.mark.parametrize("name", VALID_GRAPHS)
 def test_builder_writes_the_executors_reserve_at_start(vocab: Vocabulary, name: str) -> None:
@@ -225,7 +225,6 @@ def test_reserve_counts_only_guaranteed_nodes(vocab: Vocabulary) -> None:
         assert reserve_at_start(graph_from(data), vocab) == reserve, variant
 
 
-@pytest.mark.xfail(strict=True, reason=RESERVE)
 @pytest.mark.parametrize("reserved", [0, 12, 14])
 def test_reserve_other_than_the_computed_value_fails_b5(
     vocab: Vocabulary, templates: frozenset[str], reserved: int
@@ -240,7 +239,6 @@ def test_reserve_other_than_the_computed_value_fails_b5(
     ]
 
 
-@pytest.mark.xfail(strict=True, reason=RESERVE)
 def test_placeholder_reserve_fails_b5(vocab: Vocabulary, templates: frozenset[str]) -> None:
     data = backbone_data()
     data["budget"]["reserved_for_guaranteed"] = "<computed>"
@@ -255,7 +253,6 @@ def test_placeholder_reserve_fails_b5(vocab: Vocabulary, templates: frozenset[st
     ]
 
 
-@pytest.mark.xfail(strict=True, reason=RESERVE)
 def test_placeholder_reserve_fails_b5_without_paths(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
@@ -420,8 +417,9 @@ def test_report_input_alone_still_validates_the_rest_of_the_graph(
     tmp_path: Any, vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
     data = backbone_data()
-    find_node(data, "generate")["input"] = "full_image"  # I3
     find_node(data, "final")["variant"] = "F5_no_provenance"  # I4, found after stripping
+    own_reserve(data, vocab)  # an unknown variant costs the most, which moves the reserve
+    find_node(data, "generate")["input"] = "full_image"  # I3
     path = tmp_path / "g.json"
     path.write_text(json.dumps(data), encoding="utf-8")
 

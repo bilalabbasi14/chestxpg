@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from chestxpg.executor import reserve_at_start
 from chestxpg.graph import Graph
 from chestxpg.validation import CheckId, ValidationResult
 from chestxpg.vocab import Vocabulary, load_vocabulary
@@ -49,6 +50,14 @@ def backbone_data() -> dict[str, Any]:
 
 def graph_from(data: dict[str, Any]) -> Graph:
     return Graph.model_validate(data)
+
+
+def own_reserve(data: dict[str, Any], vocab: Vocabulary) -> dict[str, Any]:
+    """`data` with the reserve at START it now has (V7-13): what the graph builder writes,
+    for a test whose edit changes the guaranteed nodes' costs (e.g. the final check)."""
+    data["budget"]["reserved_for_guaranteed"] = 0
+    data["budget"]["reserved_for_guaranteed"] = reserve_at_start(graph_from(data), vocab)
+    return data
 
 
 def find_node(data: dict[str, Any], node_id: str) -> dict[str, Any]:

@@ -170,7 +170,6 @@ def test_seed_reserve_at_start_is_19() -> None:
     assert view.reserve["start"] == 7 * 2 + 1 + 1 + 3 == 19
 
 
-@pytest.mark.xfail(strict=True, reason="B2.10: the seed builder writes no reserve yet")
 def test_seed_records_its_reserve_at_start() -> None:
     """V7-13: the builder writes the reserve at START, a reviewable number in the graph."""
     graph = seed()

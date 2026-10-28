@@ -25,6 +25,9 @@ const EXPECTED: Record<MeasureField, SectionId> = {
   traceability_verified: "coverage",
   other_rate: "coverage",
   studies_with_other: "coverage",
+  other_naming_active: "coverage",
+  studies_with_other_naming_active: "coverage",
+  other_naming_active_by_region: "coverage",
   unanswered_pertinent_negatives: "coverage",
   studies_with_unanswered: "coverage",
   study_normal: "coverage",
@@ -58,6 +61,7 @@ const EXPECTED: Record<MeasureField, SectionId> = {
 // Fields whose value is a map: one row per key.
 const ITEMISED: MeasureField[] = [
   "not_assessed_by_region",
+  "other_naming_active_by_region",
   "failures_by_code",
   "forced_template_by_cause",
   "failures_by_node",

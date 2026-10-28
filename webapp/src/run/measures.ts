@@ -135,6 +135,24 @@ function coverage(g: GroupMeasures): MeasureSection {
       block("OTHER and unmapped concepts", [
         row("other_rate", "OTHER entries / all entries", formatRate(g.other_rate)),
         row("studies_with_other", "Studies with OTHER", formatRate(g.studies_with_other)),
+        row(
+          "other_naming_active",
+          "OTHER entries naming an active concept / OTHER entries",
+          formatRate(g.other_naming_active),
+        ),
+        row(
+          "studies_with_other_naming_active",
+          "Studies with OTHER naming an active concept",
+          formatRate(g.studies_with_other_naming_active),
+        ),
+        ...Object.entries(g.other_naming_active_by_region).map(([region, c]) =>
+          row(
+            "other_naming_active_by_region",
+            `OTHER naming an active concept: ${region}`,
+            formatCodeCount(c),
+            region,
+          ),
+        ),
         ...(unmapped === undefined
           ? []
           : [

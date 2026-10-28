@@ -293,23 +293,27 @@ class _Checks:
 
     # DRAFT(spec§5.5): in-pipeline contradiction rules (a)-(c) (decision 0010 answer 4).
     def _contradictions(self) -> set[int]:
-        """(a) a concept stated present and absent; (b) one concept written both one-sided
-        and bilateral; (c) a negative for a concept with a present_*/indeterminate entry."""
-        stated: dict[str, list[tuple[int, Side]]] = {}
+        """(a) a concept stated present and absent; (b) one (concept, OTHER text) written
+        both one-sided and bilateral (CC-2: the writer's grouping key, so two different
+        OTHER findings never contradict); (c) a negative for a concept with a
+        present_*/indeterminate entry."""
+        stated: dict[tuple[str, str | None], list[tuple[int, Side]]] = {}
         negated: dict[str, list[int]] = {}
         for i, s in enumerate(self.sentences):
             cited = self._cited(s) or []
-            for concept in {e.concept for e in cited}:
-                if s.kind is SentenceKind.FINDING:
+            if s.kind is SentenceKind.FINDING:
+                for key in {(e.concept, e.other_text) for e in cited}:
                     sides: set[Side] = {e.side for e in cited if e.side is not Side.NA}
                     sides = sides or {Side.NA}
-                    stated.setdefault(concept, []).extend((i, side) for side in sides)
-                elif s.kind is SentenceKind.NEGATIVE:
+                    stated.setdefault(key, []).extend((i, side) for side in sides)
+            elif s.kind is SentenceKind.NEGATIVE:
+                for concept in {e.concept for e in cited}:
                     negated.setdefault(concept, []).append(i)
         bad: set[int] = set()
         for concept, indices in negated.items():
-            if concept in stated:  # (a)
-                bad |= set(indices) | {i for i, _ in stated[concept]}
+            same = [items for (c, _), items in stated.items() if c == concept]
+            if same:  # (a)
+                bad |= set(indices) | {i for items in same for i, _ in items}
             if any(
                 e.concept == concept and e.assertion in FINDING_ASSERTIONS
                 for e in self.entries.values()

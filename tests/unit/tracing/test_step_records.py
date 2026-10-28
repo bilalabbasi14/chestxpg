@@ -85,7 +85,7 @@ def _attempt(attempt: int, initial: State, *, fail: bool = False) -> tuple[list[
     start = _node(initial, "start", calls=0)
     records.append(_record(StepKind.NODE, attempt, initial, start))
     assessed = _node(start, "assess_pleura")
-    assessed.regions["pleura"] = RegionState(status=RegionStatus.ASSESSED, n_calls=1)
+    assessed.regions["pleura"] = RegionState(status=RegionStatus.ASSESSED)
     records.append(_record(StepKind.NODE, attempt, start, assessed))
     if fail:
         return records, assessed

@@ -15,7 +15,6 @@ verifier:V2
 verifier:V3
 final_check:F1
 final_check:F2
-final_check:F3
 final_check:F4
 
 # ASSESS_REGION, single regions on the full image (assess_region:<region>)

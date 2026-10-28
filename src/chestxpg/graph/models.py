@@ -120,7 +120,7 @@ class GenerateReportNode(_NodeBase):
 
 class FinalCheckNode(_NodeBase):
     type: Literal[NodeType.FINAL_CHECK]
-    # DRAFT(spec§20#22): variant is a free string; the whitelist (F1-F4, §5.5) belongs to
+    # DRAFT(spec§20#22): variant is a free string; the whitelist (F1, F2, F4, §5.5) belongs to
     # the validator.
     variant: str
 

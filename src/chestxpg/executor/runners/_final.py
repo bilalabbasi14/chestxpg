@@ -1,9 +1,10 @@
-"""FINAL_CHECK runner, variants F1-F4 (spec §5.5; R3; decision 0010 answers 3, 4).
+"""FINAL_CHECK runner, variants F1, F2, F4 (spec v0.7 §5.5, F3 removed by V7-5; R3;
+decision 0010 answers 3, 4).
 
 Each pass: code repairs first (add missing limitation sentences; remove unsupported
 negatives, logged `unsupported_negative`), then traceability, the contradiction rules,
-laterality/certainty (not in F3) and one LLM contradiction review. Failures trigger a
-regeneration (F1/F3 one, F4 two, F2 none: failing sentences are removed instead); still
+laterality/certainty and one LLM contradiction review. Failures trigger a regeneration
+(F1 one, F4 two, F2 none: failing sentences are removed instead); still
 failing a code check after the limit -> the code template (`forced_template`). An LLM flag
 that a regeneration cannot clear (the regenerated report is identical) ends the loop: the
 report is kept and `contradiction_unresolved` is logged.
@@ -51,7 +52,7 @@ FINAL = ForcedTemplateCause.FINAL_CHECK  # cause of every forced_template here (
 TEMPLATE_CHECK_VARIANT = "F1"
 
 # §5.5: regenerations per variant (F2 is flag only)
-REGENERATIONS = {"F1": 1, "F2": 0, "F3": 1, "F4": 2}
+REGENERATIONS = {"F1": 1, "F2": 0, "F4": 2}
 
 
 class FinalCheckRunner:
@@ -228,14 +229,9 @@ class _Checks:
         self.entries = {e.entry_id: e for e in state.evidence}
         self.state = state
         self.vocab = vocab
-        self.laterality_checked = variant != "F3"
         self.untraced = {i for i, s in enumerate(self.sentences) if not self._traced(s)}
         self.contradicting = self._contradictions()
-        self.lateral = (
-            {i for i, s in enumerate(self.sentences) if not self._lateral(s)}
-            if self.laterality_checked
-            else set()
-        )
+        self.lateral = {i for i, s in enumerate(self.sentences) if not self._lateral(s)}
         limitations = {s.region for s in self.sentences if s.kind is SentenceKind.LIMITATION}
         self.coverage = all(
             self.state.regions[r].status in (RegionStatus.ASSESSED, RegionStatus.NOT_ASSESSED)
@@ -252,7 +248,7 @@ class _Checks:
             coverage=self.coverage,
             traceability=not self.untraced,
             contradiction=not self.contradicting and not flagged,
-            laterality=(not self.lateral) if self.laterality_checked else None,
+            laterality=not self.lateral,
             negative_provenance=not unsupported,
         )
 

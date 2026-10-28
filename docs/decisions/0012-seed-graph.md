@@ -206,3 +206,10 @@ Listed per decision in the D1–D13 table.
 Variant F3 is removed (Spec v0.7 §5.5; V7-5; decision 0009 amendment 2026-10-29). The
 manifest's variant row is `final_check:F1`, `final_check:F2`, `final_check:F4`. The seed
 uses F1 and is unchanged.
+
+### 2026-10-29 — The seed records its reserve at START
+`budget.reserved_for_guaranteed` is no longer the §3.1 placeholder `"<computed>"`: the
+builder writes the executor's reserve at START, **19** (7 × 2 + 1 + 1 + 3), and B5 checks
+it (Spec v0.7 §3.1; V7-13; decisions 0007 and 0009, amendments 2026-10-29). The seed was
+re-registered under the same ID, so its file hash changed. The call cap stays the
+placeholder, and B5 still reports only that (worst case 33).

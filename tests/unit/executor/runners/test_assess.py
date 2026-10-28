@@ -194,7 +194,6 @@ def test_other_failing_its_checks_is_dropped_as_concept_unmapped(
 
 # OTHER runtime checks (V7-9, B2.8): a negation cue at the start of the text, or a blockable
 # term of an excluded or derived concept, on both routes to OTHER (C.2.6)
-OTHER_CHECKS = pytest.mark.xfail(strict=True, reason="B2.8: no negation or blockable-term check")
 BLOCKED = [
     "no lung spot",  # negation cue "no"
     "No pleural thickening",  # cues match whatever the case
@@ -215,7 +214,6 @@ def _routes(text: str) -> list[dict]:
     ]
 
 
-@OTHER_CHECKS
 @pytest.mark.parametrize("route", [0, 1], ids=["other-text", "text-as-concept"])
 @pytest.mark.parametrize("text", BLOCKED)
 def test_negation_led_or_blockable_other_text_is_dropped_as_concept_unmapped(

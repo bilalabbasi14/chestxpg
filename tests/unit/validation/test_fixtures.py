@@ -39,18 +39,7 @@ def test_valid_graph_validates_clean(
     assert result.ok
 
 
-PENDING = {"I4_removed_variant_f3"}
-
-
-def _cases() -> list[object]:
-    pending = pytest.mark.xfail(strict=True, reason="B2.6: F3 is still whitelisted")
-    return [
-        pytest.param(p, id=p.stem, marks=[pending] if p.stem in PENDING else [])
-        for p in invalid_fixtures()
-    ]
-
-
-@pytest.mark.parametrize("path", _cases())
+@pytest.mark.parametrize("path", invalid_fixtures(), ids=lambda p: p.stem)
 def test_invalid_fixture_fails_its_named_check_and_no_other(
     vocab: Vocabulary, templates: frozenset[str], path: Path
 ) -> None:

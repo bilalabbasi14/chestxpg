@@ -101,7 +101,6 @@ def _expected(vocab: Vocabulary) -> set[str]:
 
 
 @pytest.mark.integrity
-@pytest.mark.xfail(strict=True, reason="B2.6: final_check:F3 is still in the manifest")
 def test_committed_manifest_is_the_approved_list(real_vocab: Vocabulary) -> None:
     assert load_template_ids(MANIFEST) == _expected(real_vocab)
 

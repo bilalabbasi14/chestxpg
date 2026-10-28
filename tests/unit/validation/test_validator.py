@@ -81,7 +81,6 @@ def test_failure_locations_name_the_node_or_edge(
     assert (C.B1, "edge:verify->generate") in locations
 
 
-@pytest.mark.xfail(strict=True, reason="B2.6: F3 is still whitelisted")
 @pytest.mark.parametrize("variant", ["F3", "F3_no_laterality"])
 def test_removed_variant_f3_fails_i4(
     vocab: Vocabulary, templates: frozenset[str], variant: str
@@ -91,8 +90,9 @@ def test_removed_variant_f3_fails_i4(
     find_node(data, "final")["variant"] = variant
 
     failed = _validate(data, vocab, templates).failed
-    assert [(f.check, f.location) for f in failed] == [(C.I4, "node:final")]
-    assert "F1, F2, F4" in failed[0].message
+    assert {f.check for f in failed} == {C.I4}  # the variant, and the path it leaves unchecked
+    (at_node,) = [f for f in failed if f.location == "node:final"]
+    assert "F1, F2, F4" in at_node.message
 
 
 def test_i3_cannot_fire_for_a_model_valid_graph(

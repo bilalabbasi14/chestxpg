@@ -29,13 +29,14 @@ INPUT_CROP_SIDES: dict[str, Side | None] = {
 }
 CROP_NAMES = frozenset(name for name, side in INPUT_CROP_SIDES.items() if side is not None)
 
-# DRAFT(spec§20#22): variant IDs. The leading code fixes the variant (V1-V3 §5.4, F1-F4
-# §5.5); an optional lowercase suffix describes it. VERIFY_EVIDENCE variants are B1;
-# FINAL_CHECK variants are I4's whitelist (all of F1-F4 keep traceability, contradiction
-# and negative provenance, §5.5).
+# DRAFT(spec§20#22): variant IDs. The leading code fixes the variant (V1-V3 §5.4; F1, F2,
+# F4 §5.5); an optional lowercase suffix describes it. VERIFY_EVIDENCE variants are B1;
+# FINAL_CHECK variants are I4's whitelist (F1, F2 and F4 all keep traceability,
+# contradiction and negative provenance, §5.5). F3 is removed: it behaved exactly like F1
+# (spec v0.7 V7-5).
 VERIFY_VARIANT = re.compile(r"(V[1-3])(?:_[a-z0-9_]+)?")
-FINAL_CHECK_VARIANT = re.compile(r"(F[1-4])(?:_[a-z0-9_]+)?")
-VARIANT_CODES = frozenset({"V1", "V2", "V3", "F1", "F2", "F3", "F4"})
+FINAL_CHECK_VARIANT = re.compile(r"(F[124])(?:_[a-z0-9_]+)?")
+VARIANT_CODES = frozenset({"V1", "V2", "V3", "F1", "F2", "F4"})
 
 # Probe repetitions allowed by the edit grammar (§7.3 E6: k in {3, 5}).
 PROBE_K = frozenset({3, 5})
@@ -68,7 +69,7 @@ CROP_TEMPLATE_SUFFIX = ":crop_"
 # upper bounds for B5, not the realised calls used for budget matching (§9.3).
 # ASSESS_REGION: the node's own `max_calls` (1 + 1 parse retry in §3.1); PROBE: k.
 # FINAL_CHECK: 1 check call, and each regeneration re-runs the writer AND the check
-# (GENERATE_REPORT 1 + FINAL_CHECK 1): F2 = 1 (no regeneration), F1 = F3 = 1 + 1 x 2 = 3,
+# (GENERATE_REPORT 1 + FINAL_CHECK 1): F2 = 1 (no regeneration), F1 = 1 + 1 x 2 = 3,
 # F4 = 1 + 2 x 2 = 5 (§5.5). An unknown variant counts as the most expensive (I4 rejects it).
 FIXED_CALLS: dict[NodeType, int] = {
     NodeType.START: 0,
@@ -81,7 +82,7 @@ FIXED_CALLS: dict[NodeType, int] = {
     NodeType.VERIFY_EVIDENCE: 1,
     NodeType.GENERATE_REPORT: 1,
 }
-FINAL_CHECK_CALLS: dict[str, int] = {"F1": 3, "F2": 1, "F3": 3, "F4": 5}
+FINAL_CHECK_CALLS: dict[str, int] = {"F1": 3, "F2": 1, "F4": 5}
 # Exhaustive worst-case search stops (and fails B5) after this many explored walk prefixes.
 MAX_WALKS = 100_000
 

@@ -615,7 +615,7 @@ export interface components {
         };
         /**
          * FinalCheckResult
-         * @description Per-check pass/fail; None = check not run (e.g., laterality in variant F3).
+         * @description Per-check pass/fail; None = check not run (the final check has not run yet).
          */
         FinalCheckResult: {
             /** Contradiction */

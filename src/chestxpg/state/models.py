@@ -222,7 +222,7 @@ class ReportSentence(_StateModel):
 
 
 class FinalCheckResult(_StateModel):
-    """Per-check pass/fail; None = check not run (e.g., laterality in variant F3)."""
+    """Per-check pass/fail; None = check not run (the final check has not run yet)."""
 
     coverage: bool | None = None
     traceability: bool | None = None

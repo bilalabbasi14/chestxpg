@@ -42,6 +42,12 @@ def _recovered_rerun(vocab: Vocabulary) -> Run:
     return Run(vocab, runners=runners)
 
 
+def _raised_after_calls(vocab: Vocabulary) -> Run:
+    """Both attempts raise after two calls: the calls reach the final state's budget."""
+    visit = Visit(raises=RuntimeError("backend down"), calls_before_raise=2)
+    return Run(vocab, runners=ScriptedRunners({"assess_heart": [visit]}))
+
+
 def _timeout(vocab: Vocabulary) -> Run:
     ticks = itertools.count(0, 100)
     return Run(vocab, config=ExecutorConfig(time_limit_s=10, clock=lambda: float(next(ticks))))
@@ -74,6 +80,7 @@ SCENARIOS: dict[str, Callable[[Vocabulary], Run]] = {
     "normal": Run,
     **{code.value: build for code, build in SECTION_5_2.items()},
     "recovered_rerun": _recovered_rerun,
+    "raised_after_calls": _raised_after_calls,
     "timeout": _timeout,
     "condition_error": _condition_error,
     "triggered_zoom": _triggered_zoom,

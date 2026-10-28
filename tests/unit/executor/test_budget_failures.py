@@ -302,6 +302,55 @@ def test_rerun_that_succeeds_keeps_its_report(vocab: Vocabulary) -> None:
     assert run.path[-1] == "end"
 
 
+def _raises_after_calls(vocab: Vocabulary, *visits: Visit) -> Run:
+    return Run(vocab, runners=ScriptedRunners({"assess_heart": list(visits)}))
+
+
+RAISES_AFTER_2_CALLS = Visit(raises=RuntimeError("backend down"), calls_before_raise=2)
+
+
+@pytest.mark.xfail(strict=True, reason="B2.4: calls before a raise are not traced yet")
+@pytest.mark.integrity
+def test_calls_a_runner_made_before_raising_are_traced_and_counted(vocab: Vocabulary) -> None:
+    """§4.2: calls a runner made before raising are logged and counted (B2.4)."""
+    run = _raises_after_calls(vocab, RAISES_AFTER_2_CALLS)
+    heart = [c for c in run.tracer.calls if c.node_id == "assess_heart"]
+
+    assert run.failure_codes == ["system_fail", "system_fail"]
+    assert [c.attempt for c in heart] == [1, 1, 2, 2]  # both attempts' calls
+    (study,) = run.tracer.studies
+    assert study.totals.calls == len(run.tracer.calls)
+    # the failed attempt's state (kept after two failures) counts the node's calls
+    attempt_2 = [c for c in run.tracer.calls if c.attempt == 2]
+    assert run.state.budget.calls_used == len(attempt_2)
+
+
+@pytest.mark.xfail(strict=True, reason="B2.4: calls before a raise are not traced yet")
+@pytest.mark.integrity
+def test_calls_before_a_raise_carry_the_step_the_node_would_have_taken(
+    vocab: Vocabulary,
+) -> None:
+    run = _raises_after_calls(vocab, RAISES_AFTER_2_CALLS, Visit())
+    (heart_step,) = [s.step for s in run.state.path if s.node_id == "assess_heart"]
+    raised = [c for c in run.tracer.calls if c.node_id == "assess_heart" and c.attempt == 1]
+
+    assert [c.step for c in raised] == [heart_step, heart_step]  # same walk, same step
+    assert len({c.call_id for c in run.tracer.calls}) == len(run.tracer.calls)
+    (study,) = run.tracer.studies
+    assert study.totals.calls == len(run.tracer.calls)  # realised calls, §9.3
+    # a recovered study keeps the rerun's budget only: the rerun starts fresh (V7-10)
+    assert run.state.budget.calls_used == len([c for c in run.tracer.calls if c.attempt == 2])
+    assert run.failure_codes == ["system_fail"]
+
+
+@pytest.mark.integrity
+def test_a_raising_runner_adds_no_path_step(vocab: Vocabulary) -> None:
+    """Decision 0013: a node that raised did not complete its step."""
+    run = _raises_after_calls(vocab, RAISES_AFTER_2_CALLS)
+
+    assert "assess_heart" not in [s.node_id for s in run.state.path]
+
+
 def test_runner_outcome_error_is_an_executor_error(vocab: Vocabulary) -> None:
     runners = ScriptedRunners({"verify": [Visit(outcome=Outcome.ERROR)]})
     run = Run(vocab, runners=runners)

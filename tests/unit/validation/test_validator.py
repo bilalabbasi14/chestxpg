@@ -6,11 +6,13 @@ from typing import Any
 import pytest
 import yaml
 
+from chestxpg.executor import reserve_at_start
 from chestxpg.validation import CheckFailure, CheckId, ValidationResult, validate, validate_file
 from chestxpg.vocab import Vocabulary
 from tests.unit.validation.conftest import (
     INVALID_DIR,
     VALID_DIR,
+    VALID_GRAPHS,
     VOCAB_PATH,
     backbone_data,
     failed_checks,
@@ -27,6 +29,14 @@ def _validate(
     data: dict[str, Any], vocab: Vocabulary, templates: frozenset[str], **kw: Any
 ) -> ValidationResult:
     return validate(graph_from(data), vocab, templates, **kw)
+
+
+def _capped(data: dict[str, Any], vocab: Vocabulary, cap: int) -> dict[str, Any]:
+    """`data` with call cap `cap` and the graph's own reserve at START (V7-13), so that
+    only the cap can fail B5."""
+    data["budget"] = {"max_calls": cap, "reserved_for_guaranteed": 0}
+    data["budget"]["reserved_for_guaranteed"] = reserve_at_start(graph_from(data), vocab)
+    return data
 
 
 def _with_guidance(text: str) -> dict[str, Any]:
@@ -126,11 +136,8 @@ def test_call_cap_boundary_is_the_worst_case_walk(
 ) -> None:
     data = backbone_data()
     edit(data)
-    data["budget"] = {"max_calls": worst, "reserved_for_guaranteed": 0}
-    assert C.B5 not in failed_checks(_validate(data, vocab, templates))
-
-    data["budget"] = {"max_calls": worst - 1, "reserved_for_guaranteed": 0}
-    assert C.B5 in failed_checks(_validate(data, vocab, templates))
+    assert C.B5 not in failed_checks(_validate(_capped(data, vocab, worst), vocab, templates))
+    assert C.B5 in failed_checks(_validate(_capped(data, vocab, worst - 1), vocab, templates))
 
 
 def test_merged_and_split_graphs_count_their_own_nodes(
@@ -139,10 +146,10 @@ def test_merged_and_split_graphs_count_their_own_nodes(
     for name, worst in [("merged_lungs", 20), ("split_pleura", 24)]:
         path = VALID_DIR / f"{name}.json"
         data = json.loads(path.read_text(encoding="utf-8"))
-        data["budget"] = {"max_calls": worst, "reserved_for_guaranteed": 0}
-        assert C.B5 not in failed_checks(_validate(data, vocab, templates)), name
-        data["budget"] = {"max_calls": worst - 1, "reserved_for_guaranteed": 0}
-        assert C.B5 in failed_checks(_validate(data, vocab, templates)), name
+        capped = _capped(data, vocab, worst)
+        assert C.B5 not in failed_checks(_validate(capped, vocab, templates)), name
+        capped = _capped(data, vocab, worst - 1)
+        assert C.B5 in failed_checks(_validate(capped, vocab, templates)), name
 
 
 def test_decide_without_option_edges_costs_nothing(
@@ -157,10 +164,8 @@ def test_decide_without_option_edges_costs_nothing(
         {"source": "probe_heart", "target": "decide_heart", "relation": "NEXT"},
     ]
     worst = 22 + 2 * 2 + 3  # decide_heart now calls, twice around its PROBE loop (k = 3)
-    data["budget"] = {"max_calls": worst, "reserved_for_guaranteed": 0}
-    assert C.B5 not in failed_checks(_validate(data, vocab, templates))
-    data["budget"] = {"max_calls": worst - 1, "reserved_for_guaranteed": 0}
-    assert C.B5 in failed_checks(_validate(data, vocab, templates))
+    assert C.B5 not in failed_checks(_validate(_capped(data, vocab, worst), vocab, templates))
+    assert C.B5 in failed_checks(_validate(_capped(data, vocab, worst - 1), vocab, templates))
 
 
 @pytest.mark.parametrize("n_triggers", [1, 2, 4])
@@ -178,10 +183,8 @@ def test_every_triggered_side_trip_counts_in_the_worst_case(
             {"source": f"zoom_lung_right_{i}", "target": "decide_lung_right", "relation": "NEXT"},
         ]
     worst = 21 + n_triggers  # backbone 22 counts one ZOOM (1 call)
-    data["budget"] = {"max_calls": worst, "reserved_for_guaranteed": 0}
-    assert C.B5 not in failed_checks(_validate(data, vocab, templates))
-    data["budget"] = {"max_calls": worst - 1, "reserved_for_guaranteed": 0}
-    assert C.B5 in failed_checks(_validate(data, vocab, templates))
+    assert C.B5 not in failed_checks(_validate(_capped(data, vocab, worst), vocab, templates))
+    assert C.B5 in failed_checks(_validate(_capped(data, vocab, worst - 1), vocab, templates))
 
 
 def test_walk_limit_fails_b5_instead_of_guessing(
@@ -196,13 +199,74 @@ def test_walk_limit_fails_b5_instead_of_guessing(
     assert any("not computable" in f.message for f in result.failed)
 
 
-def test_placeholder_reserve_is_not_part_of_b5(
-    vocab: Vocabulary, templates: frozenset[str]
+# ---------------------------------------------------------------------------
+# B5 reserve at START (V7-13)
+# ---------------------------------------------------------------------------
+# backbone reserve: 4 x ASSESS 2 + VERIFY 1 + GENERATE 1 + FINAL_CHECK F1 3 = 13
+
+RESERVE = "B2.10: B5 does not check reserved_for_guaranteed yet"
+
+
+@pytest.mark.parametrize("name", VALID_GRAPHS)
+def test_builder_writes_the_executors_reserve_at_start(vocab: Vocabulary, name: str) -> None:
+    """V7-13: the graph keeps a reviewable reserve, written by the builder."""
+    graph = graph_from(json.loads((VALID_DIR / f"{name}.json").read_text(encoding="utf-8")))
+
+    assert graph.budget.reserved_for_guaranteed == reserve_at_start(graph, vocab)
+
+
+def test_reserve_counts_only_guaranteed_nodes(vocab: Vocabulary) -> None:
+    """QUALITY_CHECK, DECIDE and optional nodes are not reserved (§4.3): the backbone holds
+    13; an F2 final check reserves 1 call instead of 3, F4 5."""
+    assert reserve_at_start(graph_from(backbone_data()), vocab) == 4 * 2 + 1 + 1 + 3 == 13
+    for variant, reserve in [("F2_flag_only", 11), ("F4_two_regenerations", 15)]:
+        data = backbone_data()
+        find_node(data, "final")["variant"] = variant
+        assert reserve_at_start(graph_from(data), vocab) == reserve, variant
+
+
+@pytest.mark.xfail(strict=True, reason=RESERVE)
+@pytest.mark.parametrize("reserved", [0, 12, 14])
+def test_reserve_other_than_the_computed_value_fails_b5(
+    vocab: Vocabulary, templates: frozenset[str], reserved: int
 ) -> None:
+    """Draft or not, a recorded reserve that is not the computed one fails (V7-13)."""
+    data = backbone_data()
+    data["budget"]["reserved_for_guaranteed"] = reserved
+
+    failed = _validate(data, vocab, templates).failed
+    assert [(f.check, f.message) for f in failed] == [
+        (C.B5, f"reserved_for_guaranteed is {reserved}; the reserve at START is 13 calls")
+    ]
+
+
+@pytest.mark.xfail(strict=True, reason=RESERVE)
+def test_placeholder_reserve_fails_b5(vocab: Vocabulary, templates: frozenset[str]) -> None:
     data = backbone_data()
     data["budget"]["reserved_for_guaranteed"] = "<computed>"
 
-    assert C.B5 not in failed_checks(_validate(data, vocab, templates))
+    failed = _validate(data, vocab, templates).failed
+    assert [(f.check, f.message) for f in failed] == [
+        (
+            C.B5,
+            "reserved_for_guaranteed is the placeholder '<computed>'; "
+            "the reserve at START is 13 calls",
+        )
+    ]
+
+
+@pytest.mark.xfail(strict=True, reason=RESERVE)
+def test_placeholder_reserve_fails_b5_without_paths(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    """Without a START->END path the reserve is not computed, but a placeholder still fails
+    (as the call cap does)."""
+    data = backbone_data()
+    data["edges"] = [e for e in data["edges"] if e["target"] != "end"]
+    data["budget"]["reserved_for_guaranteed"] = "<computed>"
+
+    b5 = [f.message for f in _validate(data, vocab, templates).failed if f.check is C.B5]
+    assert b5 == ["reserved_for_guaranteed is the placeholder '<computed>'"]
 
 
 # ---------------------------------------------------------------------------

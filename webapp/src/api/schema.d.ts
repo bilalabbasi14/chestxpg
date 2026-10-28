@@ -1490,12 +1490,14 @@ export interface components {
         /**
          * Support
          * @description An independent read of an entry's concept (zoom, probe, classifier; decision 0010).
-         *     `agrees`: same polarity as the entry. `assertion`/`side`: what the read said, for the
-         *     verifier's V1/V3 rules; `call_id`: the call that produced it.
+         *     `agrees`: same polarity as the entry; None = neutral, recorded but counted neither as
+         *     agreement nor as disagreement (classifier support on an `indeterminate` entry, spec v0.7
+         *     §5.4, V7-12). `assertion`/`side`: what the read said, for the verifier's V1/V3 rules;
+         *     `call_id`: the call that produced it.
          */
         Support: {
             /** Agrees */
-            agrees: boolean;
+            agrees: boolean | null;
             assertion?: components["schemas"]["Assertion"] | null;
             /** Call Id */
             call_id?: string | null;

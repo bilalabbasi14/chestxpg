@@ -209,7 +209,6 @@ def test_neutral_classifier_support_is_no_disagreement(
     assert [c.type for c in ran.state.conflicts] == []
 
 
-@pytest.mark.xfail(strict=True, reason="B2.9: support cannot be neutral yet")
 def test_neutral_classifier_support_never_backs_a_resolution(
     vocab: Vocabulary, graph: Graph
 ) -> None:

@@ -3972,11 +3972,18 @@
       },
       "Support": {
         "additionalProperties": false,
-        "description": "An independent read of an entry's concept (zoom, probe, classifier; decision 0010).\n`agrees`: same polarity as the entry. `assertion`/`side`: what the read said, for the\nverifier's V1/V3 rules; `call_id`: the call that produced it.",
+        "description": "An independent read of an entry's concept (zoom, probe, classifier; decision 0010).\n`agrees`: same polarity as the entry; None = neutral, recorded but counted neither as\nagreement nor as disagreement (classifier support on an `indeterminate` entry, spec v0.7\n§5.4, V7-12). `assertion`/`side`: what the read said, for the verifier's V1/V3 rules;\n`call_id`: the call that produced it.",
         "properties": {
           "agrees": {
-            "title": "Agrees",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agrees"
           },
           "assertion": {
             "anyOf": [

@@ -121,7 +121,6 @@ def test_agreeing_support_counts_only_agreeing_records(vocab: Vocabulary) -> Non
     assert _eval(vocab, "all(e.agreeing_support == 0)", make_state([entry()])) is True
 
 
-@pytest.mark.xfail(strict=True, reason="B2.9: support cannot be neutral yet")
 def test_agreeing_support_does_not_count_neutral_records(vocab: Vocabulary) -> None:
     """V7-12: a neutral classifier reading counts neither as agreement nor as disagreement."""
     support = [

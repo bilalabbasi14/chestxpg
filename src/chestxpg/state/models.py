@@ -74,11 +74,13 @@ class _Record(BaseModel):
 
 class Support(_Record):
     """An independent read of an entry's concept (zoom, probe, classifier; decision 0010).
-    `agrees`: same polarity as the entry. `assertion`/`side`: what the read said, for the
-    verifier's V1/V3 rules; `call_id`: the call that produced it."""
+    `agrees`: same polarity as the entry; None = neutral, recorded but counted neither as
+    agreement nor as disagreement (classifier support on an `indeterminate` entry, spec v0.7
+    §5.4, V7-12). `assertion`/`side`: what the read said, for the verifier's V1/V3 rules;
+    `call_id`: the call that produced it."""
 
     source: SupportSource
-    agrees: bool
+    agrees: bool | None
     assertion: Assertion | None = None
     side: Side | None = None
     call_id: str | None = None

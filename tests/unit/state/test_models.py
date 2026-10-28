@@ -258,7 +258,6 @@ def test_replace_rejects_unknown_fields() -> None:
         _entry().replace(presence=True)
 
 
-@pytest.mark.xfail(strict=True, reason="B2.9: support cannot be neutral yet")
 def test_support_may_be_neutral() -> None:
     """V7-12: classifier support on an indeterminate entry is recorded but is neither
     agreement nor disagreement (`agrees` None)."""

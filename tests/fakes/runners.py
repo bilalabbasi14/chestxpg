@@ -14,7 +14,14 @@ from chestxpg.backends.scripted import meta
 from chestxpg.enums import FailureCode, Outcome, RegionStatus
 from chestxpg.executor import NodeContext, NodeRunners
 from chestxpg.graph import AssessRegionNode, NodeType, ProbeNode
-from chestxpg.state import EvidenceEntry, FinalCheckResult, RegionState, Report, State
+from chestxpg.state import (
+    EvidenceEntry,
+    FinalCheckResult,
+    RegionState,
+    Report,
+    ReportSource,
+    State,
+)
 
 MODEL_CALLING = {
     NodeType.QUALITY_CHECK,
@@ -50,7 +57,12 @@ class FakeForcedTemplate:
     def write(self, state: State) -> State:
         self.calls += 1
         new = state.model_copy(deep=True)
-        new.report = Report(text="forced template report", version=1, final_check=self.final_check)
+        new.report = Report(
+            text="forced template report",
+            version=1,
+            final_check=self.final_check,
+            source=ReportSource.TEMPLATE,
+        )
         return new
 
 

@@ -297,7 +297,6 @@ def test_zoom_support_on_an_indeterminate_entry() -> None:
     assert "No air leak." not in study.texts
 
 
-@pytest.mark.xfail(strict=True, reason="B2.21: a template report is still LLM-reviewed")
 def test_unusable_writer_reply_gives_a_template_report_checked_without_the_llm() -> None:
     """CC-1: the writer's template fallback is checked by FINAL_CHECK with the code checks
     only: no LLM review, no regeneration."""

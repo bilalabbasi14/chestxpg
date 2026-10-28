@@ -313,10 +313,6 @@ def test_template_without_a_report_to_check_is_checked(vocab: Vocabulary, graph:
     assert llm.requests == []
 
 
-B2_21 = "B2.21: a template report is still LLM-reviewed and regenerated"
-
-
-@pytest.mark.xfail(strict=True, reason=B2_21)
 def test_template_report_gets_the_code_checks_only(vocab: Vocabulary, graph: Graph) -> None:
     """CC-1: the writer's template fallback reaches FINAL_CHECK as a template report: code
     checks only, no LLM review, no regeneration; a failing check keeps it and is logged."""
@@ -332,7 +328,6 @@ def test_template_report_gets_the_code_checks_only(vocab: Vocabulary, graph: Gra
     assert len(ran.state.report_versions) == 1
 
 
-@pytest.mark.xfail(strict=True, reason=B2_21)
 def test_passing_template_report_records_its_results_without_calls(
     vocab: Vocabulary, graph: Graph
 ) -> None:

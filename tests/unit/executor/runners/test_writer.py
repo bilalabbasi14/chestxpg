@@ -237,7 +237,6 @@ def test_unparsable_writer_reply_falls_back_to_the_template(
     assert ran.causes == ["writer"]
 
 
-@pytest.mark.xfail(strict=True, reason="B2.21: Report has no source yet")
 def test_report_source_says_who_wrote_the_report(vocab: Vocabulary, graph: Graph) -> None:
     state = _normal()
     by_llm, _ = _write(vocab, graph, state, [sentences_reply(plan_report(state, vocab))])

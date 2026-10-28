@@ -32,6 +32,7 @@ from chestxpg.state.models import (
     ForcedTemplateCause,
     Report,
     ReportSentence,
+    ReportSource,
     SentenceKind,
     State,
 )
@@ -220,13 +221,16 @@ def not_assessed(state: State, vocabulary: Vocabulary) -> list[str]:
     ]
 
 
-def with_report(state: State, sentences: Sequence[ReportSentence]) -> State:
-    """`state` with a new report version (§12.3 report versions)."""
+def with_report(
+    state: State, sentences: Sequence[ReportSentence], source: ReportSource = ReportSource.WRITER
+) -> State:
+    """`state` with a new report version (§12.3 report versions), written by `source`."""
     new = state.model_copy(deep=True)
     report = Report(
         text=" ".join(s.text for s in sentences),
         version=len(state.report_versions) + 1,
         sentences=list(sentences),
+        source=source,
     )
     new.report = report
     new.report_versions = [*new.report_versions, report]
@@ -285,7 +289,8 @@ class TemplateWriter:
         self.vocabulary = vocabulary
 
     def write(self, state: State) -> State:
-        return log_separately_written(with_report(state, plan_report(state, self.vocabulary)))
+        report = plan_report(state, self.vocabulary)
+        return log_separately_written(with_report(state, report, ReportSource.TEMPLATE))
 
 
 class WriterRunner:

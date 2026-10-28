@@ -102,6 +102,28 @@ def test_triggered_check_refused_at_the_reserve(vocab: Vocabulary, cap: int, fir
     assert ("budget_floor" in run.failure_codes) is not fired
 
 
+B2_17 = "B2.17: budget_floor does not name its targets yet"
+
+
+@pytest.mark.xfail(strict=True, reason=B2_17)
+@pytest.mark.integrity
+def test_budget_floor_names_the_refused_option(vocab: Vocabulary) -> None:
+    run = Run(vocab, make_graph(_capped(15)), runners=_fluid())
+    (floor,) = [f for f in run.state.failures if f.code is FailureCode.BUDGET_FLOOR]
+
+    assert (floor.node_id, floor.targets) == ("decide_pleura", ["probe_pleura"])
+
+
+@pytest.mark.xfail(strict=True, reason=B2_17)
+@pytest.mark.integrity
+def test_budget_floor_names_the_refused_trigger_target(vocab: Vocabulary) -> None:
+    runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
+    run = Run(vocab, make_graph(_capped(13)), runners=runners)
+    (floor,) = [f for f in run.state.failures if f.code is FailureCode.BUDGET_FLOOR]
+
+    assert (floor.node_id, floor.targets) == ("assess_lung_right", ["zoom_lung_right"])
+
+
 def test_controller_sees_only_the_non_reserved_budget(vocab: Vocabulary) -> None:
     run = Run(vocab, runners=_fluid(), guidance=ScriptedGuidance(["Suggested action: none"]))
     (context, _) = run.controller.calls[0]

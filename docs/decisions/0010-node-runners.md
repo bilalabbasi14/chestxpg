@@ -403,3 +403,29 @@ are never written, including as OTHER text.
 **Tests:** `tests/unit/executor/runners/test_assess.py` (negation-led and blockable text is
 dropped on both routes; a cue inside a word or later in the text, and a term inside
 another word, are kept).
+
+### 2026-10-29 — Classifier support on an `indeterminate` entry is neutral
+**Problem** (Spec v0.7 §5.4; V7-12). SECOND_READ set `agrees = True` on an
+`indeterminate` entry when the classifier was below its threshold, and `False` above it.
+A classifier "no" is not support for an uncertain read, yet it counted as agreement in the
+verifier's backing and in `agreeing_support`, while ZOOM already treats indeterminate as
+its own polarity.
+
+**Decision:**
+- **`Support.agrees` may be `None`: neutral**, recorded but counted neither as agreement
+  nor as disagreement (`state/models.py`, its own commit; API and web types regenerated).
+- **SECOND_READ** records a classifier reading on an `indeterminate` entry with
+  `agrees = None`, and `assertion` = what the classifier said (`present_definite` above
+  the threshold, `absent` below). Other entries are unchanged: same polarity as before.
+- **Verifier** (all variants): only `agrees is False` counts against an entry (V1 rule 3
+  flags, V2's two-source count, support conflicts); only `agrees is True` backs a
+  resolution (rule 1) or a side (R7). Neutral support is neither, so a group with only
+  neutral support is downgraded, not resolved.
+- **Conditions:** `agreeing_support` counts `agrees is True` only (unchanged code; the
+  field's meaning now excludes neutral records). ZOOM and PROBE support are unchanged.
+- The reviewer app shows such a record as "neutral".
+
+**Tests:** `tests/unit/executor/runners/test_reads.py` (above and below the threshold on an
+indeterminate entry), `tests/unit/executor/runners/test_verify.py` (no flag in V1–V3; no
+backing), `tests/unit/conditions/test_evaluate.py`, `tests/unit/state/test_models.py`,
+`webapp/src/study/playback.test.ts`.

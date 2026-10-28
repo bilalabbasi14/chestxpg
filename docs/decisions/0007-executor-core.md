@@ -376,3 +376,19 @@ the advice. The cap is a recommendation, not a final decision (§20 #26 is open 
 
 **Tests:** `tests/unit/executor/test_decide.py` (the guidance decoding carries the cap and
 the controller's does not; the cap is read from `ExecutorConfig`; a failed call's record).
+
+### 2026-10-29 — The controller's budget is after the DECIDE node's own calls
+**Problem** (Spec v0.7.1 CC-6, §3.3). `ControllerContext.calls_remaining` was computed
+before this DECIDE node's guidance and controller calls were committed, so it included
+those 2 calls. Admission was already correct: it adds the same 2 calls as overhead.
+
+**Decision** (`executor/_attempt.py::_controller_budget`): the controller receives
+**calls remaining − reserve of the continuation − the DECIDE node's own calls** (its
+worst-case cost from the 0009 table, 2 when it has an `OPTION` edge, which every
+two-step DECIDE has). The value is the same whether the guidance call succeeds or fails
+(a failed call still counts, amendment 2026-10-28). Admission is unchanged. The
+controller's input hash changes with the value.
+
+**Tests:** `tests/unit/executor/test_budget_failures.py` (`(40 − 4) − 7 − 2`, with and
+without a failed guidance call; replaces
+`test_controller_sees_only_the_non_reserved_budget`).

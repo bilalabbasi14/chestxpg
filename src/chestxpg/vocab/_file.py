@@ -41,6 +41,7 @@ class FileConcept(_FileModel):
     kind: str
     display: str | None = None
     synonyms: list[str] = Field(default_factory=list)
+    blockable_terms: list[str] = Field(default_factory=list)  # optional (V7-9)
     owner_region: str | None = None
     secondary_regions: list[str] = Field(default_factory=list)
     assertions: list[str] | None = None
@@ -77,3 +78,4 @@ class FileVocabulary(_FileModel):
     concepts: list[FileConcept]
     evaluator_mappings: dict[str, FileEvaluatorMapping]
     lexicon: FileLexicon | None = None  # required by the writer (`Vocabulary.lexicon`)
+    negation_cues: list[str] = Field(default_factory=list)  # optional (V7-9)

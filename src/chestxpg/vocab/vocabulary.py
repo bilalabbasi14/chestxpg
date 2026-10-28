@@ -27,6 +27,9 @@ class Concept(_VocabModel):
     # Parser inputs and linter vocabulary (spec §7.4: finding terms must be active concept
     # display names or synonyms); in file order, empty if the file lists none.
     synonyms: list[str] = Field(default_factory=list)
+    # Terms OTHER text must not contain when the concept is excluded or derived (spec v0.7
+    # §4.5 "OTHER mechanism", V7-9); optional, empty if the file lists none (v0.1).
+    blockable_terms: list[str] = Field(default_factory=list)
     owner_region: str | None = None
     secondary_regions: list[str] = Field(default_factory=list)
     pertinent_negative: bool = False
@@ -175,6 +178,11 @@ class Vocabulary:
         assert sentence is not None  # validated
         return sentence
 
+    def negation_cues(self) -> list[str]:
+        """Words that OTHER text must not start with (spec v0.7 §4.5 "OTHER mechanism",
+        V7-9), in file order, as a copy; empty if the file lists none (v0.1)."""
+        return list(self._file.negation_cues)
+
     def other_max_tokens(self) -> int:
         """Token limit of OTHER's free text (constraints.max_tokens; a runtime check)."""
         (other,) = [c for c in self._file.concepts if c.status == ConceptStatus.OTHER]
@@ -200,6 +208,7 @@ def _to_concept(c: FileConcept) -> Concept:
         kind=ConceptKind(c.kind),
         display=c.display,
         synonyms=list(c.synonyms),
+        blockable_terms=list(c.blockable_terms),
         owner_region=c.owner_region,
         secondary_regions=list(c.secondary_regions),
         pertinent_negative=c.pertinent_negative.value if c.pertinent_negative else False,

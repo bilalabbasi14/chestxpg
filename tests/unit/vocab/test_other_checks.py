@@ -12,12 +12,8 @@ from tests.conftest import SPEC_VOCAB_PATH
 from tests.unit.vocab.conftest import VALID_MINIMAL, VOCAB_FIXTURES
 
 VALIDATOR_VOCAB = VOCAB_FIXTURES / "validator.yaml"
-PENDING = pytest.mark.xfail(
-    strict=True, reason="B2.8: the loader does not read blockable_terms or negation_cues yet"
-)
 
 
-@PENDING
 def test_blockable_terms_and_negation_cues_are_read_in_file_order() -> None:
     vocab = load_vocabulary(VALIDATOR_VOCAB)
 
@@ -31,7 +27,6 @@ def test_blockable_terms_and_negation_cues_are_read_in_file_order() -> None:
     assert vocab.negation_cues() == ["no", "without", "absent", "negative for"]
 
 
-@PENDING
 def test_absent_fields_are_empty_lists() -> None:
     vocab = load_vocabulary(VALID_MINIMAL)
 
@@ -39,7 +34,6 @@ def test_absent_fields_are_empty_lists() -> None:
     assert all(vocab.concept(c).blockable_terms == [] for c in vocab.concept_ids())
 
 
-@PENDING
 def test_returned_lists_are_copies() -> None:
     vocab = load_vocabulary(VALIDATOR_VOCAB)
     vocab.negation_cues().append("changed")
@@ -49,7 +43,6 @@ def test_returned_lists_are_copies() -> None:
     assert "changed" not in vocab.concept("CHEST_INFECTION").blockable_terms
 
 
-@PENDING
 @pytest.mark.parametrize("field", ["negation_cues", "blockable_terms"])
 def test_a_field_that_is_not_a_list_is_a_structure_problem(field: str) -> None:
     data: dict[str, Any] = yaml.safe_load(VALIDATOR_VOCAB.read_text(encoding="utf-8"))
@@ -65,7 +58,6 @@ def test_a_field_that_is_not_a_list_is_a_structure_problem(field: str) -> None:
 
 
 @pytest.mark.integrity
-@PENDING
 def test_spec_vocabulary_v0_1_has_no_terms_yet() -> None:
     """The real terms (PNEUMONIA, NO_FINDING) arrive with vocabulary v0.2 (B2.8 part b)."""
     vocab = load_vocabulary(SPEC_VOCAB_PATH)

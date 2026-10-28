@@ -1,0 +1,217 @@
+{
+  "budget": {
+    "max_calls": 40,
+    "reserved_for_guaranteed": 12
+  },
+  "coverage_list": [
+    "lung_right",
+    "lung_left",
+    "pleura",
+    "heart"
+  ],
+  "cycle_policy": {
+    "allow_cycles": true,
+    "max_revisits_per_node": 1
+  },
+  "edges": [
+    {
+      "relation": "NEXT",
+      "source": "start",
+      "target": "quality"
+    },
+    {
+      "relation": "NEXT",
+      "source": "quality",
+      "target": "assess_lung_right"
+    },
+    {
+      "relation": "NEXT",
+      "source": "assess_lung_right",
+      "target": "decide_lung_right"
+    },
+    {
+      "condition": "any(e.concept=='AIR_LEAK' and e.side=='right' and e.assertion=='indeterminate')",
+      "guidance": "Re-examine the right lung for air leak on the right crop before recording.",
+      "pitfalls": "Do not change an entry unless an independent read agrees.",
+      "relation": "TRIGGERS",
+      "source": "assess_lung_right",
+      "target": "zoom_lung_right"
+    },
+    {
+      "relation": "NEXT",
+      "source": "zoom_lung_right",
+      "target": "decide_lung_right"
+    },
+    {
+      "relation": "NEXT",
+      "source": "decide_lung_right",
+      "target": "assess_lung_left"
+    },
+    {
+      "relation": "NEXT",
+      "source": "assess_lung_left",
+      "target": "decide_lung_left"
+    },
+    {
+      "relation": "NEXT",
+      "source": "decide_lung_left",
+      "target": "assess_pleura"
+    },
+    {
+      "relation": "NEXT",
+      "source": "assess_pleura",
+      "target": "decide_pleura"
+    },
+    {
+      "condition": "any(e.concept=='PLEURAL_FLUID' and e.assertion=='indeterminate')",
+      "guidance": "If pleural fluid is uncertain, prefer a repeated read.",
+      "relation": "OPTION",
+      "source": "decide_pleura",
+      "target": "probe_pleura"
+    },
+    {
+      "relation": "NEXT",
+      "source": "probe_pleura",
+      "target": "decide_pleura"
+    },
+    {
+      "relation": "NEXT",
+      "source": "decide_pleura",
+      "target": "assess_heart"
+    },
+    {
+      "relation": "NEXT",
+      "source": "assess_heart",
+      "target": "decide_heart"
+    },
+    {
+      "relation": "NEXT",
+      "source": "decide_heart",
+      "target": "verify"
+    },
+    {
+      "relation": "NEXT",
+      "source": "verify",
+      "target": "generate"
+    },
+    {
+      "relation": "NEXT",
+      "source": "generate",
+      "target": "final"
+    },
+    {
+      "relation": "NEXT",
+      "source": "final",
+      "target": "end"
+    }
+  ],
+  "graph_id": "b1-assess-max-calls-not-two",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "START"
+    },
+    {
+      "id": "quality",
+      "type": "QUALITY_CHECK"
+    },
+    {
+      "covers": [
+        "lung_right"
+      ],
+      "id": "assess_lung_right",
+      "input": "full_image",
+      "max_calls": 2,
+      "operation": "vlm_query",
+      "output_schema": "region_findings_v2:lung_right",
+      "prompt_template": "assess_region:lung_right",
+      "type": "ASSESS_REGION"
+    },
+    {
+      "concept": "AIR_LEAK",
+      "crop": "crop:right",
+      "id": "zoom_lung_right",
+      "type": "ZOOM"
+    },
+    {
+      "id": "decide_lung_right",
+      "type": "DECIDE"
+    },
+    {
+      "covers": [
+        "lung_left"
+      ],
+      "id": "assess_lung_left",
+      "input": "full_image",
+      "max_calls": 2,
+      "operation": "vlm_query",
+      "output_schema": "region_findings_v2:lung_left",
+      "prompt_template": "assess_region:lung_left",
+      "type": "ASSESS_REGION"
+    },
+    {
+      "id": "decide_lung_left",
+      "type": "DECIDE"
+    },
+    {
+      "covers": [
+        "pleura"
+      ],
+      "id": "assess_pleura",
+      "input": "full_image",
+      "max_calls": 2,
+      "operation": "vlm_query",
+      "output_schema": "region_findings_v2:pleura",
+      "prompt_template": "assess_region:pleura",
+      "type": "ASSESS_REGION"
+    },
+    {
+      "id": "decide_pleura",
+      "type": "DECIDE"
+    },
+    {
+      "concept": "PLEURAL_FLUID",
+      "id": "probe_pleura",
+      "k": 3,
+      "type": "PROBE"
+    },
+    {
+      "covers": [
+        "heart"
+      ],
+      "id": "assess_heart",
+      "input": "full_image",
+      "max_calls": 3,
+      "operation": "vlm_query",
+      "output_schema": "region_findings_v2:heart",
+      "prompt_template": "assess_region:heart",
+      "type": "ASSESS_REGION"
+    },
+    {
+      "id": "decide_heart",
+      "type": "DECIDE"
+    },
+    {
+      "id": "verify",
+      "type": "VERIFY_EVIDENCE",
+      "variant": "V1_independent_support"
+    },
+    {
+      "id": "generate",
+      "type": "GENERATE_REPORT"
+    },
+    {
+      "id": "final",
+      "type": "FINAL_CHECK",
+      "variant": "F1_full"
+    },
+    {
+      "id": "end",
+      "type": "END"
+    }
+  ],
+  "parent_id": null,
+  "schema_version": "1.1",
+  "vocabulary_sha256": "95c279a0df3e56f2d57e73798a9f059c9fe1164528cda19c2bf8624ce43112bf",
+  "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
+}

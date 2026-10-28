@@ -108,6 +108,16 @@
       "relation": "OPTION",
       "source": "decide_lung_right",
       "target": "zoom_dead"
+    },
+    {
+      "relation": "NEXT",
+      "source": "zoom_dead",
+      "target": "decide_dead"
+    },
+    {
+      "relation": "NEXT",
+      "source": "decide_dead",
+      "target": "zoom_dead"
     }
   ],
   "graph_id": "b2-dead-end",
@@ -219,6 +229,10 @@
       "crop": "crop:right",
       "id": "zoom_dead",
       "type": "ZOOM"
+    },
+    {
+      "id": "decide_dead",
+      "type": "DECIDE"
     }
   ],
   "parent_id": null,

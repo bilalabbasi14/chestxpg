@@ -119,11 +119,27 @@ def test_budget_floor_names_the_refused_trigger_target(vocab: Vocabulary) -> Non
     assert (floor.node_id, floor.targets) == ("assess_lung_right", ["zoom_lung_right"])
 
 
-def test_controller_sees_only_the_non_reserved_budget(vocab: Vocabulary) -> None:
+CC_6 = "B2.23: the controller's budget still includes the DECIDE node's own calls"
+
+
+@pytest.mark.xfail(strict=True, reason=CC_6)
+def test_controller_sees_the_non_reserved_budget_after_the_decide_calls(
+    vocab: Vocabulary,
+) -> None:
+    """CC-6: calls remaining (40 - 4 used) - reserve of the continuation (7) - this DECIDE
+    node's own guidance and controller calls (2)."""
     run = Run(vocab, runners=_fluid(), guidance=ScriptedGuidance(["Suggested action: none"]))
     (context, _) = run.controller.calls[0]
 
-    assert context.calls_remaining == (40 - 4) - 7
+    assert context.calls_remaining == (40 - 4) - 7 - 2
+
+
+@pytest.mark.xfail(strict=True, reason=CC_6)
+def test_failed_guidance_call_still_counts_in_the_controller_budget(vocab: Vocabulary) -> None:
+    run = Run(vocab, runners=_fluid(), guidance=ScriptedGuidance([RuntimeError("down")]))
+    (context, _) = run.controller.calls[0]
+
+    assert context.calls_remaining == (40 - 4) - 7 - 2
 
 
 @pytest.mark.integrity

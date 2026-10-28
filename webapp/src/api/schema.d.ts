@@ -737,6 +737,10 @@ export interface components {
         /** GroupMeasures */
         GroupMeasures: {
             advice_adherence: components["schemas"]["Rate"];
+            /** Budget Floor By Decision Node */
+            budget_floor_by_decision_node: {
+                [key: string]: components["schemas"]["CodeCount"];
+            };
             calls_per_study: components["schemas"]["Stats"];
             certainty_mismatch: components["schemas"]["CodeCount"];
             /** Conflicts Advisory */
@@ -752,11 +756,19 @@ export interface components {
             failures_by_code: {
                 [key: string]: components["schemas"]["CodeCount"];
             };
+            /** Failures By Node */
+            failures_by_node: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["CodeCount"];
+                };
+            };
             /** Forced Template By Cause */
             forced_template_by_cause: {
                 [key: string]: components["schemas"]["CodeCount"];
             };
             gpu_seconds_per_study: components["schemas"]["Stats"];
+            guidance_call_rate: components["schemas"]["Rate"];
+            guidance_calls_per_study: components["schemas"]["Stats"];
             key: components["schemas"]["GroupKey"];
             latency_s_per_study: components["schemas"]["Stats"];
             limitation_sentence_rate: components["schemas"]["Rate"];
@@ -775,10 +787,20 @@ export interface components {
             region_coverage: components["schemas"]["Rate"];
             report_sentences: components["schemas"]["Stats"];
             report_words: components["schemas"]["Stats"];
+            side_inconsistency: components["schemas"]["Rate"];
+            /** Side Inconsistency By Concept */
+            side_inconsistency_by_concept: {
+                [key: string]: components["schemas"]["Rate"];
+            };
             studies_with_other: components["schemas"]["Rate"];
             studies_with_unanswered: components["schemas"]["Rate"] | null;
             /** Study Normal */
             study_normal: {
+                [key: string]: number;
+            };
+            template_check_failed: components["schemas"]["Rate"];
+            /** Template Check Failed By Check */
+            template_check_failed_by_check: {
                 [key: string]: number;
             };
             tokens_in_per_study: components["schemas"]["Stats"];

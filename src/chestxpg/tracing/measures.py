@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from chestxpg.enums import Arm, FailureCode, RegionStatus
+from chestxpg.enums import Arm, Assertion, FailureCode, RegionStatus, Side
 from chestxpg.graph.io import canonical_bytes, write_atomic
 from chestxpg.graph.models import NodeType
 from chestxpg.state.models import (
@@ -23,6 +23,7 @@ from chestxpg.state.models import (
     OTHER_CONCEPT_ID,
     EvidenceEntry,
     FailureRecord,
+    FinalCheckResult,
     ForcedTemplateCause,
     SentenceKind,
     State,
@@ -47,6 +48,14 @@ SUMMARY_MD = "summary.md"
 # Version of the summary.json format; the runs it reads may be log schema 1 or 2.
 SUMMARY_SCHEMA: Literal[1] = 1
 UNKNOWN_CAUSE = "unknown"
+# `failures_by_node` key of failures logged with no node (e.g. `system_fail` after a rerun)
+STUDY_LEVEL = "(study level)"
+# assertions a finding sentence states (as the writer, decision 0010)
+FINDING_ASSERTIONS = (
+    Assertion.PRESENT_DEFINITE,
+    Assertion.PRESENT_PROBABLE,
+    Assertion.INDETERMINATE,
+)
 # Legacy logs (no FailureRecord.cause): the cause inferred from the failing node's type.
 _CAUSE_BY_NODE_TYPE = {
     NodeType.FINAL_CHECK: ForcedTemplateCause.FINAL_CHECK.value,
@@ -132,12 +141,20 @@ class GroupMeasures(_Model):
     unanswered_pertinent_negatives: Rate | None  # None without a vocabulary
     studies_with_unanswered: Rate | None
     failures_by_code: dict[str, CodeCount]
+    failures_by_node: dict[str, dict[str, CodeCount]]  # codes that occur at the node (B2.17)
+    budget_floor_by_decision_node: dict[str, CodeCount]  # every DECIDE node decided at
     forced_template_by_cause: dict[str, CodeCount]
+    template_check_failed: Rate  # over studies with a forced template (B2.25)
+    template_check_failed_by_check: dict[str, int]
     certainty_mismatch: CodeCount
+    side_inconsistency: Rate  # cross-region (B2.25)
+    side_inconsistency_by_concept: dict[str, Rate]
     conflicts_advisory: dict[str, ConflictCount]
     conflicts_handled: dict[str, ConflictCount]
     advice_adherence: Rate
     discarded_advice: Rate
+    guidance_call_rate: Rate  # decisions with a guidance call / decisions (B2.17)
+    guidance_calls_per_study: Stats
     calls_per_study: Stats
     tokens_in_per_study: Stats
     tokens_out_per_study: Stats
@@ -248,6 +265,7 @@ def _group(
     reports = [s.report for s in states if s.report is not None]
     unanswered, with_unanswered = _unanswered(states, vocabulary)
     advisory, handled = _conflicts(states)
+    inconsistent = [_side_inconsistent(s) for s in states]
     return GroupMeasures(
         key=key,
         n_studies=n,
@@ -265,14 +283,27 @@ def _group(
             code.value: _code_count([[f for f in s.failures if f.code is code] for s in states])
             for code in FailureCode
         },
+        failures_by_node=_failures_by_node(states),
+        budget_floor_by_decision_node=_budget_floor_by_decision_node(states, decisions),
         forced_template_by_cause=_forced_template(states, run),
+        template_check_failed=_template_check_failed(states),
+        template_check_failed_by_check=_template_checks_by_name(states),
         certainty_mismatch=_code_count(
             [[c for c in s.conflicts if c.type == CERTAINTY_MISMATCH] for s in states]
         ),
+        side_inconsistency=Rate.of(sum(bool(c) for c in inconsistent), n),
+        side_inconsistency_by_concept={
+            concept: Rate.of(sum(concept in c for c in inconsistent), n)
+            for concept in sorted(set().union(*inconsistent))
+        },
         conflicts_advisory=advisory,
         conflicts_handled=handled,
         advice_adherence=_adherence(decisions),
         discarded_advice=_discarded(decisions),
+        guidance_call_rate=_guidance_call_rate(decisions),
+        guidance_calls_per_study=Stats.of(
+            [sum(_guided(d) for d in decisions if d.study_hash == s.study_hash) for s in studies]
+        ),
         calls_per_study=Stats.of([s.totals.calls for s in studies]),
         tokens_in_per_study=Stats.of([s.totals.tokens_in for s in studies]),
         tokens_out_per_study=Stats.of([s.totals.tokens_out for s in studies]),
@@ -441,6 +472,85 @@ def _forced_template(states: list[State], run: RunLog) -> dict[str, CodeCount]:
     }
 
 
+def _node_key(failure: FailureRecord) -> str:
+    return failure.node_id or STUDY_LEVEL
+
+
+def _failures_by_node(states: list[State]) -> dict[str, dict[str, CodeCount]]:
+    """Per node and failure code (only codes that occur there): occurrences, studies with
+    at least one / studies. Failures with no node are keyed `STUDY_LEVEL`."""
+    found = sorted({(_node_key(f), f.code.value) for s in states for f in s.failures})
+    out: dict[str, dict[str, CodeCount]] = defaultdict(dict)
+    for node, code in found:
+        out[node][code] = _code_count(
+            [
+                [f for f in s.failures if (_node_key(f), f.code.value) == (node, code)]
+                for s in states
+            ]
+        )
+    return dict(out)
+
+
+def _budget_floor_by_decision_node(
+    states: list[State], decisions: list[DecisionRecord]
+) -> dict[str, CodeCount]:
+    """`budget_floor` per DECIDE node (one per refused DECIDE visit, §5.2), zeros included
+    for every DECIDE node with a decision record. Refused triggers are logged at their
+    triggering node and counted in `failures_by_node`."""
+    return {
+        node: _code_count(
+            [
+                [f for f in s.failures if f.code is FailureCode.BUDGET_FLOOR and f.node_id == node]
+                for s in states
+            ]
+        )
+        for node in sorted({d.decision_node for d in decisions})
+    }
+
+
+def _template_failures(state: State) -> list[FailureRecord]:
+    return [f for f in state.failures if f.code is FailureCode.TEMPLATE_CHECK_FAILED]
+
+
+def _template_check_failed(states: list[State]) -> Rate:
+    """Studies with a failing template check / studies with a forced template (CC-1)."""
+    forced = [s for s in states if any(f.code is FailureCode.FORCED_TEMPLATE for f in s.failures)]
+    return Rate.of(sum(bool(_template_failures(s)) for s in forced), len(forced))
+
+
+def _template_checks_by_name(states: list[State]) -> dict[str, int]:
+    """`template_check_failed` records naming each check (`detail` lists the failing
+    checks, comma-separated); every `FinalCheckResult` check, zeros included."""
+    counts = dict.fromkeys(FinalCheckResult.model_fields, 0)
+    for state in states:
+        for failure in _template_failures(state):
+            for name in filter(None, (n.strip() for n in failure.detail.split(","))):
+                counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
+def _side_inconsistent(state: State) -> set[str]:
+    """Concepts with a (concept, OTHER text) whose findings include `bilateral` from one
+    region and right or left from another (v0.7.1 CC-3). Findings are present_* and
+    indeterminate entries without merge sources: the entries the writer writes."""
+    sources = {i for e in state.evidence for i in e.derived_from}
+    regions: dict[tuple[str, str | None], dict[Side, set[str]]] = defaultdict(
+        lambda: defaultdict(set)
+    )
+    for e in state.evidence:
+        if e.assertion in FINDING_ASSERTIONS and e.entry_id not in sources:
+            regions[(e.concept, e.other_text)][e.side].add(e.region)
+    return {
+        concept
+        for (concept, _), by_side in regions.items()
+        if any(
+            b != r
+            for b in by_side[Side.BILATERAL]
+            for r in by_side[Side.RIGHT] | by_side[Side.LEFT]
+        )
+    }
+
+
 def _conflicts(
     states: list[State],
 ) -> tuple[dict[str, ConflictCount], dict[str, ConflictCount]]:
@@ -474,6 +584,16 @@ def _discarded(decisions: Iterable[DecisionRecord]) -> Rate:
     """Discarded advice / decisions where advice was generated (more than `proceed`)."""
     advised = [d for d in decisions if d.guidance_input_hash is not None]
     return Rate.of(sum(d.discarded for d in advised), len(advised))
+
+
+def _guided(decision: DecisionRecord) -> bool:
+    """The DECIDE visit made a guidance call: more than `proceed` was admissible (0007)."""
+    return decision.guidance_input_hash is not None
+
+
+def _guidance_call_rate(decisions: list[DecisionRecord]) -> Rate:
+    """Decisions with a guidance call / decisions (DECIDE visits, every attempt)."""
+    return Rate.of(sum(_guided(d) for d in decisions), len(decisions))
 
 
 def _per_node(calls: list[CallRecord], n_studies: int) -> dict[str, NodeCost]:
@@ -569,10 +689,31 @@ def _rows(g: GroupMeasures) -> list[str]:
         _rate_row("studies with unanswered negatives", g.studies_with_unanswered),
         *(_count_row(f"failure: {code}", c) for code, c in g.failures_by_code.items()),
         *(
+            _count_row(f"failures at {node}: {code}", c)
+            for node, codes in g.failures_by_node.items()
+            for code, c in codes.items()
+        ),
+        *(
+            _count_row(f"budget_floor at {node}", c)
+            for node, c in g.budget_floor_by_decision_node.items()
+        ),
+        *(
             _count_row(f"forced_template: {cause}", c)
             for cause, c in g.forced_template_by_cause.items()
         ),
+        _rate_row(
+            "template_check_failed (studies with a forced template)", g.template_check_failed
+        ),
+        *(
+            f"| template_check_failed: {name} | {n} | |"
+            for name, n in g.template_check_failed_by_check.items()
+        ),
         _count_row("certainty_mismatch", g.certainty_mismatch),
+        _rate_row("cross-region side inconsistency", g.side_inconsistency),
+        *(
+            _rate_row(f"side inconsistency: {concept}", r)
+            for concept, r in g.side_inconsistency_by_concept.items()
+        ),
         *(
             f"| advisory conflict: {t} | {c.total} | {c.by_status} |"
             for t, c in g.conflicts_advisory.items()
@@ -583,6 +724,8 @@ def _rows(g: GroupMeasures) -> list[str]:
         ),
         _rate_row("advice adherence", g.advice_adherence),
         _rate_row("discarded advice", g.discarded_advice),
+        _rate_row("guidance-call rate", g.guidance_call_rate),
+        _stats_row("guidance calls per study", g.guidance_calls_per_study),
         _stats_row("calls per study", g.calls_per_study),
         _stats_row("tokens in per study", g.tokens_in_per_study),
         _stats_row("tokens out per study", g.tokens_out_per_study),

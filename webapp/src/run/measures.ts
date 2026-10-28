@@ -180,6 +180,29 @@ function failures(g: GroupMeasures): MeasureSection {
         ),
       ),
       block(
+        "By node (codes that occur there)",
+        Object.entries(g.failures_by_node).map(([node, codes]) =>
+          row(
+            "failures_by_node",
+            node,
+            Object.entries(codes)
+              .map(([code, c]) => `${code}: ${formatCodeCount(c)}`)
+              .join("; "),
+            node,
+          ),
+        ),
+        null,
+        "No failures recorded.",
+      ),
+      block(
+        "budget_floor by decision node",
+        Object.entries(g.budget_floor_by_decision_node).map(([node, c]) =>
+          row("budget_floor_by_decision_node", node, formatCodeCount(c), node),
+        ),
+        null,
+        "No decisions recorded.",
+      ),
+      block(
         "forced_template by cause",
         Object.entries(g.forced_template_by_cause).map(([cause, c]) =>
           row("forced_template_by_cause", cause, formatCodeCount(c), cause),
@@ -187,6 +210,16 @@ function failures(g: GroupMeasures): MeasureSection {
         null,
         "No causes recorded.",
       ),
+      block("Checks of the code template's output", [
+        row(
+          "template_check_failed",
+          "Studies with a failing check / studies with a forced template",
+          formatRate(g.template_check_failed),
+        ),
+        ...Object.entries(g.template_check_failed_by_check).map(([check, n]) =>
+          row("template_check_failed_by_check", `failing: ${check}`, String(n), check),
+        ),
+      ]),
     ],
   };
 }
@@ -214,6 +247,16 @@ function conflicts(g: GroupMeasures): MeasureSection {
         "advisory",
         "None recorded.",
       ),
+      block("Cross-region side inconsistency (not a verifier conflict)", [
+        row(
+          "side_inconsistency",
+          "Studies with a finding bilateral in one region and one-sided in another",
+          formatRate(g.side_inconsistency),
+        ),
+        ...Object.entries(g.side_inconsistency_by_concept).map(([concept, r]) =>
+          row("side_inconsistency_by_concept", concept, formatRate(r), concept),
+        ),
+      ]),
     ],
   };
 }
@@ -244,6 +287,12 @@ function guidance(g: GroupMeasures): MeasureSection {
           text: `${String(advised)}; with a suggested action: ${String(suggested)}; without: ${without}`,
           ref: true,
         },
+        row(
+          "guidance_call_rate",
+          "Guidance-call rate (decisions with a guidance call / decisions)",
+          formatRate(g.guidance_call_rate),
+        ),
+        row("guidance_calls_per_study", "Guidance calls per study", formatStats(g.guidance_calls_per_study)),
       ]),
     ],
   };

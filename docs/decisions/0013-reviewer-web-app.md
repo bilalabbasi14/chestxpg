@@ -326,3 +326,17 @@ so `/api/v1` is unchanged; a path with a parent segment, backslash, drive colon 
 404, and a resolved file must lie inside the build folder. The route is left out of the
 OpenAPI schema. Binding, the non-localhost warning and the read-only rules are as for the
 API alone; a folder without `index.html` is refused at start-up.
+
+### 2026-10-28 — New process measures on the summary dashboard
+The dashboard rule is unchanged (every summary field shown once, in one group). The groups
+now also hold the measures added by decision 0011's amendments of 2026-10-28:
+- **failures:** failures per node, `budget_floor` per decision node, and the checks of the
+  code template's output (`template_check_failed` rate and counts by check);
+- **conflicts:** cross-region side inconsistency, per study and per concept, in its own
+  block, since it is not a verifier conflict type;
+- **guidance:** the guidance-call rate and guidance calls per study;
+- **cost:** wall-clock time per study, next to latency, which is labelled as the sum of
+  call latencies.
+
+**Tests:** `webapp/src/run/measures.test.ts` places every field of the regenerated API
+schema in its group.

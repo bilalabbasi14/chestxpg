@@ -5,10 +5,11 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from chestxpg.enums import Arm, Assertion, RegionStatus, Side, Split, Zone
+from chestxpg.enums import Arm, Assertion, FailureCode, RegionStatus, Side, Split, Zone
 from chestxpg.state import OTHER_CONCEPT_ID
 from chestxpg.state.models import (
     EvidenceEntry,
+    FailureRecord,
     RegionState,
     Report,
     ReportSentence,
@@ -170,6 +171,18 @@ def test_report_source_is_the_writer_unless_the_code_template_wrote_it() -> None
     assert Report(text="", version=1, source="template").source == "template"
     with pytest.raises(ValidationError):
         Report(text="", version=1, source="model")
+
+
+@pytest.mark.xfail(strict=True, reason="B2.17: FailureRecord has no targets yet")
+def test_failure_record_names_the_refused_targets() -> None:
+    """B2.17: a budget_floor names the optional nodes refused at the reserve."""
+    plain = FailureRecord(step=1, node_id="n", code=FailureCode.PARSE_FAIL)
+    floor = FailureRecord(
+        step=3, node_id="decide", code=FailureCode.BUDGET_FLOOR, targets=["zoom_a", "zoom_b"]
+    )
+
+    assert plain.targets == []
+    assert floor.targets == ["zoom_a", "zoom_b"]
 
 
 def test_arm_f_requires_run() -> None:

@@ -166,6 +166,17 @@ def test_later_trigger_refused_at_the_reserve_is_logged(vocab: Vocabulary) -> No
     assert "zoom_two" in floor.detail
 
 
+@pytest.mark.xfail(strict=True, reason="B2.17: budget_floor does not name its targets yet")
+def test_later_trigger_refused_at_the_reserve_names_its_target(vocab: Vocabulary) -> None:
+    data = _two_triggers()
+    data["budget"]["max_calls"] = 14
+    runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
+    run = Run(vocab, make_graph(data), runners=runners)
+    (floor,) = [f for f in run.state.failures if f.code.value == "budget_floor"]
+
+    assert floor.targets == ["zoom_two"]  # the refused trigger only, not the one that fired
+
+
 # ---------------------------------------------------------------------------
 # revisit cap
 # ---------------------------------------------------------------------------

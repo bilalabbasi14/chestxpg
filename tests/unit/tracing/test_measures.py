@@ -19,13 +19,14 @@ from typing import Any
 
 import pytest
 
-from chestxpg.enums import Assertion, FailureCode, RegionStatus, Side, Zone
+from chestxpg.enums import Assertion, FailureCode, Outcome, RegionStatus, Side, Zone
 from chestxpg.state import (
     OTHER_CONCEPT_ID,
     Conflict,
     ConflictStatus,
     EvidenceEntry,
     FailureRecord,
+    PathStep,
     RegionState,
     Report,
     ReportSentence,
@@ -476,6 +477,56 @@ def test_budget_floor_by_decision_node_and_study_level_failures(tmp_path: Path) 
     assert floors == {"decide_heart": (0, (0, 2)), "decide_pleura": (1, (1, 2))}
     assert set(a.failures_by_node) == {"assess_pleura", "decide_pleura", "(study level)"}
     assert a.failures_by_node["(study level)"]["system_fail"].total == 1
+
+
+def _path(*nodes: str) -> list[PathStep]:
+    return [PathStep(step=i, node_id=n, outcome=Outcome.OK) for i, n in enumerate(nodes)]
+
+
+def _refused(step: int, node_id: str, *targets: str) -> FailureRecord:
+    return FailureRecord(
+        step=step, node_id=node_id, code=FailureCode.BUDGET_FLOOR, targets=list(targets)
+    )
+
+
+B2_17_TARGETS = "B2.17: budget_floor does not name its targets yet"
+
+
+@pytest.mark.xfail(strict=True, reason=B2_17_TARGETS)
+def test_budget_floor_per_trigger_edge_and_decide_visits(tmp_path: Path) -> None:
+    """Per TRIGGERS edge (triggering node -> refused target), per decision node, and the
+    DECIDE visits of the final attempts, so per-visit rates can be computed."""
+    s1, s2 = bare_state("S1"), bare_state("S2")
+    s1.path = _path("start", "assess_pleura", "decide_pleura", "decide_heart", "decide_pleura")
+    s1.failures = [
+        _refused(1, "assess_pleura", "zoom_left"),
+        _refused(1, "assess_pleura", "zoom_right"),
+        _refused(2, "decide_pleura", "probe_pleura", "zoom_pleura"),  # one visit, two options
+    ]
+    s2.path = _path("start", "assess_pleura", "decide_pleura")
+    s2.failures = [_refused(1, "assess_pleura", "zoom_left")]
+    path = tmp_path / "run"
+    with JsonlTracer(path, manifest=manifest(), clock=counting_clock()) as tracer:
+        for name, node in (
+            ("S1", "decide_pleura"),
+            ("S1", "decide_heart"),
+            ("S2", "decide_pleura"),
+        ):
+            tracer.log_decision(decision(name, decision_node=node))
+        tracer.log_study(study(s1))
+        tracer.log_study(study(s2))
+    a = _group(_summarize(path), "backbone")
+
+    triggers = {e: (c.total, _rate(c.studies)) for e, c in a.budget_floor_by_trigger.items()}
+    assert triggers == {
+        "assess_pleura -> zoom_left": (2, (2, 2)),
+        "assess_pleura -> zoom_right": (1, (1, 2)),
+    }
+    assert a.decide_visits == {"decide_heart": 1, "decide_pleura": 3}
+    assert a.budget_floor_by_decision_node["decide_pleura"].total == 1  # refused visits
+    markdown = (path / "summary.md").read_text(encoding="utf-8")
+    assert "| budget_floor at assess_pleura -> zoom_left | 2 | studies 2/2 |" in markdown
+    assert "| DECIDE visits: decide_pleura | 3 | |" in markdown
 
 
 # ---------------------------------------------------------------------------

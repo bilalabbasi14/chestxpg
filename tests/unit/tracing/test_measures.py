@@ -393,6 +393,36 @@ def test_cost_per_study_and_per_node(run_dir: Path) -> None:
     assert (verify.calls, verify.calls_per_study) == (1, pytest.approx(0.5))
 
 
+@pytest.mark.xfail(strict=True, reason="B2.15: wall-clock time is not logged yet")
+def test_wall_clock_per_study_over_studies_that_logged_it(tmp_path: Path) -> None:
+    """§6 step 7 (B2.15). Studies logged before the field existed have none."""
+    path = tmp_path / "run"
+    with JsonlTracer(path, manifest=manifest(), clock=counting_clock()) as tracer:
+        for state, wall in ((_s1(), 4.0), (_s2(), 6.0), (_s3(), None)):
+            totals = {"wall_clock_s": wall} if wall is not None else {}
+            tracer.log_study(
+                study(
+                    state,
+                    totals=StudyTotals(
+                        calls=1,
+                        tokens_in=1,
+                        tokens_out=1,
+                        latency_s=0.5,
+                        gpu_seconds=None,
+                        **totals,
+                    ),
+                )
+            )
+    summary = _summarize(path)
+    a = _group(summary, "backbone")
+
+    assert (a.wall_clock_s_per_study.n, a.wall_clock_s_per_study.mean) == (2, 5.0)
+    assert _group(summary, "other-graph").wall_clock_s_per_study.n == 0
+    assert "| wall-clock (s) per study | 5.00 | median 5.00, max 6, n=2 |" in (
+        path / "summary.md"
+    ).read_text(encoding="utf-8")
+
+
 def test_report_length_and_study_normal(run_dir: Path) -> None:
     summary = _summarize(run_dir)
     a, b = _group(summary, "backbone"), _group(summary, "other-graph")

@@ -114,3 +114,8 @@ superseded by decision 0006:
 The consequence "§20 #10 decided: … drop the two `spec§20#10` markers" therefore means the
 five markers listed in 0006. Open item 2 stays resolved; 0006 also fixes what happens when
 the call cap is still a placeholder (`budget_unresolved`).
+
+### 2026-10-29 — Final-check whitelist without F3
+The validator's final-check whitelist is F1, F2, F4 (Spec v0.7 §3.4 I4, §5.5; V7-5).
+`FinalCheckNode.variant` stays a free string; decision 0009 (amendment 2026-10-29) holds
+the rule.

@@ -427,3 +427,20 @@ validated:
 **Consequences.** The §3.1 example (a partial graph) also fails B1: its DECIDE and
 VERIFY_EVIDENCE nodes have no `NEXT` edge. The seed graph is unchanged and still fails
 only the B5 placeholder cap.
+
+### 2026-10-29 — Final-check variant F3 removed (V7-5)
+**Problem** (Spec v0.7 §3.2, §3.4 I4, §5.5; V7-5). F3 ("F1 without the laterality
+check") behaved exactly like F1: every laterality failure is also a traceability failure,
+so only the recorded `laterality` field differed. An E8 edit to F3 could change nothing,
+only spend a refiner round or pass the gate by noise.
+
+**Decision** (`validation/_rules.py`, `validation/_invariants.py`, `graphs/templates.txt`):
+- **I4 whitelist: F1, F2, F4.** `FINAL_CHECK_VARIANT` is `^F[124](_[a-z0-9_]+)?$`; a graph
+  using `F3` (with or without a suffix) fails I4 at its FINAL_CHECK node and on its paths.
+- **Cost table:** F2 = 1, F1 = 3, F4 = 5. An F3 node now counts as an unknown variant
+  (the most expensive, 5), which I4 rejects anyway.
+- **Manifest:** `final_check:F3` removed; the template rows of the 2026-10-20 amendment
+  read `final_check:F1`, `F2`, `F4`.
+
+**Fixtures:** new invalid fixture `I4_removed_variant_f3` (the backbone's final check set
+to `F3_no_laterality`); now 9 valid and 50 invalid fixture files.

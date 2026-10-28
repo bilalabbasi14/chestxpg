@@ -344,3 +344,17 @@ writer and template reports), `tests/unit/state/test_models.py` (the field),
 template), `tests/integration/test_seed_graph.py` (pneumothorax right in the right lung and
 bilateral in the pleura), `tests/integration/test_pipeline_e2e.py` (an unusable writer
 reply: the template report is checked without an LLM call).
+
+### 2026-10-29 — Variant F3 removed
+**Problem** (Spec v0.7 §5.5; V7-5, confirmed by the consistency check). F3 skipped the
+laterality/certainty check and was otherwise F1. Laterality is subsumed by traceability as
+implemented, so F3 produced the same reports, regenerations and templates as F1; only
+`final_check.laterality` was `None`.
+
+**Decision** (`runners/_final.py`): `REGENERATIONS` is F1 1, F2 0, F4 2. Laterality is
+checked in every variant, so `FinalCheckResult.laterality` is `None` only when the final
+check has not run. A node whose variant code is not F1, F2 or F4 (which I4 rejects) runs
+as F1, as before. The LLM review never uses `final_check:F3`.
+
+**Tests:** `test_f3_has_no_laterality_check` and the F3 cases of the regeneration and
+measured-template tests are removed (`tests/unit/executor/runners/test_final.py`).

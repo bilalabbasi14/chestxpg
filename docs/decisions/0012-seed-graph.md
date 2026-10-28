@@ -199,3 +199,10 @@ Listed per decision in the D1–D13 table.
   University of Iowa record —
   https://iro.uiowa.edu/esploro/outputs/journalArticle/Can-a-Checklist-Reduce-SOS-Errors/9984051872202771
 - S02: Smit et al., CheXbert, EMNLP 2020, Table 2.
+
+## Amendments
+
+### 2026-10-29 — `final_check:F3` removed from the manifest
+Variant F3 is removed (Spec v0.7 §5.5; V7-5; decision 0009 amendment 2026-10-29). The
+manifest's variant row is `final_check:F1`, `final_check:F2`, `final_check:F4`. The seed
+uses F1 and is unchanged.

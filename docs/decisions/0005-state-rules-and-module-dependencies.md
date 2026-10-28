@@ -213,3 +213,11 @@ field is removed (Spec v0.7 §4.1; V7-16). Per-node calls come from the call log
 (`measures.per_node`). Region snapshots in run logs of schemas 1 and 2 still hold the key;
 `RegionState` drops it when reading, so those logs stay readable. `record_region_answer`
 and `mark_not_assessed` no longer copy it.
+
+### 2026-10-29 — Vocabulary v0.2 resolves the wording flags
+Vocabulary v0.2 (spec v0.7 §4.5, V7-1) rewords `NO_FINDING.rule` to the implemented order
+(C2: a known finding gives `false` first, then `undetermined` for a missing, unassessed or
+unanswered region), so the S2 "deliberate interpretation" no longer departs from the file.
+It also adds the sided negative phrase `lexicon.absent_sided` (C3) with `writer_use:
+not_enabled`: the writer still states unsided negatives only (R3w). When a sided negative
+may be written is open (vocabulary open item V13). No behaviour change.

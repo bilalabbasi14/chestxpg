@@ -205,3 +205,31 @@ fixture graphs record its new hash.
 Correction to the amendment above: the B8 edge-text linter now also blocks the blockable
 terms of excluded and derived concepts (decision 0009 amendment 2026-10-29; Spec v0.7
 §7.4; v0.7.2 V72-3). The loader is unchanged.
+
+### 2026-10-29 — Vocabulary v0.2 adopted; the `n/a` override removed
+**Change** (vocabulary v0.2; spec v0.7 §4.5, V7-1, V7-9). `docs/spec/vocab_v0.2.yaml`
+(0.2.0-draft, not frozen) is the real vocabulary: the seed builder, the demo run, the e2e
+server, the web API's default and the integrity tests read it. `vocab_v0.1.yaml` stays in
+`docs/spec/` unchanged and still loads. The v0.2 header lists every change from v0.1
+(C1–C9).
+
+**Loader.** No change. `blockable_terms` and `negation_cues` (amendment above) now hold the
+real lists: 9 negation cues and 11 blockable terms (PNEUMONIA 3, NO_FINDING 8). The new
+keys `lexicon.absent_sided`, `lexicon.second_lexicon` and `metadata.previous_version` are
+ignored, as unused keys are; the writer cannot reach `absent_sided` (decision 0010).
+
+**The `n/a` override (amendment 2026-10-19) is removed.** v0.2 lists `n/a` in every
+per-concept side list, in every zone list where zone applies, and in the pleura's
+`sides_allowed` (C1), so `vocab/_generate.py` takes sides and zones as listed and its two
+`DRAFT(spec§4.1)` markers are gone. For v0.2 the generated schemas, `allowed_sides` and
+`yes_no_side` are identical to what the override produced, for every region, merge and
+side crop of the template manifest: the lungs and side crops still fix their side. The one
+difference from v0.1 comes from C1 itself: the OTHER branch in the pleura (and in the
+merged pleura node) now lists `n/a` as a side. The item parser already recorded an OTHER
+`n/a` side as unspecified, so parsing is unchanged. The fixture vocabularies list `n/a`
+the same way. The "Tracing (later)" item (an `n/a` rate per concept) stays open.
+
+**Tests:** `tests/integration/test_vocab_v0_2.py` (`n/a` offered exactly where side or
+zone is not fixed; the OTHER checks with the real lists); `tests/unit/vocab/
+test_output_schema.py` (no `n/a` the vocabulary does not list); `tests/unit/vocab/
+test_other_checks.py` (v0.1 still loads, with no terms).

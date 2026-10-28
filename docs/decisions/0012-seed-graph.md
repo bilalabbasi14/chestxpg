@@ -213,3 +213,10 @@ builder writes the executor's reserve at START, **19** (7 × 2 + 1 + 1 + 3), and
 it (Spec v0.7 §3.1; V7-13; decisions 0007 and 0009, amendments 2026-10-29). The seed was
 re-registered under the same ID, so its file hash changed. The call cap stays the
 placeholder, and B5 still reports only that (worst case 33).
+
+### 2026-10-29 — The seed is built against vocabulary v0.2
+The builder reads vocabulary v0.2 (spec v0.7 §4.5), so the seed records
+`vocabulary_version` `0.2.0-draft`; the graph is otherwise unchanged. `vocabulary_sha256`
+stays null until freezing (D13; kept on 2026-10-29). The seed was re-registered under the
+same ID, so its file hash changed. It still fails only the B5 placeholder cap (worst case
+33), records reserve 19, and its edge text passes B8 with the v0.2 blockable terms.

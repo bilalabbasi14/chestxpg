@@ -365,6 +365,17 @@ def b1_trigger_without_return(g: Graph) -> None:
     retarget(g, "zoom_lung_right", "decide_lung_right", "assess_lung_left")
 
 
+def b1_two_next_edges(g: Graph) -> None:
+    """A node other than DECIDE with two unconditional NEXT edges: START also goes straight
+    to the right lung, past the quality check (V7-3: every node but END has one NEXT)."""
+    g["edges"].insert(1, edge("start", "assess_lung_right"))
+
+
+def b1_assess_max_calls_not_two(g: Graph) -> None:
+    """An ASSESS_REGION node allowed two stricter retries (V7-3: max_calls is 2)."""
+    find(g, "assess_heart")["max_calls"] = 3
+
+
 def b2_dangling_target(g: Graph) -> None:
     """An edge to a node that does not exist."""
     g["edges"].append(edge("assess_pleura", "zoom_missing", "TRIGGERS", condition=PROBE_CONDITION))
@@ -377,14 +388,24 @@ def b2_unreachable_node(g: Graph) -> None:
 
 
 def b2_dead_end(g: Graph) -> None:
-    """A node with no path to END (an advised ZOOM with no out-edge)."""
-    g["nodes"].append(node("zoom_dead", "ZOOM", crop="crop:right", concept="AIR_LEAK"))
-    g["edges"].append(edge("decide_lung_right", "zoom_dead", "OPTION"))
+    """Nodes with no path to END: an advised ZOOM whose NEXT edge enters a DECIDE node that
+    only leads back to it. Every node but END has one NEXT edge (B1), so a dead end is a
+    closed loop."""
+    g["nodes"] += [
+        node("zoom_dead", "ZOOM", crop="crop:right", concept="AIR_LEAK"),
+        node("decide_dead", "DECIDE"),
+    ]
+    g["edges"] += [
+        edge("decide_lung_right", "zoom_dead", "OPTION"),
+        edge("zoom_dead", "decide_dead"),
+        edge("decide_dead", "zoom_dead"),
+    ]
 
 
 def b2_missing_end(g: Graph) -> None:
-    """No END node (path checks are then skipped, not failed)."""
-    drop_nodes(g, "end")
+    """No END node; the final check's NEXT edge is left dangling (path checks are then
+    skipped, not failed)."""
+    g["nodes"] = [n for n in g["nodes"] if n["id"] != "end"]
 
 
 def b3_zoom_after_verify(g: Graph) -> None:
@@ -439,6 +460,12 @@ def b7_template_missing(g: Graph) -> None:
 def b7_crop_side_not_allowed(g: Graph) -> None:
     """A left crop on a right-only region."""
     find(g, "assess_lung_right")["input"] = "crop:left"
+
+
+def b7_template_of_other_region(g: Graph) -> None:
+    """A template of the library that asks another region's questions (V7-3: the template
+    names the node's own covers and input)."""
+    find(g, "assess_heart")["prompt_template"] = "assess_region:pleura"
 
 
 def b7_output_schema_mismatch(g: Graph) -> None:
@@ -527,6 +554,8 @@ INVALID: dict[str, Change] = {
     "B1_option_to_mandatory": b1_option_to_mandatory,
     "B1_trigger_to_mandatory": b1_trigger_to_mandatory,
     "B1_trigger_without_return": b1_trigger_without_return,
+    "B1_two_next_edges": b1_two_next_edges,
+    "B1_assess_max_calls_not_two": b1_assess_max_calls_not_two,
     "B2_dangling_target": b2_dangling_target,
     "B2_unreachable_node": b2_unreachable_node,
     "B2_dead_end": b2_dead_end,
@@ -541,6 +570,7 @@ INVALID: dict[str, Change] = {
     "B6_unknown_source_node": b6_unknown_source_node,
     "B7_template_missing": b7_template_missing,
     "B7_crop_side_not_allowed": b7_crop_side_not_allowed,
+    "B7_template_of_other_region": b7_template_of_other_region,
     "B7_output_schema_mismatch": b7_output_schema_mismatch,
     "B8_numeric_prior": b8_numeric_prior,
     "B8_study_id": b8_study_id,

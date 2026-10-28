@@ -366,6 +366,113 @@ def test_path_checks_are_skipped_when_no_start_to_end_path_exists(
 
 
 # ---------------------------------------------------------------------------
+# B1 NEXT edges and ASSESS_REGION max_calls; B7 template naming (V7-3)
+# ---------------------------------------------------------------------------
+
+V7_3 = "B2.1-B2.3: the V7-3 validator rules are not implemented yet"
+
+
+@pytest.mark.xfail(strict=True, reason=V7_3)
+@pytest.mark.parametrize(
+    ("source", "target"),
+    [
+        ("start", "assess_lung_right"),
+        ("assess_heart", "verify"),
+        ("verify", "final"),
+    ],
+)
+def test_a_second_next_edge_fails_b1_at_its_node(
+    vocab: Vocabulary, templates: frozenset[str], source: str, target: str
+) -> None:
+    """Every node except END has exactly one NEXT edge (V7-3): with two, the executor could
+    not choose where to continue."""
+    data = backbone_data()
+    data["edges"].append({"source": source, "target": target, "relation": "NEXT"})
+
+    failed = _validate(data, vocab, templates).failed
+    assert any(
+        f.check is C.B1 and f.location == f"node:{source}" and "one NEXT edge" in f.message
+        for f in failed
+    ), failed
+
+
+@pytest.mark.xfail(strict=True, reason=V7_3)
+def test_a_node_without_a_next_edge_fails_b1(vocab: Vocabulary, templates: frozenset[str]) -> None:
+    data = backbone_data()
+    data["edges"] = [e for e in data["edges"] if (e["source"], e["target"]) != ("final", "end")]
+
+    failed = _validate(data, vocab, templates).failed
+    assert any(
+        f.check is C.B1 and f.location == "node:final" and "has 0" in f.message for f in failed
+    ), failed
+
+
+def test_end_needs_no_next_edge(vocab: Vocabulary, templates: frozenset[str]) -> None:
+    assert C.B1 not in failed_checks(_validate(backbone_data(), vocab, templates))
+
+
+@pytest.mark.xfail(strict=True, reason=V7_3)
+@pytest.mark.parametrize("max_calls", [1, 3, 4])
+def test_assess_region_max_calls_other_than_two_fails_b1(
+    vocab: Vocabulary, templates: frozenset[str], max_calls: int
+) -> None:
+    """One call plus one stricter retry (§3.2, V7-3): the retry count is part of the shared
+    procedure, not something a graph can change."""
+    data = backbone_data()
+    find_node(data, "assess_heart")["max_calls"] = max_calls
+
+    failed = _validate(data, vocab, templates).failed
+    assert [(f.check, f.location) for f in failed if f.check is C.B1] == [
+        (C.B1, "node:assess_heart")
+    ]
+
+
+# every ID below is in the library, so only the naming rule can fail
+NAMING_TEMPLATES = frozenset(
+    {"assess_region:heart:strict", "assess_region:pleura", "assess_region:pleura:crop_right"}
+)
+
+
+@pytest.mark.xfail(strict=True, reason=V7_3)
+@pytest.mark.parametrize(
+    ("node_id", "fields", "expected"),
+    [
+        ("assess_heart", {"prompt_template": "assess_region:pleura"}, "assess_region:heart"),
+        ("assess_heart", {"prompt_template": "assess_region:heart:strict"}, "assess_region:heart"),
+        (
+            "assess_pleura",
+            {"prompt_template": "assess_region:pleura:crop_right"},
+            "assess_region:pleura",
+        ),
+        ("assess_pleura", {"input": "crop:right"}, "assess_region:pleura:crop_right"),
+        (
+            "assess_pleura",
+            {"input": "crop:left", "prompt_template": "assess_region:pleura:crop_right"},
+            "assess_region:pleura:crop_left",
+        ),
+    ],
+    ids=["other-region", "strict-retry", "crop-not-read", "crop-read", "other-side-crop"],
+)
+def test_template_not_naming_the_nodes_covers_and_input_fails_b7(
+    vocab: Vocabulary,
+    templates: frozenset[str],
+    node_id: str,
+    fields: dict[str, str],
+    expected: str,
+) -> None:
+    """B7 (V7-3): the template is assess_region:<covers joined by +>[:crop_<side>], so a node
+    cannot query another question set while appearing valid."""
+    data = backbone_data()
+    find_node(data, node_id).update(fields)
+
+    failed = _validate(data, vocab, templates | NAMING_TEMPLATES).failed
+    assert any(
+        f.check is C.B7 and f.location == f"node:{node_id}" and repr(expected) in f.message
+        for f in failed
+    ), failed
+
+
+# ---------------------------------------------------------------------------
 # B4 rule without a one-check fixture (decision 0009 amendment)
 # ---------------------------------------------------------------------------
 

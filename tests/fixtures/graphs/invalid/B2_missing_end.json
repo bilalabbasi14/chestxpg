@@ -98,6 +98,11 @@
       "relation": "NEXT",
       "source": "generate",
       "target": "final"
+    },
+    {
+      "relation": "NEXT",
+      "source": "final",
+      "target": "end"
     }
   ],
   "graph_id": "b2-missing-end",

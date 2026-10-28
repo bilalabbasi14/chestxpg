@@ -508,6 +508,13 @@
             "denominator": 35,
             "numerator": 0,
             "value": 0.0
+          },
+          "wall_clock_s_per_study": {
+            "max": 2.0,
+            "mean": 2.0,
+            "median": 2.0,
+            "n": 5,
+            "total": 10.0
           }
         }
       ],

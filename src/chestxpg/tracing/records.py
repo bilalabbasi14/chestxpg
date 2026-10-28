@@ -85,8 +85,11 @@ class StudyTotals(_Record):
     calls: int = Field(ge=0)
     tokens_in: int = Field(ge=0)
     tokens_out: int = Field(ge=0)
-    latency_s: float = Field(ge=0)
+    latency_s: float = Field(ge=0)  # the sum of call latencies, not elapsed time
     gpu_seconds: float | None = Field(ge=0)
+    # elapsed time from the study's start to its end, every attempt included (§6 step 7);
+    # None in logs written before the field existed
+    wall_clock_s: float | None = Field(default=None, ge=0)
 
 
 class StudyRecord(_Record):

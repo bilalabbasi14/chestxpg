@@ -786,6 +786,7 @@ export interface components {
             traceability_structural: components["schemas"]["Rate"];
             traceability_verified: components["schemas"]["Rate"];
             unanswered_pertinent_negatives: components["schemas"]["Rate"] | null;
+            wall_clock_s_per_study: components["schemas"]["Stats"];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1443,6 +1444,8 @@ export interface components {
             tokens_in: number;
             /** Tokens Out */
             tokens_out: number;
+            /** Wall Clock S */
+            wall_clock_s?: number | null;
         };
         /**
          * Support

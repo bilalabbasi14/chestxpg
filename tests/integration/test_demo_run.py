@@ -44,8 +44,16 @@ def demo() -> ModuleType:
     return module
 
 
+def _timer() -> Callable[[], float]:
+    """Deterministic executor clock: one second per reading."""
+    ticks = itertools.count()
+    return lambda: float(next(ticks))
+
+
 def _run(out_root: Path) -> Path:
-    run_dir: Path = demo().run_demo(out_root, clock=counting_clock(), code_version="test")
+    run_dir: Path = demo().run_demo(
+        out_root, clock=counting_clock(), timer=_timer(), code_version="test"
+    )
     return run_dir
 
 
@@ -142,13 +150,6 @@ def test_two_runs_with_the_same_clock_are_byte_identical(tmp_path: Path) -> None
     assert files(first) == files(second)
 
 
-def _timer() -> Callable[[], float]:
-    """Deterministic executor clock: one second per reading."""
-    ticks = itertools.count()
-    return lambda: float(next(ticks))
-
-
-@pytest.mark.xfail(strict=True, reason="B2.15: wall-clock time is not logged yet")
 def test_every_study_logs_wall_clock_time_from_the_executor_clock(tmp_path: Path) -> None:
     run_dir = demo().run_demo(tmp_path, clock=counting_clock(), timer=_timer(), code_version="t")
     studies = load_run(run_dir).studies

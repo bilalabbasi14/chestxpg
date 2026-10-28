@@ -143,6 +143,7 @@ class GroupMeasures(_Model):
     tokens_out_per_study: Stats
     latency_s_per_study: Stats
     gpu_seconds_per_study: Stats
+    wall_clock_s_per_study: Stats  # over studies that logged it (B2.15)
     per_node: dict[str, NodeCost]
     report_words: Stats
     report_sentences: Stats
@@ -278,6 +279,9 @@ def _group(
         latency_s_per_study=Stats.of([s.totals.latency_s for s in studies]),
         gpu_seconds_per_study=Stats.of(
             [s.totals.gpu_seconds for s in studies if s.totals.gpu_seconds is not None]
+        ),
+        wall_clock_s_per_study=Stats.of(
+            [s.totals.wall_clock_s for s in studies if s.totals.wall_clock_s is not None]
         ),
         per_node=_per_node(calls, n),
         report_words=Stats.of([len(r.text.split()) for r in reports]),
@@ -584,6 +588,7 @@ def _rows(g: GroupMeasures) -> list[str]:
         _stats_row("tokens out per study", g.tokens_out_per_study),
         _stats_row("latency (s) per study", g.latency_s_per_study),
         _stats_row("GPU-seconds per study", g.gpu_seconds_per_study),
+        _stats_row("wall-clock (s) per study", g.wall_clock_s_per_study),
         *(
             f"| node {node}: calls | {c.calls} | tokens {c.tokens_in}/{c.tokens_out}, "
             f"latency {c.latency_s:g} s |"

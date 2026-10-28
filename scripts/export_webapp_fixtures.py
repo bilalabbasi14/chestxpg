@@ -94,9 +94,11 @@ def _demo() -> tuple[dict[str, Any], dict[str, Any]]:
         return f"2026-10-20T00:{minutes:02d}:{seconds:02d}Z"
 
     with tempfile.TemporaryDirectory() as tmp:
+        timer = itertools.count()
         run_dir: Path = module.run_demo(
             Path(tmp),
             clock=clock,
+            timer=lambda: float(next(timer)),  # one second per reading of the executor clock
             code_version="fixtures",
         )
         run = run_dir.name

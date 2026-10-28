@@ -312,7 +312,6 @@ class RecordingClock:
         return self.readings[-1]
 
 
-@pytest.mark.xfail(strict=True, reason="B2.15: wall-clock time is not logged yet")
 @pytest.mark.integrity
 def test_study_totals_log_wall_clock_time_over_every_attempt(vocab: Vocabulary) -> None:
     """§6 step 7 (B2.15): wall-clock per study, separately from the summed call latency;

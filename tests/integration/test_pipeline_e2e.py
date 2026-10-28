@@ -12,7 +12,9 @@ not_assessed region has its limitation sentence, every sentence traced, no unsup
 negative, no "no finding".
 """
 
+import itertools
 import json
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -27,7 +29,7 @@ from chestxpg.backends.scripted import (
 )
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Arm, RegionStatus, Split
-from chestxpg.executor import NodeRunners, StudyInput, execute
+from chestxpg.executor import ExecutorConfig, NodeRunners, StudyInput, execute
 from chestxpg.executor.runners import standard_runners
 from chestxpg.executor.scripted import make_backends, plan_writer
 from chestxpg.graph import Graph
@@ -107,6 +109,12 @@ NORMAL: dict[str, Any] = {
 }
 
 
+def ticking() -> Callable[[], float]:
+    """A deterministic executor clock: one second per reading."""
+    ticks = itertools.count()
+    return lambda: float(next(ticks))
+
+
 class Study:
     """One study: per region a reply (or a list, one per call incl. the strict retry)."""
 
@@ -143,6 +151,7 @@ class Study:
             ),
             tracer=self.tracer,
             runners=runners,  # None: execute()'s standard runners
+            config=ExecutorConfig(clock=ticking()),  # deterministic wall-clock time
         )
         assert_m3(self.state)
         if isinstance(self.tracer, StepRecordingTracer):

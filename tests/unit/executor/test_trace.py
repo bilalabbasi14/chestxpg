@@ -25,7 +25,7 @@ def _logged_versions(vocab: Vocabulary, state: State) -> list[Report]:
     tracer = InMemoryTracer()
     TraceContext(
         tracer=tracer, run_id="run", graph=make_graph(), vocabulary=vocab, study=STUDY
-    ).log_study(state)
+    ).log_study(state, wall_clock_s=0.0)
     (record,) = tracer.studies
     return record.report_versions
 

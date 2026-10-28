@@ -258,7 +258,12 @@ function cost(g: GroupMeasures): MeasureSection {
         row("calls_per_study", "Calls", formatStats(g.calls_per_study)),
         row("tokens_in_per_study", "Tokens in", formatStats(g.tokens_in_per_study)),
         row("tokens_out_per_study", "Tokens out", formatStats(g.tokens_out_per_study)),
-        row("latency_s_per_study", "Latency", formatStats(g.latency_s_per_study, "s")),
+        row(
+          "latency_s_per_study",
+          "Latency (sum of call latencies)",
+          formatStats(g.latency_s_per_study, "s"),
+        ),
+        row("wall_clock_s_per_study", "Wall-clock time", formatStats(g.wall_clock_s_per_study, "s")),
         row("gpu_seconds_per_study", "GPU time", formatStats(g.gpu_seconds_per_study, "s")),
       ]),
       block(

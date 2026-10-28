@@ -3396,7 +3396,7 @@
         "parent_id": null,
         "schema_version": "1.1",
         "vocabulary_sha256": null,
-        "vocabulary_version": "0.1.0-draft"
+        "vocabulary_version": "0.2.0-draft"
       },
       "header": {
         "budget": {
@@ -3419,10 +3419,10 @@
         "graph_id": "seed-v0-draft",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "2759c6154f8773116c73bfdabcfea6a634318bae8d81dbc2bf7a64811a542dab",
+        "sha256": "66d9dd5f7bcf835a1aad0fb6d924ceeb537c152d95a3d1794b63614496942b6b",
         "status": "draft",
         "vocabulary_sha256": null,
-        "vocabulary_version": "0.1.0-draft"
+        "vocabulary_version": "0.2.0-draft"
       }
     },
     "seed-v1": {

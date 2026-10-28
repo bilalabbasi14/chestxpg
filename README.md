@@ -75,7 +75,7 @@ from chestxpg.validation import load_template_ids, validate
 from chestxpg.vocab import load_vocabulary
 
 graph = GraphRegistry(Path("graphs")).get("seed-v0-draft")
-vocabulary = load_vocabulary(Path("docs/spec/vocab_v0.1.yaml"))
+vocabulary = load_vocabulary(Path("docs/spec/vocab_v0.2.yaml"))
 result = validate(graph, vocabulary, load_template_ids(Path("graphs/templates.txt")))
 for failure in result.failed:
     print(failure.check.value, failure.message)
@@ -95,7 +95,7 @@ uv run python -m chestxpg.viz diff old.json new.json --out diff.md
 Summarise a run directory's process measures:
 
 ```sh
-uv run python -m chestxpg.tracing summarize runs/<run> --vocab docs/spec/vocab_v0.1.yaml
+uv run python -m chestxpg.tracing summarize runs/<run> --vocab docs/spec/vocab_v0.2.yaml
 ```
 
 The seed graph is built by `scripts/build_seed_graph.py`; review changes in the builder, not

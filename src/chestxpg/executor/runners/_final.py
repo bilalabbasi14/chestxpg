@@ -4,10 +4,11 @@ decision 0010 answers 3, 4).
 Each pass: code repairs first (add missing limitation sentences; remove unsupported
 negatives, logged `unsupported_negative`), then traceability, the contradiction rules,
 laterality/certainty and one LLM contradiction review. Failures trigger a regeneration
-(F1 one, F4 two, F2 none: failing sentences are removed instead); still
-failing a code check after the limit -> the code template (`forced_template`). An LLM flag
-that a regeneration cannot clear (the regenerated report is identical) ends the loop: the
-report is kept and `contradiction_unresolved` is logged.
+(F1 one, F4 two, F2 none); still failing a code check after the limit -> the code template
+(`forced_template`). F2 therefore goes straight to the template, and no variant deletes a
+finding sentence (V7-4). An LLM flag that a regeneration cannot clear (the regenerated
+report is identical, or F2's limit of none) ends the loop: the report is kept and
+`contradiction_unresolved` is logged.
 
 The code template's report is checked too (CC-1): the code checks run on it and their
 results are recorded as measured, with no LLM review. A template that fails a check is kept
@@ -51,7 +52,7 @@ FINAL = ForcedTemplateCause.FINAL_CHECK  # cause of every forced_template here (
 # them, as in F1 (CC-1).
 TEMPLATE_CHECK_VARIANT = "F1"
 
-# §5.5: regenerations per variant (F2 is flag only)
+# §5.5: regenerations per variant (F2 none: a code failure goes to the template, V7-4)
 REGENERATIONS = {"F1": 1, "F2": 0, "F4": 2}
 
 
@@ -86,12 +87,6 @@ class FinalCheckRunner:
             flagged = self._llm_flags(current, variant)
             if not checks.failing and not flagged:
                 return _finish(current, checks.result(unsupported, flagged)), Outcome.OK
-            if variant == "F2":  # flag only: remove failing sentences, no regeneration
-                result = checks.result(unsupported, flagged)
-                if flagged:
-                    ctx.report_failure(FailureCode.CONTRADICTION_UNRESOLVED, "F2: flag only")
-                kept = [s for i, s in enumerate(_sentences(current)) if i not in checks.failing]
-                return _finish(_replace_sentences(current, kept), result), Outcome.OK
             if regenerations == REGENERATIONS[variant]:
                 return self._give_up(current, checks, unsupported, flagged, variant), Outcome.OK
             sentences = call_writer(ctx, current)
@@ -111,9 +106,12 @@ class FinalCheckRunner:
         self, current: State, checks: "_Checks", unsupported: bool, flagged: bool, variant: str
     ) -> State:
         if checks.failing:  # a code check still fails: the code template (§5.5)
-            self.ctx.report_failure(
-                FailureCode.FORCED_TEMPLATE, "still failing after regeneration", cause=FINAL
+            detail = (
+                "still failing after regeneration"
+                if REGENERATIONS[variant]
+                else f"still failing ({variant}: no regeneration)"
             )
+            self.ctx.report_failure(FailureCode.FORCED_TEMPLATE, detail, cause=FINAL)
             return self._template(current, variant)
         self.ctx.report_failure(FailureCode.CONTRADICTION_UNRESOLVED, "LLM flag after the limit")
         return _finish(current, checks.result(unsupported, flagged))

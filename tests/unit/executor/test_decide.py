@@ -4,6 +4,7 @@ failure and discarded advice (spec §4.3, §5.2; decision 0007)."""
 import pytest
 
 from chestxpg.backends.scripted import ScriptedController, ScriptedGuidance
+from chestxpg.executor import ExecutorConfig
 from chestxpg.vocab import Vocabulary
 from tests.fakes.runners import ScriptedRunners, Visit
 from tests.unit.executor.conftest import PLEURAL_FLUID, Run
@@ -90,6 +91,47 @@ def test_guidance_sees_subgraph_summary_and_last_three_steps(vocab: Vocabulary) 
     assert any("repeated read" in text for text in context.subgraph_hops[0])
     assert context.state_summary.regions["pleura"].value == "assessed"
     assert [e.concept for e in context.state_summary.entries] == ["PLEURAL_FLUID"]
+
+
+CAP = "B2.13: the advice length cap is not applied yet"
+
+
+@pytest.mark.xfail(strict=True, reason=CAP)
+def test_guidance_decoding_caps_the_advice_length(vocab: Vocabulary) -> None:
+    """§4.3 advice length cap (§20 #26: 120 tokens, a draft value): the guidance call's
+    decoding carries it; the controller's does not."""
+    from chestxpg.executor.interface import ADVICE_MAX_NEW_TOKENS
+
+    run = Run(vocab, runners=_with_fluid(), guidance=ScriptedGuidance([ADVICE]))
+    (guidance,) = run.guidance.contexts
+    (controller, _) = run.controller.calls[0]
+
+    assert guidance.decoding.max_new_tokens == ADVICE_MAX_NEW_TOKENS == 120
+    assert (guidance.decoding.temperature, controller.decoding.max_new_tokens) == (0, None)
+
+
+@pytest.mark.xfail(strict=True, reason=CAP)
+def test_advice_length_cap_is_read_from_the_executor_config(vocab: Vocabulary) -> None:
+    run = Run(
+        vocab,
+        runners=_with_fluid(),
+        guidance=ScriptedGuidance([ADVICE]),
+        config=ExecutorConfig(advice_max_new_tokens=60),
+    )
+
+    assert [c.decoding.max_new_tokens for c in run.guidance.contexts] == [60]
+
+
+@pytest.mark.xfail(strict=True, reason=CAP)
+def test_failed_guidance_call_is_logged_with_its_capped_decoding(vocab: Vocabulary) -> None:
+    run = Run(
+        vocab,
+        runners=_with_fluid(),
+        guidance=ScriptedGuidance([RuntimeError("guidance down")]),
+    )
+    (failed,) = [c for c in run.tracer.calls if c.template_id == "guidance_v1"]
+
+    assert failed.decoding_params.max_new_tokens == 120
 
 
 def test_controller_never_sees_the_graph(vocab: Vocabulary) -> None:

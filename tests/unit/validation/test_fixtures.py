@@ -39,18 +39,7 @@ def test_valid_graph_validates_clean(
     assert result.ok
 
 
-PENDING = {"B8_blockable_term"}
-
-
-def _cases() -> list[object]:
-    pending = pytest.mark.xfail(strict=True, reason="B8 does not read blockable_terms yet")
-    return [
-        pytest.param(p, id=p.stem, marks=[pending] if p.stem in PENDING else [])
-        for p in invalid_fixtures()
-    ]
-
-
-@pytest.mark.parametrize("path", _cases())
+@pytest.mark.parametrize("path", invalid_fixtures(), ids=lambda p: p.stem)
 def test_invalid_fixture_fails_its_named_check_and_no_other(
     vocab: Vocabulary, templates: frozenset[str], path: Path
 ) -> None:

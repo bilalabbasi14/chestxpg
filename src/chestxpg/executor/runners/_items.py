@@ -21,13 +21,10 @@ from jsonschema import Draft202012Validator
 
 from chestxpg.enums import Assertion, ConceptStatus, FailureCode, Side, Zone
 from chestxpg.state.rules import ParsedAnswer, yes_no_side
-from chestxpg.validation import lint_terms, lint_text
+from chestxpg.validation import lint_blockable_terms, lint_terms, lint_text
 from chestxpg.vocab.vocabulary import QuestionSet, Vocabulary
 
 SEVERITY_NA = "n/a"
-# V7-9: blockable terms of these concepts never appear in OTHER text (§4.5 R5 and the
-# excluded status: "never written, including as OTHER text").
-BLOCKED_STATUSES = (ConceptStatus.EXCLUDED, ConceptStatus.DERIVED)
 
 
 @dataclass
@@ -57,12 +54,9 @@ class ItemParser:
         self.terms = _concept_terms(vocabulary)
         self.lint_active, self.lint_blocked = lint_terms(vocabulary)
         self.negation_cues = [c.lower() for c in vocabulary.negation_cues()]
-        self.blockable = {
-            term.lower(): c
-            for c in vocabulary.concept_ids()
-            if vocabulary.concept(c).status in BLOCKED_STATUSES
-            for term in vocabulary.concept(c).blockable_terms
-        }
+        # V7-9: blockable terms of excluded and derived concepts (§4.5 R5 and the excluded
+        # status: "never written, including as OTHER text"), as the B8 linter blocks them
+        self.blockable = lint_blockable_terms(vocabulary)
 
     def parse(self, parsed: dict[str, Any]) -> ItemResult:
         result = ItemResult()

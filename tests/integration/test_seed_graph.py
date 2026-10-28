@@ -21,7 +21,7 @@ from chestxpg.backends.scripted import (
 )
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Arm, Assertion, Split
-from chestxpg.executor import StudyInput, execute
+from chestxpg.executor import StudyInput, execute, reserve_at_start
 from chestxpg.executor._attempt import initial_state
 from chestxpg.executor._graph import GraphView
 from chestxpg.executor.runners import (
@@ -168,6 +168,18 @@ def test_seed_reserve_at_start_is_19() -> None:
     view = GraphView.build(seed(), VOCAB)
 
     assert view.reserve["start"] == 7 * 2 + 1 + 1 + 3 == 19
+
+
+@pytest.mark.xfail(strict=True, reason="B2.10: the seed builder writes no reserve yet")
+def test_seed_records_its_reserve_at_start() -> None:
+    """V7-13: the builder writes the reserve at START, a reviewable number in the graph."""
+    graph = seed()
+
+    assert graph.budget.reserved_for_guaranteed == reserve_at_start(graph, VOCAB) == 19
+    wrong = validate(with_cap(graph, 33, reserved=18), VOCAB, TEMPLATES)
+    assert failures(wrong) == [
+        ("B5", "reserved_for_guaranteed is 18; the reserve at START is 19 calls")
+    ]
 
 
 # ---------------------------------------------------------------------------

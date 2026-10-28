@@ -96,6 +96,17 @@
           "field": "graph_id",
           "new": "merged-lungs",
           "old": "backbone"
+        },
+        {
+          "field": "budget",
+          "new": {
+            "max_calls": 40,
+            "reserved_for_guaranteed": 11
+          },
+          "old": {
+            "max_calls": 40,
+            "reserved_for_guaranteed": 13
+          }
         }
       ],
       "new_id": "merged-lungs",

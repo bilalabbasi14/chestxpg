@@ -20,11 +20,20 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
+from chestxpg.executor import reserve_at_start
+from chestxpg.graph import Graph as GraphModel
+from chestxpg.vocab import Vocabulary, load_vocabulary
+
 HERE = Path(__file__).resolve().parent
 VOCAB_FILE = HERE.parent / "vocab" / "validator.yaml"
 
 Graph = dict[str, Any]
 Change = Callable[[Graph], None]
+# `budget.reserved_for_guaranteed` left for `build` to write: the executor's reserve at START
+# (V7-13). A change that sets the field itself keeps its value.
+COMPUTED = None
 
 
 # ---------------------------------------------------------------------------------------
@@ -120,7 +129,7 @@ def backbone() -> Graph:
         "vocabulary_sha256": hashlib.sha256(VOCAB_FILE.read_bytes()).hexdigest(),
         "cycle_policy": {"allow_cycles": True, "max_revisits_per_node": 1},
         "coverage_list": ["lung_right", "lung_left", "pleura", "heart"],
-        "budget": {"max_calls": 40, "reserved_for_guaranteed": 12},
+        "budget": {"max_calls": 40, "reserved_for_guaranteed": COMPUTED},
         "nodes": nodes,
         "edges": edges,
     }
@@ -446,6 +455,16 @@ def b5_placeholder_cap(g: Graph) -> None:
     g["budget"]["max_calls"] = "<set from P0>"
 
 
+def b5_reserve_differs(g: Graph) -> None:
+    """A recorded reserve that is not the reserve at START (12; computed 13; V7-13)."""
+    g["budget"]["reserved_for_guaranteed"] = 12
+
+
+def b5_placeholder_reserve(g: Graph) -> None:
+    """The reserve still the §3.1 placeholder instead of the computed value (V7-13)."""
+    g["budget"]["reserved_for_guaranteed"] = "<computed>"
+
+
 def b6_condition_syntax(g: Graph) -> None:
     """A condition that does not parse."""
     edge_of(g, "assess_lung_right", "zoom_lung_right")["condition"] = "any(e.concept=='AIR_LEAK'"
@@ -573,6 +592,8 @@ INVALID: dict[str, Change] = {
     "B4_cycles_not_allowed": b4_cycles_not_allowed,
     "B5_cap_too_low": b5_cap_too_low,
     "B5_placeholder_cap": b5_placeholder_cap,
+    "B5_reserve_differs": b5_reserve_differs,
+    "B5_placeholder_reserve": b5_placeholder_reserve,
     "B6_condition_syntax": b6_condition_syntax,
     "B6_unknown_source_node": b6_unknown_source_node,
     "B7_template_missing": b7_template_missing,
@@ -609,22 +630,48 @@ def build(out: Path) -> list[Path]:
     """Write every fixture under `out/valid/` and `out/invalid/`; return the written paths."""
     (out / "valid").mkdir(parents=True, exist_ok=True)
     (out / "invalid").mkdir(parents=True, exist_ok=True)
+    vocabulary = load_vocabulary(VOCAB_FILE)
+    fallback = _reserve(backbone(), vocabulary)
+    assert fallback is not None
     written: list[Path] = []
     for name, change in VALID.items():
         g = copy.deepcopy(backbone())
         g["graph_id"] = name.replace("_", "-")
         if change is not None:
             change(g)
+        _write_reserve(g, vocabulary, fallback)
         written.append(_write(out / "valid" / f"{name}.json", _encode(g)))
     for name, change in INVALID.items():
         g = copy.deepcopy(backbone())
         g["graph_id"] = name.lower().replace("_", "-")
         change(g)
+        _write_reserve(g, vocabulary, fallback)
         written.append(_write(out / "invalid" / f"{name}.json", _encode(g)))
-    whole = json.dumps(backbone(), sort_keys=True, indent=2) + "\n"
+    g = backbone()
+    _write_reserve(g, vocabulary, fallback)
+    whole = json.dumps(g, sort_keys=True, indent=2) + "\n"
     half = whole[: len(whole) // 2].encode("utf-8")
     written.append(_write(out / "invalid" / f"{INVALID_JSON}.json", half))
     return written
+
+
+def _reserve(g: Graph, vocabulary: Vocabulary) -> int | None:
+    """The executor's reserve at START, or None for a graph it cannot build (an unknown node
+    type, no START, a dangling edge, ...)."""
+    data = copy.deepcopy(g)
+    data["budget"]["reserved_for_guaranteed"] = 0  # any integer: the reserve is computed
+    try:
+        return reserve_at_start(GraphModel.model_validate(data), vocabulary)
+    except ValidationError:
+        return None
+
+
+def _write_reserve(g: Graph, vocabulary: Vocabulary, fallback: int) -> None:
+    """V7-13: the builder writes the reserve at START. A graph without one (which B5 cannot
+    check either) keeps the backbone's."""
+    if g["budget"]["reserved_for_guaranteed"] is COMPUTED:
+        reserve = _reserve(g, vocabulary)
+        g["budget"]["reserved_for_guaranteed"] = fallback if reserve is None else reserve
 
 
 def _write(path: Path, data: bytes) -> Path:

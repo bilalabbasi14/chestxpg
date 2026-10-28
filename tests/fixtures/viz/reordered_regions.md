@@ -2,11 +2,11 @@
 
 - `graph_id`: reordered-regions
 - `parent_id`: none
-- graph sha256: d7562f150053d98e31d3fbdef7fd7a446b7f330a19ef84a059095305f9fccaf5
+- graph sha256: 2ab44a728679978100b65405fec0ffb8b4dc5fa84f152fcb6a379945954c7ad5
 - `schema_version`: 1.1
 - `vocabulary_version`: fixture-validator-vocab 0.0.1-fixture
 - `vocabulary_sha256`: 95c279a0df3e56f2d57e73798a9f059c9fe1164528cda19c2bf8624ce43112bf
-- budget: `max_calls` 40, `reserved_for_guaranteed` 12
+- budget: `max_calls` 40, `reserved_for_guaranteed` 13
 - cycle policy: `allow_cycles` true, `max_revisits_per_node` 1
 - coverage list: lung&#95;right, lung&#95;left, pleura, heart
 

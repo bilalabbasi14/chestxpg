@@ -378,9 +378,11 @@ class Attempt:
             )
         return admissible
 
-    def _controller_budget(self) -> int:
-        """§5.1 "State -> controller: budget": the calls not held for guaranteed steps."""
-        return self.calls_remaining() - self._decide_reserve
+    def _controller_budget(self, node: Node) -> int:
+        """§5.1 "State -> controller: budget": the calls not held for guaranteed steps, after
+        this DECIDE node's own guidance and controller calls (v0.7.1 CC-6). Admission counts
+        the same calls as its overhead (`_admissible_options`)."""
+        return self.calls_remaining() - self._decide_reserve - self.view.cost[node.id]
 
     def _decide(self, node: Node) -> str:
         step = self._step()
@@ -478,7 +480,7 @@ class Attempt:
             template_id=d.CONTROLLER_TEMPLATE_ID,
             state_summary=summary,
             advice=advice,
-            calls_remaining=max(self._controller_budget(), 0),
+            calls_remaining=max(self._controller_budget(node), 0),
             decoding=d.DECODING,
         )
         c_hash = _hash(c_ctx.model_dump_json() + repr(admissible))

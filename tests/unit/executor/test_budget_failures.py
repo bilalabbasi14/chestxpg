@@ -119,10 +119,6 @@ def test_budget_floor_names_the_refused_trigger_target(vocab: Vocabulary) -> Non
     assert (floor.node_id, floor.targets) == ("assess_lung_right", ["zoom_lung_right"])
 
 
-CC_6 = "B2.23: the controller's budget still includes the DECIDE node's own calls"
-
-
-@pytest.mark.xfail(strict=True, reason=CC_6)
 def test_controller_sees_the_non_reserved_budget_after_the_decide_calls(
     vocab: Vocabulary,
 ) -> None:
@@ -134,7 +130,6 @@ def test_controller_sees_the_non_reserved_budget_after_the_decide_calls(
     assert context.calls_remaining == (40 - 4) - 7 - 2
 
 
-@pytest.mark.xfail(strict=True, reason=CC_6)
 def test_failed_guidance_call_still_counts_in_the_controller_budget(vocab: Vocabulary) -> None:
     run = Run(vocab, runners=_fluid(), guidance=ScriptedGuidance([RuntimeError("down")]))
     (context, _) = run.controller.calls[0]

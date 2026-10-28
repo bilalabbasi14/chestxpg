@@ -237,6 +237,18 @@ def test_unparsable_writer_reply_falls_back_to_the_template(
     assert ran.causes == ["writer"]
 
 
+@pytest.mark.xfail(strict=True, reason="B2.21: Report has no source yet")
+def test_report_source_says_who_wrote_the_report(vocab: Vocabulary, graph: Graph) -> None:
+    state = _normal()
+    by_llm, _ = _write(vocab, graph, state, [sentences_reply(plan_report(state, vocab))])
+    fallback, _ = _write(vocab, graph, state, [UNPARSABLE])
+
+    assert by_llm.state.report is not None and by_llm.state.report.source == "writer"
+    assert fallback.state.report is not None and fallback.state.report.source == "template"
+    written = TemplateWriter(vocab).write(state).report
+    assert written is not None and written.source == "template"
+
+
 def test_template_writer_writes_the_plan_without_calls(vocab: Vocabulary) -> None:
     state = _normal()
     written = TemplateWriter(vocab).write(state)

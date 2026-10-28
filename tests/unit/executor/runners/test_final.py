@@ -5,7 +5,7 @@ import pytest
 from chestxpg.backends.scripted import ScriptedTextLLM, sentences_reply
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Assertion, RegionStatus, Side
-from chestxpg.executor.runners import plan_report, standard_runners
+from chestxpg.executor.runners import TemplateWriter, plan_report, standard_runners
 from chestxpg.executor.scripted import make_backends, plan_writer
 from chestxpg.graph import FinalCheckNode, Graph, NodeType
 from chestxpg.state import (
@@ -311,6 +311,37 @@ def test_template_without_a_report_to_check_is_checked(vocab: Vocabulary, graph:
     assert ran.codes == ["forced_template", "template_check_failed"]
     assert _fields(ran.state.report.final_check) == (True, True, False, True, True)  # type: ignore[union-attr]
     assert llm.requests == []
+
+
+B2_21 = "B2.21: a template report is still LLM-reviewed and regenerated"
+
+
+@pytest.mark.xfail(strict=True, reason=B2_21)
+def test_template_report_gets_the_code_checks_only(vocab: Vocabulary, graph: Graph) -> None:
+    """CC-1: the writer's template fallback reaches FINAL_CHECK as a template report: code
+    checks only, no LLM review, no regeneration; a failing check keeps it and is logged."""
+    state = TemplateWriter(vocab).write(_side_inconsistent())
+    plan = [s.text for s in plan_report(state, vocab)]
+    ran, llm = _check(vocab, graph, state, contradictions=[{"sentences": [0]}])
+
+    assert llm.requests == []
+    assert _texts(ran) == plan
+    assert ran.failures == [("template_check_failed", "contradiction")]
+    assert _fields(ran.state.report.final_check) == (True, True, False, True, True)  # type: ignore[union-attr]
+    assert ran.state.report.source == "template"  # type: ignore[union-attr]
+    assert len(ran.state.report_versions) == 1
+
+
+@pytest.mark.xfail(strict=True, reason=B2_21)
+def test_passing_template_report_records_its_results_without_calls(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    state = TemplateWriter(vocab).write(_normal())
+    ran, llm = _check(vocab, graph, state, "F4_two_regenerations")
+
+    assert llm.requests == []
+    assert ran.failures == []
+    assert _fields(ran.state.report.final_check) == (True, True, True, True, True)  # type: ignore[union-attr]
 
 
 def test_forced_template_writer_records_measured_results(vocab: Vocabulary) -> None:

@@ -2,12 +2,13 @@
 
 Blocked in `guidance` and `pitfalls`: numeric priors, study-ID patterns, presence or
 prevalence wording, co-occurrence rules between findings, finding terms of concepts that
-are not active, and (when DEV texts are given) an 8-token overlap with DEV reports. The
-§7.4 allowed-template whitelist is the refiner's (E5, M7) and is not enforced here.
+are not active, blockable terms of excluded and derived concepts (V7-9), and (when DEV texts
+are given) an 8-token overlap with DEV reports. The §7.4 allowed-template whitelist is
+dropped (v0.7.2 V72-3) and is not enforced here.
 """
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from chestxpg.enums import ConceptStatus
 from chestxpg.graph.models import Graph
@@ -28,13 +29,14 @@ def check_b8(
     graph: Graph, vocabulary: Vocabulary, dev_texts: Sequence[str] | None
 ) -> list[CheckFailure]:
     active_terms, blocked_terms = _terms(vocabulary)
+    blockable = _blockable(vocabulary)
     dev_grams = _ngrams_of(dev_texts or [])
     out: list[CheckFailure] = []
     for edge in graph.edges:
         for field, text in (("guidance", edge.guidance), ("pitfalls", edge.pitfalls)):
             if not text:
                 continue
-            for problem in lint_text(text, active_terms, blocked_terms, dev_grams):
+            for problem in lint_text(text, active_terms, blocked_terms, dev_grams, blockable):
                 out.append(
                     CheckFailure(
                         check=CheckId.B8,
@@ -50,8 +52,10 @@ def lint_text(
     active_terms: dict[str, str],
     blocked_terms: set[str],
     dev_grams: set[tuple[str, ...]],
+    blockable: Mapping[str, str] | None = None,
 ) -> Iterable[str]:
-    """Problems found in one edge text, one message per rule."""
+    """Problems found in one edge text, one message per rule. `blockable`: term -> concept
+    ID of the blockable terms to block (`_blockable`), the longest matching term named."""
     plain = _IDENTIFIER.sub(" ", text).lower()
 
     for pattern in r.NUMERIC_PRIOR_PATTERNS:
@@ -72,6 +76,9 @@ def lint_text(
             break
     if term := next((t for t in sorted(blocked_terms) if _has(plain, t)), None):
         yield f"finding term {term!r} is not an active concept display name or synonym"
+    longest_first = sorted((blockable or {}).items(), key=lambda item: (-len(item[0]), item[0]))
+    if hit := next(((t, c) for t, c in longest_first if _has(plain, t)), None):
+        yield f"term {hit[0]!r} of excluded or derived concept {hit[1]}"
     if dev_grams and _ngrams(_TOKEN.findall(text.lower())) & dev_grams:
         yield f"{r.DEV_OVERLAP_TOKENS}-token overlap with a DEV report"
 
@@ -89,6 +96,17 @@ def _terms(vocabulary: Vocabulary) -> tuple[dict[str, str], set[str]]:
         elif concept.status is not ConceptStatus.OTHER:
             other_terms |= terms
     return active, other_terms - set(active)
+
+
+def _blockable(vocabulary: Vocabulary) -> dict[str, str]:
+    """Blockable terms (lower case) -> concept ID, for excluded and derived concepts (V7-9).
+    Empty with vocabulary v0.1, which lists none."""
+    return {
+        term.lower(): concept_id
+        for concept_id in vocabulary.concept_ids()
+        if vocabulary.concept(concept_id).status in r.BLOCKABLE_STATUSES
+        for term in vocabulary.concept(concept_id).blockable_terms
+    }
 
 
 def _first_phrase(text: str, phrases: Iterable[str]) -> str | None:

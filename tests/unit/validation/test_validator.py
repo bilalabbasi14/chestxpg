@@ -378,10 +378,6 @@ def test_blocked_edge_text_fails_b8(
     assert failed_checks(_validate(_with_guidance(text), vocab, templates)) == {C.B8}
 
 
-BLOCKABLE = "B8 does not read blockable_terms yet"
-
-
-@pytest.mark.xfail(strict=True, reason=BLOCKABLE)
 @pytest.mark.parametrize(
     ("text", "term"),
     [
@@ -403,7 +399,6 @@ def test_blockable_term_of_an_excluded_or_derived_concept_fails_b8(
     assert any(repr(term) in f.message for f in failed), failed
 
 
-@pytest.mark.xfail(strict=True, reason=BLOCKABLE)
 def test_blockable_term_in_pitfalls_fails_b8(vocab: Vocabulary, templates: frozenset[str]) -> None:
     data = backbone_data()
     find_edge(data, *ZOOM_EDGE)["pitfalls"] = "Do not record nothing found for a hedged read."

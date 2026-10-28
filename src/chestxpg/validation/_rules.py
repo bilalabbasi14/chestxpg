@@ -4,7 +4,7 @@ the spec leaves open carries a DRAFT marker; nothing else in `validation` hard-c
 
 import re
 
-from chestxpg.enums import Side
+from chestxpg.enums import ConceptStatus, Side
 from chestxpg.graph.models import NodeType
 
 # DRAFT(spec§3.4 B1): relation vocabulary. NEXT = unconditional successor; a DECIDE node has
@@ -136,6 +136,11 @@ COOCCURRENCE_CONNECTORS = (
     "accompanied", "along with", "alongside", "together", "when", "expect", "predicts",
     "correlates",
 )  # fmt: skip
+
+# Spec v0.7 §4.5 (V7-9): excluded and derived concepts are never written, so their
+# vocabulary `blockable_terms` are blocked in edge text (B8, the only control on edge text,
+# v0.7.2 V72-3) as in OTHER text.
+BLOCKABLE_STATUSES = frozenset({ConceptStatus.EXCLUDED, ConceptStatus.DERIVED})
 
 # DRAFT(spec§7.4): DEV overlap. Any shared run of this many tokens with a DEV report text
 # (only when `dev_texts` is given; the repo holds no data).

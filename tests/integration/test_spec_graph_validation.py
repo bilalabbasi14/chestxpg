@@ -15,10 +15,8 @@ pytestmark = pytest.mark.integrity
 
 SPEC_EXAMPLE = FIXTURES_DIR / "graphs" / "valid" / "spec_3_1_example.json"
 TEMPLATES = frozenset({"assess_region:pleura"})
-V7_3 = "B2.1: every node but END needs one NEXT edge (V7-3), not implemented yet"
 
 
-@pytest.mark.xfail(strict=True, reason=V7_3)
 def test_spec_example_is_reported_invalid_with_the_expected_checks() -> None:
     result = validate_file(SPEC_EXAMPLE, load_vocabulary(SPEC_VOCAB_PATH), TEMPLATES)
 
@@ -29,7 +27,6 @@ def test_spec_example_is_reported_invalid_with_the_expected_checks() -> None:
     assert not result.ok
 
 
-@pytest.mark.xfail(strict=True, reason=V7_3)
 def test_spec_example_fails_b7_without_its_template() -> None:
     result = validate_file(SPEC_EXAMPLE, load_vocabulary(SPEC_VOCAB_PATH), frozenset())
 

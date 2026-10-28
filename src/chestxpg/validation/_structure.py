@@ -37,9 +37,10 @@ def _edge_loc(edge: Edge) -> str:
 
 
 def check_b1(graph: Graph, topo: Topology) -> list[CheckFailure]:
-    """Identifiers from fixed sets: relations (with their rules), operations, inputs, crops,
-    probe k and verifier variants. Node types are fixed by the schema; template IDs are B7;
-    final-check variants are I4."""
+    """Identifiers from fixed sets: relations (with their rules and one NEXT edge per node),
+    operations, inputs, crops, probe k and verifier variants; ASSESS_REGION `max_calls`
+    (V7-3). Node types are fixed by the schema; template IDs are B7; final-check variants
+    are I4."""
     out: list[CheckFailure] = []
     for edge in graph.edges:
         loc = _edge_loc(edge)
@@ -103,6 +104,15 @@ def check_b1(graph: Graph, topo: Topology) -> list[CheckFailure]:
                 out.append(
                     CheckFailure(check=C.B1, message=f"unknown input {node.input!r}", location=loc)
                 )
+            if node.max_calls != r.ASSESS_MAX_CALLS:
+                out.append(
+                    CheckFailure(
+                        check=C.B1,
+                        message=f"ASSESS_REGION max_calls={node.max_calls}, must be "
+                        f"{r.ASSESS_MAX_CALLS} (one call and one stricter retry)",
+                        location=loc,
+                    )
+                )
         elif isinstance(node, ZoomNode) and node.crop not in r.CROP_NAMES:
             out.append(
                 CheckFailure(check=C.B1, message=f"unknown crop {node.crop!r}", location=loc)
@@ -127,21 +137,25 @@ def _next_targets(graph: Graph, node_id: str) -> list[str]:
 
 
 def _next_edge_rules(graph: Graph, topo: Topology) -> list[CheckFailure]:
-    """Decision 0009 amendment: a DECIDE node has exactly one NEXT edge (`proceed`); a
-    triggered check is a side trip, so its target's only out-edge is NEXT back to where the
-    triggering ASSESS_REGION node continues."""
+    """V7-3: every node except END has exactly one NEXT edge, the step the executor takes
+    next (for DECIDE, its `proceed`; decision 0009 amendment). A triggered check is a side
+    trip, so its target's only out-edge is NEXT back to where the triggering ASSESS_REGION
+    node continues."""
     out: list[CheckFailure] = []
     for node in graph.nodes:
-        if node.type is NodeType.DECIDE:
-            nexts = _next_targets(graph, node.id)
-            if len(nexts) != 1:
-                out.append(
-                    CheckFailure(
-                        check=C.B1,
-                        message=f"DECIDE needs exactly one NEXT edge (proceed), has {len(nexts)}",
-                        location=node_location(node.id),
-                    )
+        if node.type is NodeType.END:
+            continue
+        nexts = _next_targets(graph, node.id)
+        if len(nexts) != 1:
+            role = " (proceed)" if node.type is NodeType.DECIDE else ""
+            out.append(
+                CheckFailure(
+                    check=C.B1,
+                    message=f"{node.type.value} needs exactly one NEXT edge{role}, "
+                    f"has {len(nexts)}",
+                    location=node_location(node.id),
                 )
+            )
     for edge in graph.edges:
         if edge.relation != r.TRIGGERS or edge.target not in topo.nodes:
             continue
@@ -328,8 +342,9 @@ def _source_node_literals(condition: str) -> list[str]:
 
 
 def check_b7(graph: Graph, vocabulary: Vocabulary, template_ids: Set[str]) -> list[CheckFailure]:
-    """Every ASSESS_REGION (covers, input) has a template, the schema ID matches its covers,
-    and the vocabulary can generate its output schema (incl. the side-crop variant)."""
+    """Every ASSESS_REGION (covers, input) has a template, which names the node's own covers
+    and input (V7-3); the schema ID matches its covers, and the vocabulary can generate its
+    output schema (incl. the side-crop variant)."""
     out: list[CheckFailure] = []
     for node in graph.nodes:
         if not isinstance(node, AssessRegionNode):
@@ -340,6 +355,16 @@ def check_b7(graph: Graph, vocabulary: Vocabulary, template_ids: Set[str]) -> li
                 CheckFailure(
                     check=C.B7,
                     message=f"template {node.prompt_template!r} not in the library",
+                    location=loc,
+                )
+            )
+        own = _own_template(node)
+        if own is not None and node.prompt_template != own:
+            out.append(
+                CheckFailure(
+                    check=C.B7,
+                    message=f"template {node.prompt_template!r} does not name the node's covers "
+                    f"and input, expected {own!r}",
                     location=loc,
                 )
             )
@@ -366,6 +391,16 @@ def check_b7(graph: Graph, vocabulary: Vocabulary, template_ids: Set[str]) -> li
                 )
             )
     return out
+
+
+def _own_template(node: AssessRegionNode) -> str | None:
+    """assess_region:<covers joined by +>[:crop_<side>] (§3.4 B7), or None for an unknown
+    input (reported by B1)."""
+    if node.input not in r.INPUT_CROP_SIDES:
+        return None
+    side = r.INPUT_CROP_SIDES[node.input]
+    crop = "" if side is None else r.CROP_TEMPLATE_SUFFIX + side.value
+    return r.ASSESS_TEMPLATE_PREFIX + r.COVERS_SEPARATOR.join(node.covers) + crop
 
 
 # -- B9 ------------------------------------------------------------------------------

@@ -10,6 +10,7 @@ from chestxpg.state import OTHER_CONCEPT_ID
 from chestxpg.state.models import (
     EvidenceEntry,
     RegionState,
+    Report,
     ReportSentence,
     SentenceKind,
     State,
@@ -160,6 +161,16 @@ def test_sentence_region_rule_holds_on_assignment() -> None:
     with pytest.raises(ValidationError):
         sentence.region = None
     assert sentence.region == REGION
+
+
+@pytest.mark.xfail(strict=True, reason="B2.21: Report has no source yet")
+def test_report_source_is_the_writer_unless_the_code_template_wrote_it() -> None:
+    """CC-1: a report written by the code template is marked, so the final check can
+    give it the code checks only."""
+    assert Report(text="", version=1).source == "writer"
+    assert Report(text="", version=1, source="template").source == "template"
+    with pytest.raises(ValidationError):
+        Report(text="", version=1, source="model")
 
 
 def test_arm_f_requires_run() -> None:

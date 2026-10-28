@@ -117,6 +117,7 @@ class Study:
         runners: NodeRunners | None = None,
         tracer: Tracer | None = None,
         study_id: str = "study",
+        writer: list[Any] | None = None,
         **reads: Any,
     ) -> None:
         scripts: dict[str, list] = {"quality_v1": [QUALITY]}
@@ -127,7 +128,7 @@ class Study:
         if zoom is not None:
             scripts["zoom:AIR_LEAK"] = zoom
         self.vlm = ScriptedVLM(scripts)
-        self.text_llm = ScriptedTextLLM({TextLLMRole.REPORT_WRITER: [plan_writer(VOCAB)]})
+        self.text_llm = ScriptedTextLLM({TextLLMRole.REPORT_WRITER: writer or [plan_writer(VOCAB)]})
         self.tracer: Tracer = tracer if tracer is not None else StepRecordingTracer()
         self.state: State = execute(
             _graph(cap),
@@ -294,6 +295,24 @@ def test_zoom_support_on_an_indeterminate_entry() -> None:
     )
     assert "Possible right air leak." in study.texts  # V1: a disagreeing read hedges
     assert "No air leak." not in study.texts
+
+
+@pytest.mark.xfail(strict=True, reason="B2.21: a template report is still LLM-reviewed")
+def test_unusable_writer_reply_gives_a_template_report_checked_without_the_llm() -> None:
+    """CC-1: the writer's template fallback is checked by FINAL_CHECK with the code checks
+    only: no LLM review, no regeneration."""
+    study = Study(writer=[UNPARSABLE])
+    report = study.state.report
+    assert report is not None
+
+    assert study.texts == NEGATIVES
+    assert report.source == "template"
+    assert study.text_llm.calls(TextLLMRole.FINAL_CHECK) == []
+    assert len(study.text_llm.calls(TextLLMRole.REPORT_WRITER)) == 1
+    assert [(f.code.value, f.cause) for f in study.state.failures] == [
+        ("forced_template", "writer")
+    ]
+    assert report.final_check.traceability is True and report.final_check.contradiction is True
 
 
 def test_budget_exhaustion_uses_the_forced_template() -> None:

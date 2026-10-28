@@ -307,6 +307,12 @@ def i4_variant_without_required_checks(g: Graph) -> None:
     find(g, "final")["variant"] = "F5_flag_only_no_provenance"
 
 
+def i4_removed_variant_f3(g: Graph) -> None:
+    """F3 (F1 without the laterality check) is removed from the whitelist: it behaved
+    exactly like F1 (V7-5)."""
+    find(g, "final")["variant"] = "F3_no_laterality"
+
+
 def b1_unknown_relation(g: Graph) -> None:
     """Relation not in NEXT / TRIGGERS / OPTION."""
     edge_of(g, "verify", "generate")["relation"] = "FOLLOWS"
@@ -544,6 +550,7 @@ INVALID: dict[str, Change] = {
     "I3_writer_given_image": i3_writer_given_image,
     "I4_final_check_deleted": i4_final_check_deleted,
     "I4_variant_without_required_checks": i4_variant_without_required_checks,
+    "I4_removed_variant_f3": i4_removed_variant_f3,
     "B1_unknown_relation": b1_unknown_relation,
     "B1_unknown_verifier_variant": b1_unknown_verifier_variant,
     "B1_unknown_operation": b1_unknown_operation,

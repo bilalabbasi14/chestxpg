@@ -81,6 +81,20 @@ def test_failure_locations_name_the_node_or_edge(
     assert (C.B1, "edge:verify->generate") in locations
 
 
+@pytest.mark.xfail(strict=True, reason="B2.6: F3 is still whitelisted")
+@pytest.mark.parametrize("variant", ["F3", "F3_no_laterality"])
+def test_removed_variant_f3_fails_i4(
+    vocab: Vocabulary, templates: frozenset[str], variant: str
+) -> None:
+    """V7-5: F3 behaved exactly like F1, so it is not in the whitelist (F1, F2, F4)."""
+    data = backbone_data()
+    find_node(data, "final")["variant"] = variant
+
+    failed = _validate(data, vocab, templates).failed
+    assert [(f.check, f.location) for f in failed] == [(C.I4, "node:final")]
+    assert "F1, F2, F4" in failed[0].message
+
+
 def test_i3_cannot_fire_for_a_model_valid_graph(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
@@ -101,12 +115,11 @@ def test_i3_cannot_fire_for_a_model_valid_graph(
     [
         (lambda d: None, 22),
         (lambda d: find_node(d, "final").update(variant="F2_flag_only"), 20),
-        (lambda d: find_node(d, "final").update(variant="F3_no_laterality"), 22),
         (lambda d: find_node(d, "final").update(variant="F4_two_regenerations"), 24),
         (lambda d: find_node(d, "probe_pleura").update(k=5), 24),
         (lambda d: find_node(d, "assess_heart").update(max_calls=4), 24),
     ],
-    ids=["backbone-F1", "F2", "F3", "F4", "probe-k5", "assess-max-calls-4"],
+    ids=["backbone-F1", "F2", "F4", "probe-k5", "assess-max-calls-4"],
 )
 def test_call_cap_boundary_is_the_worst_case_walk(
     vocab: Vocabulary, templates: frozenset[str], edit: Any, worst: int

@@ -1,4 +1,5 @@
-"""FINAL_CHECK runner, variants F1-F4 (spec §5.5; R3; decision 0010 answers 3 and 4)."""
+"""FINAL_CHECK runner, variants F1, F2, F4 (spec v0.7 §5.5, F3 removed by V7-5; R3;
+decision 0010 answers 3 and 4)."""
 
 import pytest
 
@@ -22,7 +23,7 @@ from tests.unit.executor.runners.test_writer import _normal
 
 A = Assertion
 F = SentenceKind.FINDING
-WORST = {"F1": 3, "F2": 1, "F3": 3, "F4": 5}  # decision 0009 cost table
+WORST = {"F1": 3, "F2": 1, "F4": 5}  # decision 0009 cost table
 ALL_ASSESSED = {r: RegionStatus.ASSESSED for r in ["lung_right", "lung_left", "pleura", "heart"]}
 
 
@@ -135,7 +136,7 @@ def test_untraced_sentence_is_regenerated(vocab: Vocabulary, graph: Graph) -> No
 
 @pytest.mark.parametrize(
     ("variant", "regenerations"),
-    [("F1_full", 1), ("F3_no_laterality", 1), ("F4_two_regenerations", 2)],
+    [("F1_full", 1), ("F4_two_regenerations", 2)],
 )
 def test_still_untraced_after_the_variants_limit_uses_the_template(
     vocab: Vocabulary, graph: Graph, variant: str, regenerations: int
@@ -156,15 +157,6 @@ def test_f2_removes_failing_sentences_without_regenerating(vocab: Vocabulary, gr
     assert llm.calls(TextLLMRole.REPORT_WRITER) == []
     assert _texts(ran) == []
     assert ran.state.report.final_check.traceability is False  # type: ignore[union-attr]
-
-
-def test_f3_has_no_laterality_check(vocab: Vocabulary, graph: Graph) -> None:
-    state = _normal()
-    ran, _ = _check(
-        vocab, graph, _with_report(state, *plan_report(state, vocab)), "F3_no_laterality"
-    )
-
-    assert ran.state.report.final_check.laterality is None  # type: ignore[union-attr]
 
 
 @pytest.mark.parametrize(
@@ -272,22 +264,15 @@ def test_template_failing_a_check_is_kept_and_logged(vocab: Vocabulary, graph: G
     assert len(llm.calls(TextLLMRole.FINAL_CHECK)) == 2  # the template is never LLM-reviewed
 
 
-@pytest.mark.parametrize(
-    ("variant", "laterality"),
-    [
-        ("F1_full", True),
-        ("F3_no_laterality", None),
-        ("F4_two_regenerations", True),
-    ],
-)
+@pytest.mark.parametrize("variant", ["F1_full", "F4_two_regenerations"])
 def test_passing_template_records_the_measured_results(
-    vocab: Vocabulary, graph: Graph, variant: str, laterality: bool | None
+    vocab: Vocabulary, graph: Graph, variant: str
 ) -> None:
     state, bad = _untraced_state(vocab)
     ran, _ = _check(vocab, graph, state, variant, writer=[sentences_reply([bad])])
 
     assert ran.codes == ["forced_template"]
-    assert _fields(ran.state.report.final_check) == (True, True, True, laterality, True)  # type: ignore[union-attr]
+    assert _fields(ran.state.report.final_check) == (True, True, True, True, True)  # type: ignore[union-attr]
 
 
 def test_template_after_an_unusable_regeneration_is_checked(

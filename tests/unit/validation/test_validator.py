@@ -378,6 +378,52 @@ def test_blocked_edge_text_fails_b8(
     assert failed_checks(_validate(_with_guidance(text), vocab, templates)) == {C.B8}
 
 
+BLOCKABLE = "B8 does not read blockable_terms yet"
+
+
+@pytest.mark.xfail(strict=True, reason=BLOCKABLE)
+@pytest.mark.parametrize(
+    ("text", "term"),
+    [
+        ("Re-examine the right lung for infection on the right crop.", "infection"),
+        ("Re-examine the right lung for chest infection.", "chest infection"),
+        ("If the right lung read is unremarkable, proceed.", "unremarkable"),
+        ("Record No finding only after every region is read.", "no finding"),
+    ],
+)
+def test_blockable_term_of_an_excluded_or_derived_concept_fails_b8(
+    vocab: Vocabulary, templates: frozenset[str], text: str, term: str
+) -> None:
+    """V7-9, V72-3: excluded and derived concepts are never written, and the linter is the
+    only control on edge text, so their blockable terms are blocked there too (any case,
+    as a whole word or phrase)."""
+    failed = _validate(_with_guidance(text), vocab, templates).failed
+
+    assert {f.check for f in failed} == {C.B8}
+    assert any(repr(term) in f.message for f in failed), failed
+
+
+@pytest.mark.xfail(strict=True, reason=BLOCKABLE)
+def test_blockable_term_in_pitfalls_fails_b8(vocab: Vocabulary, templates: frozenset[str]) -> None:
+    data = backbone_data()
+    find_edge(data, *ZOOM_EDGE)["pitfalls"] = "Do not record nothing found for a hedged read."
+
+    assert failed_checks(_validate(data, vocab, templates)) == {C.B8}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Re-examine the right lung for infectious-looking air leak.",  # inside another word
+        "Do not change the side unless an independent source agrees.",  # "no" is not a term
+    ],
+)
+def test_blockable_terms_match_whole_words_only(
+    vocab: Vocabulary, templates: frozenset[str], text: str
+) -> None:
+    assert C.B8 not in failed_checks(_validate(_with_guidance(text), vocab, templates))
+
+
 def test_pitfalls_text_is_linted_too(vocab: Vocabulary, templates: frozenset[str]) -> None:
     data = backbone_data()
     find_edge(data, *ZOOM_EDGE)["pitfalls"] = "Air leak is usually present here."

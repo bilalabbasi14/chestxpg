@@ -228,7 +228,7 @@ def test_yes_no_only_for_asked_pertinent_negatives(
     [
         ("region_right", "GAMMA", {"right"}),
         ("region_left", "GAMMA", {"left"}),
-        # more than one side left: n/a ("not specified") is allowed too (0004 amendment)
+        # more than one side left: the vocabulary lists n/a ("not specified"), as v0.2 does
         ("region_mixed", "GAMMA", {"right", "left", "bilateral", "n/a"}),
         ("region_mixed", "DELTA", {"left", "bilateral", "n/a"}),
         ("region_none", "EPSILON", {"n/a"}),
@@ -253,13 +253,34 @@ def test_zone_values_from_concept(vocab: Vocabulary) -> None:
 
 @pytest.mark.integrity
 def test_zone_na_allowed_for_every_zone_applicable_concept(vocab: Vocabulary) -> None:
-    """0004 amendment: the VLM may leave the zone unspecified instead of guessing it."""
+    """The VLM may leave the zone unspecified instead of guessing it: the vocabulary lists
+    n/a in every zone list (as v0.2 does, C1)."""
     schema = _schema(vocab, "region_right", "region_left")
     alpha = next(c for c in _fixture_concepts() if c["id"] == "ALPHA")
-    assert "n/a" not in alpha["zone"]["values"]  # so only the override can allow n/a
+    assert "n/a" in alpha["zone"]["values"]
 
     assert _valid(schema, _output([_finding("region_right", "ALPHA", zone="n/a")]))
     assert _valid(schema, _output([_finding("region_left", "ALPHA", side="left", zone="n/a")]))
+
+
+@pytest.mark.xfail(strict=True, reason="the generator still adds n/a until vocabulary v0.2")
+def test_generator_adds_no_na_the_vocabulary_does_not_list() -> None:
+    """Vocabulary v0.2 lists n/a (C1), so the generator's interim override is gone: a side or
+    zone list without n/a gives an enum without it."""
+    data: dict[str, Any] = yaml.safe_load(VALID_MINIMAL.read_text(encoding="utf-8"))
+    data["regions"]["region_mixed"]["sides_allowed"].remove("n/a")
+    for concept in data["concepts"]:
+        if concept["id"] in ("ALPHA", "GAMMA"):
+            concept["side"]["values"].remove("n/a")
+        if concept["id"] == "ALPHA":
+            concept["zone"]["values"].remove("n/a")
+    vocab = Vocabulary(data)
+
+    mixed = _schema(vocab, "region_mixed")
+    assert not _valid(mixed, _output([_finding("region_mixed", "GAMMA", side="n/a")]))
+    assert _valid(mixed, _output([_finding("region_mixed", "GAMMA", side="bilateral")]))
+    right = _schema(vocab, "region_right")
+    assert not _valid(right, _output([_finding("region_right", "ALPHA", zone="n/a")]))
 
 
 def _fixture_concepts() -> list[dict[str, Any]]:

@@ -2,10 +2,10 @@
 
 - `graph_id`: decide-zoom-record-loop
 - `parent_id`: none
-- graph sha256: c480d92a432e5c44c78ca36adfa4900e311c1de23cb4fd65e396594850f467ce
+- graph sha256: 4701289141cddd094b9853cf87fde234c9400c140a88aef1fb1eef1ba1ba2c27
 - `schema_version`: 1.1
 - `vocabulary_version`: fixture-validator-vocab 0.0.1-fixture
-- `vocabulary_sha256`: 617c43f9cb41406a937c6b347e6d11fd41e2c24b43eb06dda0bf5d6f3aed8f28
+- `vocabulary_sha256`: 0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b
 - budget: `max_calls` 40, `reserved_for_guaranteed` 13
 - cycle policy: `allow_cycles` true, `max_revisits_per_node` 1
 - coverage list: lung&#95;right, lung&#95;left, pleura, heart

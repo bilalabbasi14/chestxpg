@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from chestxpg.vocab import Vocabulary, VocabularyError, load_vocabulary
-from tests.conftest import SPEC_VOCAB_PATH
+from tests.conftest import SPEC_DIR
 from tests.unit.vocab.conftest import VALID_MINIMAL, VOCAB_FIXTURES
 
 VALIDATOR_VOCAB = VOCAB_FIXTURES / "validator.yaml"
@@ -58,9 +58,10 @@ def test_a_field_that_is_not_a_list_is_a_structure_problem(field: str) -> None:
 
 
 @pytest.mark.integrity
-def test_spec_vocabulary_v0_1_has_no_terms_yet() -> None:
-    """The real terms (PNEUMONIA, NO_FINDING) arrive with vocabulary v0.2 (B2.8 part b)."""
-    vocab = load_vocabulary(SPEC_VOCAB_PATH)
+def test_vocabulary_v0_1_has_no_terms() -> None:
+    """v0.1, kept in docs/spec next to v0.2, lists neither field and still loads; the real
+    terms (PNEUMONIA, NO_FINDING) are in v0.2."""
+    vocab = load_vocabulary(SPEC_DIR / "vocab_v0.1.yaml")
 
     assert vocab.negation_cues() == []
     assert all(vocab.concept(c).blockable_terms == [] for c in vocab.concept_ids())

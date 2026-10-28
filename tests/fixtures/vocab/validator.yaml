@@ -3,7 +3,8 @@
 # can be split into side crops), heart (no side). One concept of each inactive status; the
 # candidate has a display name and a synonym for the B8 non-active-term rule. The excluded and
 # derived concepts have blockable terms, and the file lists negation cues, for the OTHER
-# runtime checks (V7-9; the real terms arrive with vocabulary v0.2).
+# runtime checks (V7-9). As in vocabulary v0.2 (C1), `n/a` is listed in the active concepts'
+# side and zone lists and in the two-sided region's sides_allowed.
 
 metadata:
   vocabulary_id: fixture-validator-vocab
@@ -49,7 +50,7 @@ regions:
     limitation_sentence: "The left lung is not adequately assessed."
   pleura:
     display: "pleura"
-    sides_allowed: [right, left, bilateral]
+    sides_allowed: [right, left, bilateral, n/a]
     asks: [PLEURAL_FLUID, AIR_LEAK]
     limitation_sentence: "The pleural spaces are not adequately assessed."
   heart:
@@ -67,8 +68,8 @@ concepts:
     owner_region: lung_right
     secondary_regions: [lung_left]
     assertions: [present_definite, present_probable, indeterminate, absent]
-    side: {applicable: true, values: [right, left, bilateral]}
-    zone: {applicable: true, values: [upper, middle, lower]}
+    side: {applicable: true, values: [right, left, bilateral, n/a]}
+    zone: {applicable: true, values: [upper, middle, lower, n/a]}
     pertinent_negative: {value: false}
     chexpert_label: "Label A"
 
@@ -80,7 +81,7 @@ concepts:
     owner_region: pleura
     secondary_regions: [lung_right, lung_left]
     assertions: [present_definite, present_probable, indeterminate, absent]
-    side: {applicable: true, values: [right, left, bilateral]}
+    side: {applicable: true, values: [right, left, bilateral, n/a]}
     zone: {applicable: true, values: [upper, lower, n/a]}
     pertinent_negative: {value: true}
     chexpert_label: "Label B"
@@ -93,7 +94,7 @@ concepts:
     owner_region: pleura
     secondary_regions: []
     assertions: [present_definite, present_probable, indeterminate, absent]
-    side: {applicable: true, values: [right, left, bilateral]}
+    side: {applicable: true, values: [right, left, bilateral, n/a]}
     zone: {applicable: false}
     pertinent_negative: {value: true}
     chexpert_label: "Label C"

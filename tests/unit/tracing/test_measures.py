@@ -489,10 +489,6 @@ def _refused(step: int, node_id: str, *targets: str) -> FailureRecord:
     )
 
 
-B2_17_TARGETS = "B2.17: budget_floor does not name its targets yet"
-
-
-@pytest.mark.xfail(strict=True, reason=B2_17_TARGETS)
 def test_budget_floor_per_trigger_edge_and_decide_visits(tmp_path: Path) -> None:
     """Per TRIGGERS edge (triggering node -> refused target), per decision node, and the
     DECIDE visits of the final attempts, so per-visit rates can be computed."""

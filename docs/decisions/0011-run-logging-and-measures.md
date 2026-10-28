@@ -252,7 +252,9 @@ otherwise):
 | `guidance_call_rate` | decision records with a guidance call (`guidance_input_hash` set: more than `proceed` admissible) / decision records (DECIDE visits, every attempt) |
 | `guidance_calls_per_study` | per study, its guidance calls (from the decision log, every attempt, so failed attempts count, §9.3); n, total, mean, median, max over the group's studies |
 | `failures_by_node` | per node and failure code, for codes that occur at the node: total, mean per study, studies with ≥ 1 / studies (as `failures_by_code`). Failures with no node (`system_fail` after a rerun) are keyed `(study level)` |
-| `budget_floor_by_decision_node` | per DECIDE node with a decision record in the group, zeros included: its `budget_floor` records, counted as above. At most one per DECIDE visit (§5.2) |
+| `budget_floor_by_decision_node` | per DECIDE node with a decision record in the group, zeros included: its `budget_floor` records, counted as above. One per refused DECIDE visit (§5.2), so total / `decide_visits` is the per-visit rate |
+| `decide_visits` | per DECIDE node with a decision record in the group: its visits in the final states' paths (the attempts whose failures the states hold) |
+| `budget_floor_by_trigger` | per TRIGGERS edge, keyed `<triggering node> -> <refused target>`: `budget_floor` records at nodes that are not DECIDE nodes, one per name in `FailureRecord.targets` (decision 0007 amendment of 2026-10-28), counted as above; edges refused at least once only |
 | `template_check_failed` | studies with ≥ 1 `template_check_failed` / studies with ≥ 1 `forced_template` |
 | `template_check_failed_by_check` | per `FinalCheckResult` check, zeros included: `template_check_failed` records naming it (their `detail` lists the failing checks, comma-separated) |
 | `side_inconsistency` | studies with ≥ 1 (concept, OTHER text) whose findings include `bilateral` from one region and right or left from another region / studies |
@@ -269,11 +271,10 @@ otherwise):
 - `summary.md` gains one row per new value; the reviewer app shows them in its failures,
   conflicts and guidance groups (decision 0013 amendment of 2026-10-28).
 
-**Not covered (open): `budget_floor` per trigger.** A trigger refused at the reserve is
-logged at its triggering node, with the trigger's target only in the free-text `detail`.
-`failures_by_node` counts it per triggering node; counting it per TRIGGERS edge needs the
-target in a structured field of `FailureRecord` (a state-module change) or a detail format
-shared between the executor and tracing. To be decided.
+- **`budget_floor` per trigger** reads the refused target from `FailureRecord.targets`.
+  Records without it (logs written before the field) still count in `failures_by_node`,
+  per triggering node, but not per edge.
 
-**Tests:** `tests/unit/tracing/test_measures.py` (each new measure on hand-built logs; the
-Markdown rows).
+**Tests:** `tests/unit/tracing/test_measures.py` (each new measure on hand-built logs,
+including two refused triggers of one node, a DECIDE visit refusing two options and a
+revisited DECIDE node; the Markdown rows).

@@ -745,6 +745,10 @@ export interface components {
             budget_floor_by_decision_node: {
                 [key: string]: components["schemas"]["CodeCount"];
             };
+            /** Budget Floor By Trigger */
+            budget_floor_by_trigger: {
+                [key: string]: components["schemas"]["CodeCount"];
+            };
             calls_per_study: components["schemas"]["Stats"];
             certainty_mismatch: components["schemas"]["CodeCount"];
             /** Conflicts Advisory */
@@ -754,6 +758,10 @@ export interface components {
             /** Conflicts Handled */
             conflicts_handled: {
                 [key: string]: components["schemas"]["ConflictCount"];
+            };
+            /** Decide Visits */
+            decide_visits: {
+                [key: string]: number;
             };
             discarded_advice: components["schemas"]["Rate"];
             /** Failures By Code */

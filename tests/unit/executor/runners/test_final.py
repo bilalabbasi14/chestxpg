@@ -195,7 +195,6 @@ def _other(entry_id: str, text: str, side: Side) -> EvidenceEntry:
     return entry(entry_id, "OTHER", A.PRESENT_DEFINITE, "pleura", side, other_text=text)
 
 
-@pytest.mark.xfail(strict=True, reason="B2.22: rule (b) groups OTHER by concept only")
 def test_rule_b_tells_different_other_findings_apart(vocab: Vocabulary, graph: Graph) -> None:
     """CC-2 (B2.22): rule (b) is keyed by (concept, OTHER text), as the writer groups."""
     state = state_with(

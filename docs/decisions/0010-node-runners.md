@@ -279,3 +279,23 @@ several schema IDs.
   in `merge_bilateral`.
 - **Out of scope:** real models and prompt text, JSONL tracing, arms A/B, and the outcome
   contradiction detector, which must differ from the in-pipeline one (§5.5).
+
+## Amendments
+
+### 2026-10-28 — Contradiction rule (b) keyed by (concept, OTHER text)
+**Problem.** Rule (b) ("one concept written both one-sided and bilateral") grouped finding
+sentences by concept only. Two different OTHER findings, one right and one bilateral (e.g.
+"There is right rib notch." and "There is bilateral skin fold."), were flagged as a
+contradiction, which cost a regeneration and then forced the template, whose report the
+same rule flags again.
+
+**Decision** (spec v0.7.1 CC-2, B2.22; `runners/_final.py::_Checks._contradictions`):
+- Rule (b) groups by **(concept, OTHER text)**, the key the writer groups findings by
+  (`finding_groups`). Different OTHER texts are different findings; the same OTHER text
+  written right and bilateral is still a contradiction.
+- Rules (a) and (c) are unchanged: negatives exist only for active concepts, so (a) still
+  matches a negated concept against every finding sentence of that concept.
+- The `DRAFT(spec§5.5)` marker on the rules stays.
+
+**Tests:** `tests/unit/executor/runners/test_final.py` (different OTHER texts pass; one OTHER
+text right and bilateral still fails rule (b)).

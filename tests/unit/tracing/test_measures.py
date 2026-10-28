@@ -426,10 +426,7 @@ def test_wall_clock_per_study_over_studies_that_logged_it(tmp_path: Path) -> Non
 # guidance calls, failures per node and decision node (B2.17)
 # ---------------------------------------------------------------------------
 
-B2_17 = "B2.17: measures not implemented yet"
 
-
-@pytest.mark.xfail(strict=True, reason=B2_17)
 def test_guidance_call_rate_and_guidance_calls_per_study(run_dir: Path) -> None:
     """§10.2, §9.3: decisions with a guidance call / decisions (DECIDE visits); guidance
     calls per study, reported apart from all calls."""
@@ -441,7 +438,6 @@ def test_guidance_call_rate_and_guidance_calls_per_study(run_dir: Path) -> None:
     assert _group(_summarize(run_dir), "other-graph").guidance_call_rate.denominator == 0
 
 
-@pytest.mark.xfail(strict=True, reason=B2_17)
 def test_failures_by_node(run_dir: Path) -> None:
     a = _group(_summarize(run_dir), "backbone")
     by_node = {
@@ -463,7 +459,6 @@ def _floor(
     return FailureRecord(step=step, node_id=node_id, code=code, detail=detail)
 
 
-@pytest.mark.xfail(strict=True, reason=B2_17)
 def test_budget_floor_by_decision_node_and_study_level_failures(tmp_path: Path) -> None:
     s1, s2 = bare_state("S1"), bare_state("S2")
     s1.failures = [_floor(3, "decide_pleura"), _floor(1, "assess_pleura")]  # DECIDE; trigger
@@ -487,7 +482,6 @@ def test_budget_floor_by_decision_node_and_study_level_failures(tmp_path: Path) 
 # cross-region side inconsistency; template checks (B2.25)
 # ---------------------------------------------------------------------------
 
-B2_25 = "B2.25: measures not implemented yet"
 P = Assertion.PRESENT_DEFINITE
 
 
@@ -536,7 +530,6 @@ def _b2_25_run(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.mark.xfail(strict=True, reason=B2_25)
 def test_cross_region_side_inconsistency_per_study_and_per_concept(tmp_path: Path) -> None:
     """v0.7.1 §10.2 (CC-3): a (concept, OTHER text) whose present_*/indeterminate entries
     include `bilateral` from one region and a one-sided entry from another."""
@@ -549,7 +542,6 @@ def test_cross_region_side_inconsistency_per_study_and_per_concept(tmp_path: Pat
     }
 
 
-@pytest.mark.xfail(strict=True, reason=B2_25)
 def test_template_check_failed_rate_and_counts_by_check(tmp_path: Path) -> None:
     """v0.7.1 §10.2 (CC-1): studies with a failing template check / studies with a forced
     template; counts per check name, zeros included."""
@@ -565,7 +557,6 @@ def test_template_check_failed_rate_and_counts_by_check(tmp_path: Path) -> None:
     }
 
 
-@pytest.mark.xfail(strict=True, reason=f"{B2_17}; {B2_25}")
 def test_new_measures_are_in_the_markdown_summary(tmp_path: Path) -> None:
     path = _b2_25_run(tmp_path)
     _summarize(path)

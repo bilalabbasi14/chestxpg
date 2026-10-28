@@ -65,6 +65,71 @@
             "numerator": 2,
             "value": 1.0
           },
+          "budget_floor_by_decision_node": {
+            "decide_airway_mediastinum": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "decide_bones_soft_tissue": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "decide_devices": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "decide_heart": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "decide_lung_left": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "decide_lung_right": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
+            "decide_pleura": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            }
+          },
           "calls_per_study": {
             "max": 14.0,
             "mean": 12.8,
@@ -205,6 +270,7 @@
               "total": 0
             }
           },
+          "failures_by_node": {},
           "forced_template_by_cause": {
             "budget": {
               "per_study": 0.0,
@@ -249,6 +315,18 @@
             "median": null,
             "n": 0,
             "total": null
+          },
+          "guidance_call_rate": {
+            "denominator": 35,
+            "numerator": 2,
+            "value": 0.05714285714285714
+          },
+          "guidance_calls_per_study": {
+            "max": 1.0,
+            "mean": 0.4,
+            "median": 0.0,
+            "n": 5,
+            "total": 2.0
           },
           "key": {
             "arm": "D",
@@ -464,6 +542,12 @@
             "n": 5,
             "total": 47.0
           },
+          "side_inconsistency": {
+            "denominator": 5,
+            "numerator": 0,
+            "value": 0.0
+          },
+          "side_inconsistency_by_concept": {},
           "studies_with_other": {
             "denominator": 5,
             "numerator": 0,
@@ -479,6 +563,18 @@
             "missing": 0,
             "true": 1,
             "undetermined": 0
+          },
+          "template_check_failed": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "template_check_failed_by_check": {
+            "contradiction": 0,
+            "coverage": 0,
+            "laterality": 0,
+            "negative_provenance": 0,
+            "traceability": 0
           },
           "tokens_in_per_study": {
             "max": 140.0,

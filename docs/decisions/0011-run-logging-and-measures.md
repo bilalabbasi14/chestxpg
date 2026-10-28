@@ -237,3 +237,43 @@ separately from `latency_s`, which is the sum of call latencies.
 **Tests:** `tests/unit/executor/test_loop.py` (wall-clock over both attempts of a rerun),
 `tests/unit/tracing/test_measures.py` (the statistic over studies that logged it, and its
 summary row), `tests/integration/test_demo_run.py` (every demo study logs it).
+
+### 2026-10-28 — Guidance calls, failures per node, side inconsistency, template checks
+**Problem.** §10.2, §9.3 and §14 M2 (spec v0.7, B2.17) ask for a guidance-call rate, a
+separate guidance-call count, and `budget_floor` and failures per node, decision node and
+trigger. v0.7.1 §10.2 (B2.25) adds the cross-region side-inconsistency measure (CC-3) and
+the `template_check_failed` rate by check (CC-1).
+
+**Decision** (`tracing/measures.py`; new `GroupMeasures` fields, summary format unchanged
+otherwise):
+
+| Measure | Definition (numerator / denominator) |
+|---|---|
+| `guidance_call_rate` | decision records with a guidance call (`guidance_input_hash` set: more than `proceed` admissible) / decision records (DECIDE visits, every attempt) |
+| `guidance_calls_per_study` | per study, its guidance calls (from the decision log, every attempt, so failed attempts count, §9.3); n, total, mean, median, max over the group's studies |
+| `failures_by_node` | per node and failure code, for codes that occur at the node: total, mean per study, studies with ≥ 1 / studies (as `failures_by_code`). Failures with no node (`system_fail` after a rerun) are keyed `(study level)` |
+| `budget_floor_by_decision_node` | per DECIDE node with a decision record in the group, zeros included: its `budget_floor` records, counted as above. At most one per DECIDE visit (§5.2) |
+| `template_check_failed` | studies with ≥ 1 `template_check_failed` / studies with ≥ 1 `forced_template` |
+| `template_check_failed_by_check` | per `FinalCheckResult` check, zeros included: `template_check_failed` records naming it (their `detail` lists the failing checks, comma-separated) |
+| `side_inconsistency` | studies with ≥ 1 (concept, OTHER text) whose findings include `bilateral` from one region and right or left from another region / studies |
+| `side_inconsistency_by_concept` | the same, per concept (OTHER texts together under `OTHER`); concepts that occur only |
+
+- **Findings for the side measure** are the `present_*` and `indeterminate` entries the
+  writer writes: entries that are the source of a bilateral merge are left out (the merged
+  entry stands for them), and `absent` entries never count. A merge of the two lungs is
+  therefore not an inconsistency; a merged bilateral entry plus a one-sided entry from
+  another region is. One region recording both sides is not cross-region.
+- Failures come from the final state, so a recovered study counts its final attempt's
+  failures (as `failures_by_code`); guidance calls come from the decision log of every
+  attempt.
+- `summary.md` gains one row per new value; the reviewer app shows them in its failures,
+  conflicts and guidance groups (decision 0013 amendment of 2026-10-28).
+
+**Not covered (open): `budget_floor` per trigger.** A trigger refused at the reserve is
+logged at its triggering node, with the trigger's target only in the free-text `detail`.
+`failures_by_node` counts it per triggering node; counting it per TRIGGERS edge needs the
+target in a structured field of `FailureRecord` (a state-module change) or a detail format
+shared between the executor and tracing. To be decided.
+
+**Tests:** `tests/unit/tracing/test_measures.py` (each new measure on hand-built logs; the
+Markdown rows).

@@ -173,7 +173,6 @@ def test_report_source_is_the_writer_unless_the_code_template_wrote_it() -> None
         Report(text="", version=1, source="model")
 
 
-@pytest.mark.xfail(strict=True, reason="B2.17: FailureRecord has no targets yet")
 def test_failure_record_names_the_refused_targets() -> None:
     """B2.17: a budget_floor names the optional nodes refused at the reserve."""
     plain = FailureRecord(step=1, node_id="n", code=FailureCode.PARSE_FAIL)

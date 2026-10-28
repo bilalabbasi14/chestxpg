@@ -570,6 +570,8 @@ export interface components {
          * @description One §5.2 failure, "logged as" `code` (decision 0007). `node_id` is None for a
          *     study-level failure (e.g. `system_fail` after the rerun). `cause` is set for
          *     `forced_template` (a `ForcedTemplateCause` value, decision 0011) and None otherwise.
+         *     `targets` is set for `budget_floor`: the optional nodes refused at the reserve, i.e. a
+         *     refused trigger's target, or every option refused at one DECIDE visit (B2.17).
          */
         FailureRecord: {
             /** Cause */
@@ -584,6 +586,8 @@ export interface components {
             node_id: string | null;
             /** Step */
             step: number;
+            /** Targets */
+            targets?: string[];
         };
         /**
          * FieldChange

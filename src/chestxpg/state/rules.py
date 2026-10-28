@@ -193,7 +193,6 @@ def record_region_answer(
         asked = question_set.finding_concepts
         regions[region] = RegionState(
             status=RegionStatus.ASSESSED,
-            n_calls=old.n_calls,
             queried_concepts=_union(old.queried_concepts, asked),
             not_assessed_concepts=[c for c in old.not_assessed_concepts if c not in asked],
         )
@@ -231,7 +230,6 @@ def mark_not_assessed(
         )
         regions[region] = RegionState(
             status=status,
-            n_calls=old.n_calls,
             queried_concepts=list(old.queried_concepts),
             not_assessed_concepts=_union(old.not_assessed_concepts, unqueried),
         )

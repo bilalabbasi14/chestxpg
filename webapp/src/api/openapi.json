@@ -2508,13 +2508,8 @@
       },
       "RegionState": {
         "additionalProperties": false,
+        "description": "Per-node call counts come from the call log (`node_id`), not from the state (spec\nv0.7 §4.1; V7-16).",
         "properties": {
-          "n_calls": {
-            "default": 0,
-            "minimum": 0.0,
-            "title": "N Calls",
-            "type": "integer"
-          },
           "not_assessed_concepts": {
             "items": {
               "type": "string"

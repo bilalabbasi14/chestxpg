@@ -126,11 +126,26 @@ class EvidenceEntry(_Record):
         return self
 
 
+# A RegionState field removed by V7-16 that run logs of schemas 1 and 2 still hold.
+LEGACY_CALL_COUNT = "n_calls"
+
+
 class RegionState(_StateModel):
+    """Per-node call counts come from the call log (`node_id`), not from the state (spec
+    v0.7 §4.1; V7-16)."""
+
     status: RegionStatus
-    n_calls: int = Field(default=0, ge=0)
     queried_concepts: list[str] = Field(default_factory=list)
     not_assessed_concepts: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_logged_call_count(cls, data: Any) -> Any:
+        """Region snapshots in run logs of schemas 1 and 2 carry `n_calls`, a counter that
+        was never incremented (V7-16); it is dropped so those logs stay readable."""
+        if isinstance(data, dict) and LEGACY_CALL_COUNT in data:
+            return {k: v for k, v in data.items() if k != LEGACY_CALL_COUNT}
+        return data
 
 
 # Conflict types that only flag and never change an entry (decision 0010): the verifier's

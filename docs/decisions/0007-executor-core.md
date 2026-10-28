@@ -290,12 +290,19 @@ calls it had already reported: they were in no call record, no budget and no stu
   V7-10).
 - In the reviewer API, such calls have no node step to join, so they are listed with the
   study's unjoined calls.
-- **Not covered:** a backend call that itself raises returns no response, so the runner
-  never reports it and it is not logged. Guidance and controller calls that raise are
-  logged by the executor with status `error` (above); runner calls have no such path.
+- **A backend call that raises** returns no response, so the runner cannot report it. It is
+  logged at the runners' backend boundary instead (`runners/_backends.py`): every standard
+  runner calls the VLM, text LLM and classifier through wrappers that, when the backend
+  raises, report the call with status `error`, no output and zero tokens and latency
+  (model `<unavailable>`, as for a failed guidance call), then re-raise. The handler above
+  then traces and counts it with the runner's other calls. Guidance and controller calls
+  are made by the executor and were already logged this way.
 
 **Tests:** `tests/unit/executor/test_budget_failures.py` (calls of both failed attempts
 traced and counted; the step the calls carry; no path step), the `raised_after_calls`
-replay scenario in `tests/unit/executor/test_step_records.py`, and the seed study whose
-heart read raises on its retry (`tests/integration/test_seed_graph.py`). The scripted test
-runner gained `Visit.calls_before_raise`.
+replay scenario in `tests/unit/executor/test_step_records.py`,
+`tests/unit/executor/runners/test_backends.py` (a raising VLM, text LLM and classifier call
+each logged with status `error`; a region read whose retry raises logs both calls), and the
+seed study whose heart read raises on its retry, where every VLM request is now traced
+(`tests/integration/test_seed_graph.py`). The scripted test runner gained
+`Visit.calls_before_raise`.

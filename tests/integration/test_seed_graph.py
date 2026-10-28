@@ -279,7 +279,6 @@ def test_normal_study_has_only_pertinent_negatives_and_no_guidance() -> None:
     assert study.state.failures == []
 
 
-@pytest.mark.xfail(strict=True, reason="B2.4: a backend call that raises is not logged yet")
 def test_region_read_whose_retry_raises_traces_both_calls() -> None:
     """§4.2 (B2.4): the heart read's first, unparsable call and its stricter retry, whose
     backend raises (logged with status error), are traced and counted; both attempts fail

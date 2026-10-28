@@ -166,7 +166,6 @@ def test_later_trigger_refused_at_the_reserve_is_logged(vocab: Vocabulary) -> No
     assert "zoom_two" in floor.detail
 
 
-@pytest.mark.xfail(strict=True, reason="B2.17: budget_floor does not name its targets yet")
 def test_later_trigger_refused_at_the_reserve_names_its_target(vocab: Vocabulary) -> None:
     data = _two_triggers()
     data["budget"]["max_calls"] = 14

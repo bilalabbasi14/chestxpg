@@ -102,10 +102,6 @@ def test_triggered_check_refused_at_the_reserve(vocab: Vocabulary, cap: int, fir
     assert ("budget_floor" in run.failure_codes) is not fired
 
 
-B2_17 = "B2.17: budget_floor does not name its targets yet"
-
-
-@pytest.mark.xfail(strict=True, reason=B2_17)
 @pytest.mark.integrity
 def test_budget_floor_names_the_refused_option(vocab: Vocabulary) -> None:
     run = Run(vocab, make_graph(_capped(15)), runners=_fluid())
@@ -114,7 +110,6 @@ def test_budget_floor_names_the_refused_option(vocab: Vocabulary) -> None:
     assert (floor.node_id, floor.targets) == ("decide_pleura", ["probe_pleura"])
 
 
-@pytest.mark.xfail(strict=True, reason=B2_17)
 @pytest.mark.integrity
 def test_budget_floor_names_the_refused_trigger_target(vocab: Vocabulary) -> None:
     runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})

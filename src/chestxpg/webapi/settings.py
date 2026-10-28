@@ -11,7 +11,7 @@ from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
 from chestxpg.validation import DEFAULT_TEMPLATE_MANIFEST, load_template_ids
 from chestxpg.vocab import Vocabulary, load_vocabulary
 
-DEFAULT_VOCABULARY = Path("docs") / "spec" / "vocab_v0.1.yaml"
+DEFAULT_VOCABULARY = Path("docs") / "spec" / "vocab_v0.2.yaml"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 # The frontend dev server (Vite's default port); the only CORS origin unless configured.

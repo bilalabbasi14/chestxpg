@@ -8,11 +8,11 @@
         "backend_kind": "scripted",
         "demo_max_calls": 33,
         "demo_reserved_for_guaranteed": 19,
-        "registered_graph_sha256": "2759c6154f8773116c73bfdabcfea6a634318bae8d81dbc2bf7a64811a542dab"
+        "registered_graph_sha256": "66d9dd5f7bcf835a1aad0fb6d924ceeb537c152d95a3d1794b63614496942b6b"
       },
       "ended_at": "2026-10-20T00:03:46Z",
       "graph_id": "seed-v0-draft",
-      "graph_sha256": "9088d3636ffab43326ccbe2f22bf6e5a327751cd7e4c7269d7df1ab921430d15",
+      "graph_sha256": "c706b4b6036f596cfc9e313641a4f9fb5e0eb5b8148980782c3cc0b5d4a0c1d2",
       "log_schema": 2,
       "node_types": {
         "assess_airway_mediastinum": "ASSESS_REGION",
@@ -50,7 +50,7 @@
       "run_id": "demo-20261020T000000Z",
       "split": "DEV",
       "started_at": "2026-10-20T00:00:01Z",
-      "vocabulary_sha256": "5546e2e86b6f23fa0caa82148fb9528a9457da3a46ae388131503d120c76482b"
+      "vocabulary_sha256": "70fc00639dcd106c7106ed4316e5e8cfc32f6054f7dc7b111bf8acc312f41eb2"
     },
     "problems": [],
     "run": "demo-20261020T000000Z",
@@ -710,8 +710,8 @@
     "app_version": "0.3.0",
     "code_version": "fixtures",
     "disclaimer": "Research use only — not a diagnostic device. This tool displays artefacts of a research pipeline; it is not for diagnosis or any clinical decision.",
-    "vocabulary_sha256": "5546e2e86b6f23fa0caa82148fb9528a9457da3a46ae388131503d120c76482b",
-    "vocabulary_version": "0.1.0-draft"
+    "vocabulary_sha256": "70fc00639dcd106c7106ed4316e5e8cfc32f6054f7dc7b111bf8acc312f41eb2",
+    "vocabulary_version": "0.2.0-draft"
   },
   "run": "demo-20261020T000000Z",
   "studies": {

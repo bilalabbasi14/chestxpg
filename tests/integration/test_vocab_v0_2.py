@@ -26,7 +26,6 @@ from tests.integration.test_seed_graph import NORMAL, SeedStudy
 pytestmark = pytest.mark.integrity
 
 VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
-V0_2 = "vocabulary v0.2 is not the real vocabulary yet"
 DISGUISED = ["no finding", "pneumonia"]
 NEVER_WRITTEN = ["There is no finding.", "Probable no finding.", "There is pneumonia."]
 
@@ -50,13 +49,11 @@ def _parser(region: str) -> ItemParser:
     return ItemParser(VOCAB, {region: VOCAB.question_set(region)}, schema, None)
 
 
-@pytest.mark.xfail(strict=True, reason=V0_2)
 def test_real_vocabulary_is_v0_2() -> None:
     assert SPEC_VOCAB_PATH.name == "vocab_v0.2.yaml"
     assert VOCAB.version == "0.2.0-draft"
 
 
-@pytest.mark.xfail(strict=True, reason=V0_2)
 @pytest.mark.parametrize("route", ["other_text", "text_as_concept"])
 @pytest.mark.parametrize("text", DISGUISED)
 @pytest.mark.parametrize("region", ["lung_right", "heart"])
@@ -67,7 +64,6 @@ def test_disguised_other_text_is_dropped_on_both_routes(region: str, text: str, 
     assert [code for code, _ in result.drops] == [FailureCode.CONCEPT_UNMAPPED]
 
 
-@pytest.mark.xfail(strict=True, reason=V0_2)
 @pytest.mark.parametrize("route", ["other_text", "text_as_concept"])
 @pytest.mark.parametrize("text", DISGUISED)
 def test_seed_never_writes_no_finding_or_pneumonia(text: str, route: str) -> None:
@@ -85,19 +81,16 @@ def test_seed_never_writes_no_finding_or_pneumonia(text: str, route: str) -> Non
     assert [f.code for f in study.state.failures] == [FailureCode.CONCEPT_UNMAPPED] * 2
 
 
-DROPPED_BY_V0_2 = pytest.mark.xfail(strict=True, reason=V0_2)
-
-
 @pytest.mark.parametrize(
     ("text", "kept"),
     [
         ("nodule", True),  # "no" is a cue only as a whole word
         ("notched rib", True),  # "not" likewise
         ("resolving density", True),  # "resolved" likewise
-        pytest.param("no nodule", False, marks=DROPPED_BY_V0_2),
-        pytest.param("Not visible", False, marks=DROPPED_BY_V0_2),  # any case
-        pytest.param("absence of density", False, marks=DROPPED_BY_V0_2),  # a two-word cue
-        pytest.param("resolved density", False, marks=DROPPED_BY_V0_2),
+        ("no nodule", False),
+        ("Not visible", False),  # any case
+        ("absence of density", False),  # a cue of two words
+        ("resolved density", False),
     ],
 )
 def test_negation_cues_match_whole_words_at_the_start(text: str, kept: bool) -> None:
@@ -110,7 +103,6 @@ def test_negation_cues_match_whole_words_at_the_start(text: str, kept: bool) -> 
     assert bool(result.answers) is kept, result.drops
 
 
-@pytest.mark.xfail(strict=True, reason=V0_2)
 def test_writer_never_uses_the_sided_negative_phrase() -> None:
     """C3: `lexicon.absent_sided` is in the file but not enabled (open item V13): the
     vocabulary does not expose it, and a normal seed study, whose lung yes/no answers are

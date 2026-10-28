@@ -164,7 +164,6 @@ def test_seed_edge_text_passes_b8_and_b9() -> None:
     assert {C.B8, C.B9}.isdisjoint({x.check for x in result.failed})
 
 
-@pytest.mark.xfail(strict=True, reason="the seed is still built against vocabulary v0.1")
 def test_seed_is_built_against_vocabulary_v0_2() -> None:
     graph = seed()
 

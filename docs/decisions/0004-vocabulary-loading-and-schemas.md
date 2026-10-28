@@ -200,3 +200,8 @@ had nothing to block) and the negation cues. The real lists arrive with vocabula
 vocabulary; absent fields are empty; not-a-list is a structure problem; vocabulary v0.1
 has none, integrity). The fixture vocabulary `validator.yaml` now defines both, so the
 fixture graphs record its new hash.
+
+### 2026-10-29 — The B8 linter reads `blockable_terms` too
+Correction to the amendment above: the B8 edge-text linter now also blocks the blockable
+terms of excluded and derived concepts (decision 0009 amendment 2026-10-29; Spec v0.7
+§7.4; v0.7.2 V72-3). The loader is unchanged.

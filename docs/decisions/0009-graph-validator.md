@@ -468,3 +468,29 @@ change sets the field. New invalid fixtures `B5_reserve_differs` (12) and
 
 **Consequences.** Any later graph writer (the M7 operation applier) must write the
 reserve at START, or every candidate whose edit changes a guaranteed node's cost fails B5.
+
+### 2026-10-29 — B8 blocks blockable terms of excluded and derived concepts
+**Problem** (Spec v0.7 §7.4, §4.5; v0.7.2 V72-3; V7-9). B8 blocked the display names and
+synonyms of non-active concepts, but the excluded and derived concepts (PNEUMONIA,
+NO_FINDING) have neither, so edge text could name them freely. With free edge text
+(V72-3) the linter is the only control on edge text. The vocabulary's optional
+`blockable_terms` (decision 0004 amendment 2026-10-29) list their terms.
+
+**Decision** (`validation/_lint.py`, `validation/_rules.py`):
+- **B8 fails edge `guidance` or `pitfalls` that contains a blockable term of an excluded
+  or derived concept** (`BLOCKABLE_STATUSES`), as a whole word or phrase in any case,
+  after identifier tokens are removed (as for the other B8 rules). One message per text,
+  naming the longest matching term and its concept: `term 'chest infection' of excluded or
+  derived concept CHEST_INFECTION`.
+- Blockable terms are blocked even if an active concept shares them. A vocabulary that
+  lists such a term would be inconsistent; the loader does not check this.
+- `lint_blockable_terms(vocabulary)` (term → concept ID) is exported. The OTHER check
+  (decision 0010 amendment 2026-10-29) reads the same table, so edge text and OTHER text
+  block the same terms. Negation cues stay an OTHER-only rule.
+- With vocabulary v0.1 the table is empty, so the seed is unchanged.
+
+**Fixtures:** new invalid fixture `B8_blockable_term` (CHEST_INFECTION's term "infection"
+in the backbone's ZOOM guidance); now 9 valid and 53 invalid fixture files.
+
+**Tests** (`tests/unit/validation/test_validator.py`): guidance and pitfalls cases on the
+fixture vocabulary; a term inside another word still passes.

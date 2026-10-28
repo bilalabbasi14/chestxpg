@@ -265,3 +265,21 @@ def test_support_may_be_neutral() -> None:
 
     assert support.agrees is None
     assert Support.model_validate(support.model_dump()) == support
+
+
+@pytest.mark.xfail(strict=True, reason="B2.11: RegionState still has n_calls")
+def test_region_state_has_no_call_count() -> None:
+    """V7-16: it was never incremented; per-node calls come from the call log (node_id)."""
+    assert "n_calls" not in RegionState.model_fields
+    assert "n_calls" not in RegionState(status=RegionStatus.PENDING).model_dump()
+
+
+@pytest.mark.parametrize("logged", [0, 3])
+def test_region_snapshots_logged_with_a_call_count_still_load(logged: int) -> None:
+    """Run logs of schemas 1 and 2 hold `n_calls` in every region snapshot; they stay
+    readable."""
+    region = RegionState.model_validate(
+        {"status": "assessed", "n_calls": logged, "queried_concepts": ["ALPHA"]}
+    )
+
+    assert (region.status, region.queried_concepts) == (RegionStatus.ASSESSED, ["ALPHA"])

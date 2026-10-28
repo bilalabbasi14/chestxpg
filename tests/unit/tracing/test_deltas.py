@@ -144,7 +144,7 @@ def test_regions_changed_carry_the_full_region_state() -> None:
     before = _state()
     after = _then(before)
     after.regions["pleura"] = RegionState(
-        status=RegionStatus.NOT_ASSESSED, n_calls=2, not_assessed_concepts=["PLEURAL_FLUID"]
+        status=RegionStatus.NOT_ASSESSED, not_assessed_concepts=["PLEURAL_FLUID"]
     )
 
     delta = _round_trip(before, after)

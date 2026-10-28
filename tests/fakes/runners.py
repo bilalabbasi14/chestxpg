@@ -14,7 +14,7 @@ from chestxpg.backends.scripted import meta
 from chestxpg.enums import FailureCode, Outcome, RegionStatus
 from chestxpg.executor import NodeContext, NodeRunners
 from chestxpg.graph import AssessRegionNode, NodeType, ProbeNode
-from chestxpg.state import EvidenceEntry, RegionState, Report, State
+from chestxpg.state import EvidenceEntry, FinalCheckResult, RegionState, Report, State
 
 MODEL_CALLING = {
     NodeType.QUALITY_CHECK,
@@ -41,13 +41,16 @@ class Visit:
 
 
 class FakeForcedTemplate:
+    """Writes a fixed report; `final_check` is what its check of that report recorded."""
+
     def __init__(self) -> None:
         self.calls = 0
+        self.final_check = FinalCheckResult()
 
     def write(self, state: State) -> State:
         self.calls += 1
         new = state.model_copy(deep=True)
-        new.report = Report(text="forced template report", version=1)
+        new.report = Report(text="forced template report", version=1, final_check=self.final_check)
         return new
 
 

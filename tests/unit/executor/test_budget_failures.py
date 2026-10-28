@@ -10,6 +10,7 @@ from chestxpg.backends.scripted import ScriptedController, ScriptedGuidance
 from chestxpg.conditions import ConditionError
 from chestxpg.enums import FailureCode, Outcome, RegionStatus
 from chestxpg.executor import ExecutorConfig
+from chestxpg.state import FinalCheckResult
 from chestxpg.vocab import Vocabulary
 from tests.fakes.runners import ScriptedRunners, Visit
 from tests.unit.executor.conftest import (
@@ -122,6 +123,37 @@ def test_budget_exhausted_before_report_uses_the_forced_template(vocab: Vocabula
     assert [f.cause for f in run.state.failures] == ["budget"]
     assert "generate" not in run.runners.visits
     assert run.state.budget.calls_used == 6
+
+
+@pytest.mark.xfail(strict=True, reason="B2.21: template output is not checked yet")
+@pytest.mark.integrity
+def test_forced_template_failing_its_check_is_kept_and_logged(vocab: Vocabulary) -> None:
+    """CC-1 (B2.21): the template's measured check results stay on the report; each
+    failing check is named in one `template_check_failed` record."""
+    runners = ScriptedRunners()
+    runners.forced_template.final_check = FinalCheckResult(
+        coverage=False, traceability=True, contradiction=False, laterality=True
+    )
+    run = Run(vocab, make_graph(_capped(6)), runners=runners)
+
+    assert run.state.report is not None
+    assert run.state.report.text == "forced template report"
+    assert run.state.report.final_check == runners.forced_template.final_check
+    assert [(f.code.value, f.detail, f.cause) for f in run.state.failures] == [
+        ("forced_template", "budget exhausted before the report", "budget"),
+        ("template_check_failed", "coverage, contradiction", None),
+    ]
+    assert {f.step for f in run.state.failures} == {len(run.state.path) - 1}
+
+
+def test_forced_template_passing_its_check_logs_nothing_more(vocab: Vocabulary) -> None:
+    runners = ScriptedRunners()
+    runners.forced_template.final_check = FinalCheckResult(
+        coverage=True, traceability=True, contradiction=True, laterality=True
+    )
+    run = Run(vocab, make_graph(_capped(6)), runners=runners)
+
+    assert run.failure_codes == ["forced_template"]
 
 
 def test_runner_reporting_budget_exhausted_uses_the_forced_template(vocab: Vocabulary) -> None:

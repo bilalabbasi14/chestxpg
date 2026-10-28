@@ -5,10 +5,17 @@ import pytest
 from chestxpg.backends.scripted import ScriptedTextLLM, sentences_reply
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Assertion, RegionStatus, Side
-from chestxpg.executor.runners import plan_report
+from chestxpg.executor.runners import plan_report, standard_runners
 from chestxpg.executor.scripted import make_backends, plan_writer
 from chestxpg.graph import FinalCheckNode, Graph, NodeType
-from chestxpg.state import EvidenceEntry, Report, ReportSentence, SentenceKind, State
+from chestxpg.state import (
+    EvidenceEntry,
+    FinalCheckResult,
+    Report,
+    ReportSentence,
+    SentenceKind,
+    State,
+)
 from chestxpg.vocab import Vocabulary
 from tests.unit.executor.runners.conftest import Ran, entry, run_node, state_with
 from tests.unit.executor.runners.test_writer import _normal
@@ -220,6 +227,106 @@ def test_rule_b_flags_one_other_text_written_one_sided_and_bilateral(
 
     assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1  # one regeneration, same plan
     assert ran.codes[0] == "forced_template"
+
+
+# ---------------------------------------------------------------------------
+# the code template's output is checked (CC-1, B2.21)
+# ---------------------------------------------------------------------------
+
+B2_21 = "B2.21: template output is not checked yet"
+
+
+def _side_inconsistent() -> State:
+    """AIR_LEAK right from the right lung, bilateral from the pleura: the template writes
+    both sentences and rule (b) fails it (CC-3)."""
+    return state_with(
+        ALL_ASSESSED,
+        [
+            entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
+            entry("b", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.BILATERAL),
+        ],
+    )
+
+
+def _fields(result: FinalCheckResult | None) -> tuple[bool | None, ...]:
+    assert result is not None
+    return (
+        result.coverage,
+        result.traceability,
+        result.contradiction,
+        result.laterality,
+        result.negative_provenance,
+    )
+
+
+@pytest.mark.xfail(strict=True, reason=B2_21)
+def test_template_failing_a_check_is_kept_and_logged(vocab: Vocabulary, graph: Graph) -> None:
+    state = _side_inconsistent()
+    plan = plan_report(state, vocab)
+    ran, llm = _check(vocab, graph, _with_report(state, *plan))
+
+    assert _texts(ran) == [s.text for s in plan]  # no further fallback
+    assert ran.failures == [
+        ("forced_template", "still failing after regeneration"),
+        ("template_check_failed", "contradiction"),
+    ]
+    assert ran.causes == ["final_check", None]
+    assert _fields(ran.state.report.final_check) == (True, True, False, True, True)  # type: ignore[union-attr]
+    assert len(llm.calls(TextLLMRole.FINAL_CHECK)) == 2  # the template is never LLM-reviewed
+
+
+@pytest.mark.parametrize(
+    ("variant", "laterality"),
+    [
+        ("F1_full", True),
+        pytest.param("F3_no_laterality", None, marks=pytest.mark.xfail(strict=True, reason=B2_21)),
+        ("F4_two_regenerations", True),
+    ],
+)
+def test_passing_template_records_the_measured_results(
+    vocab: Vocabulary, graph: Graph, variant: str, laterality: bool | None
+) -> None:
+    state, bad = _untraced_state(vocab)
+    ran, _ = _check(vocab, graph, state, variant, writer=[sentences_reply([bad])])
+
+    assert ran.codes == ["forced_template"]
+    assert _fields(ran.state.report.final_check) == (True, True, True, laterality, True)  # type: ignore[union-attr]
+
+
+@pytest.mark.xfail(strict=True, reason=B2_21)
+def test_template_after_an_unusable_regeneration_is_checked(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    state = _side_inconsistent()
+    ran, _ = _check(
+        vocab, graph, _with_report(state, *plan_report(state, vocab)), writer=[{"nope": 1}]
+    )
+
+    assert ran.failures == [
+        ("forced_template", "regeneration unusable"),
+        ("template_check_failed", "contradiction"),
+    ]
+    assert ran.state.report.final_check.contradiction is False  # type: ignore[union-attr]
+
+
+@pytest.mark.xfail(strict=True, reason=B2_21)
+def test_template_without_a_report_to_check_is_checked(vocab: Vocabulary, graph: Graph) -> None:
+    ran, llm = _check(vocab, graph, _side_inconsistent())
+
+    assert ran.codes == ["forced_template", "template_check_failed"]
+    assert _fields(ran.state.report.final_check) == (True, True, False, True, True)  # type: ignore[union-attr]
+    assert llm.requests == []
+
+
+@pytest.mark.xfail(strict=True, reason=B2_21)
+def test_forced_template_writer_records_measured_results(vocab: Vocabulary) -> None:
+    """§5.2 budget exhaustion: the executor's forced template is checked as in F1."""
+    pending = state_with(None, _side_inconsistent().evidence)
+    written = standard_runners(vocab).forced_template.write(pending)
+
+    assert written.report is not None
+    # regions still pending fail coverage; the two AIR_LEAK sentences fail rule (b)
+    assert _fields(written.report.final_check) == (False, True, False, True, True)
 
 
 def test_llm_contradiction_that_regeneration_cannot_clear(vocab: Vocabulary, graph: Graph) -> None:

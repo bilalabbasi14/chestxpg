@@ -384,3 +384,22 @@ up empty.
 checked template and keeps every finding; a failing template is kept and logged; an
 LLM-only flag keeps the report; the R3 repair still removes an unsupported negative).
 `test_f2_removes_failing_sentences_without_regenerating` is replaced.
+
+### 2026-10-29 — OTHER runtime checks: negation cues and blockable terms
+**Problem** (Spec v0.7 §4.5 "OTHER mechanism", R2, R5; V7-9; v0.7.1 §4 B2.8). "There is no
+finding." and "There is pneumonia." passed the OTHER checks, by both routes to OTHER
+(concept `OTHER` with `other_text`, and the text given as the concept name, which rendered
+"Probable no finding."). The first is a disguised negative; excluded and derived concepts
+are never written, including as OTHER text.
+
+**Decision** (`runners/_items.py`, `ItemParser._other`, so both routes):
+- **Dropped as `concept_unmapped`**, with the reason in `detail`, when the OTHER text
+  (lowercased) **starts with a negation cue** (`Vocabulary.negation_cues()`, followed by a
+  non-alphanumeric character or the end, so "nodular" does not match "no"), or **contains a
+  blockable term of an excluded or derived concept** as a whole word or phrase.
+- These run after the existing checks (token limit, B8 text rules) and are listed with
+  them. With vocabulary v0.1 both lists are empty, so seed runs do not change until v0.2.
+
+**Tests:** `tests/unit/executor/runners/test_assess.py` (negation-led and blockable text is
+dropped on both routes; a cue inside a word or later in the text, and a term inside
+another word, are kept).

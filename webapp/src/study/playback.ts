@@ -99,12 +99,18 @@ export function stateBefore(sequence: StepView[], index: number): State | null {
   return sequence[index - 1]?.state_after ?? null;
 }
 
+/** Agreement with the entry; null is neutral (classifier on an indeterminate entry, V7-12). */
+function agreement(agrees: boolean | null): string {
+  if (agrees === null) return "neutral";
+  return agrees ? "agrees" : "disagrees";
+}
+
 function supportText(support: Support[] | undefined): string {
   if (support === undefined || support.length === 0) return "none";
   return support
     .map((s) => {
       const said = [s.assertion, s.side].filter((x) => x != null).join(", ");
-      return `${s.source} ${s.agrees ? "agrees" : "disagrees"}${said === "" ? "" : ` (${said})`}`;
+      return `${s.source} ${agreement(s.agrees)}${said === "" ? "" : ` (${said})`}`;
     })
     .join("; ");
 }

@@ -140,6 +140,20 @@ describe("evidenceDiff", () => {
     // the logged support disagrees (decision 0010)
     expect(entryRow(entry).support).toBe("vlm_crop disagrees (present_definite, left)");
   });
+
+  it("formats neutral support, which neither agrees nor disagrees", () => {
+    const entry = (scenario("effusion-left-indeterminate").study.final_state.evidence ?? []).find(
+      (e) => e.concept === "PLEURAL_EFFUSION",
+    );
+    if (entry === undefined) throw new Error("no effusion entry");
+    const neutral = {
+      ...entry,
+      support: [{ source: "classifier" as const, agrees: null, assertion: "absent" as const }],
+    };
+
+    // a classifier reading on an indeterminate entry (V7-12)
+    expect(entryRow(neutral).support).toBe("classifier neutral (absent)");
+  });
 });
 
 describe("regionStrip", () => {

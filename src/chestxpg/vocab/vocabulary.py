@@ -148,7 +148,7 @@ class Vocabulary:
         self, region: str, concept: str, *, crop_side: Side | None = None
     ) -> list[str]:
         """Side values an answer about `concept` in `region` may carry: exactly the output
-        schema's `side` enum (incl. the `n/a` override, 0004 amendment); for OTHER, whose
+        schema's `side` enum (`n/a` where the vocabulary lists it, v0.2 C1); for OTHER, whose
         side is optional, the region's sides plus `n/a`.
 
         Raises `KeyError` for an unknown region and `ValueError` for a concept the region

@@ -75,9 +75,9 @@ def region_output_schema(
 
     - findings: one branch per (covered region, asked concept) plus OTHER per region.
       `absent` is never a findings assertion; side = concept sides ∩ the region's
-      `sides_allowed` (∩ {crop_side} for a side-crop variant), see `concept_side_enum`.
-      Override until vocab v0.2 (0004 amendment): `n/a` is added to side when more than
-      one side is left, and to zone wherever zone applies.
+      `sides_allowed` (∩ {crop_side} for a side-crop variant), see `concept_side_enum`;
+      zone = the concept's zones. Both come from the vocabulary as listed: v0.2 lists
+      `n/a` where the side or zone may be left unspecified (C1).
     - yes_no: one branch per (covered region, asked pertinent-negative concept); the answer
       is one of the concept's assertions, so `absent` comes only from an explicit question.
       Answers need not be complete: an unanswered question yields no entry.
@@ -169,7 +169,9 @@ def _object(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
 
 
 def concept_side_enum(region: str, concept: FileConcept, region_sides: list[str]) -> list[str]:
-    """Concept sides ∩ region sides (∩ crop), with `n/a` added when more than one is left."""
+    """Concept sides ∩ region sides (∩ crop), in `Side` order. `n/a` is offered where both
+    the concept and the region list it (vocabulary v0.2, C1): never where the region or the
+    crop fixes the side."""
     concept_side_set = concept_sides(concept) or set()
     sides = [s for s in region_sides if s in concept_side_set]
     if not sides:
@@ -177,23 +179,16 @@ def concept_side_enum(region: str, concept: FileConcept, region_sides: list[str]
             f"concept {concept.id} has no side left in region {region} "
             f"(concept sides {sorted(concept_side_set)}, allowed {region_sides})"
         )
-    # DRAFT(spec§4.1): n/a side/zone in VLM output until vocab v0.2 adds n/a to the
-    # per-concept lists, so the VLM never guesses a location (0004 amendment). Not added
-    # where the region or the crop fixes the side.
-    if len(sides) > 1 and Side.NA.value not in sides:
-        sides = [*sides, Side.NA.value]
     return sides
 
 
 def _zone_enum(concept: FileConcept) -> list[str]:
+    """The concept's zones as listed (v0.2 lists `n/a` wherever a zone applies), or `n/a`
+    alone if zone is not applicable."""
     assert concept.zone is not None  # validated
     if not concept.zone.applicable:
         return [Zone.NA.value]
-    zones = list(concept.zone.values)
-    # DRAFT(spec§4.1): n/a zone until vocab v0.2, see concept_side_enum
-    if Zone.NA.value not in zones:
-        zones.append(Zone.NA.value)
-    return zones
+    return list(concept.zone.values)
 
 
 def _finding_branch(region: str, concept: FileConcept, region_sides: list[str]) -> dict[str, Any]:

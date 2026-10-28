@@ -207,6 +207,18 @@ def test_no_revisits_means_the_loop_is_never_entered(vocab: Vocabulary) -> None:
     assert run.path.count("decide_pleura") == 1
 
 
+def test_option_refused_at_the_revisit_cap_is_not_logged(vocab: Vocabulary) -> None:
+    """§4.3: an option refused at the revisit cap is skipped without a log record (only a
+    refusal at the reserve is a `budget_floor`)."""
+    run = _probe_loop(vocab, max_revisits=1)
+    decisions = [d for d in run.tracer.decisions if d.decision_node == "decide_pleura"]
+
+    # second visit: probe_pleura's condition still holds, but decide_pleura could not be
+    # re-entered after it, so the option is dropped without any record
+    assert [d.admissible for d in decisions] == [["probe_pleura", "proceed"], ["proceed"]]
+    assert run.state.failures == []
+
+
 # ---------------------------------------------------------------------------
 # refusal, purity
 # ---------------------------------------------------------------------------

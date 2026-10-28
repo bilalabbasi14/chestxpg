@@ -1765,6 +1765,13 @@
             "title": "Budget Floor By Decision Node",
             "type": "object"
           },
+          "budget_floor_by_trigger": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CodeCount"
+            },
+            "title": "Budget Floor By Trigger",
+            "type": "object"
+          },
           "calls_per_study": {
             "$ref": "#/components/schemas/Stats"
           },
@@ -1783,6 +1790,13 @@
               "$ref": "#/components/schemas/ConflictCount"
             },
             "title": "Conflicts Handled",
+            "type": "object"
+          },
+          "decide_visits": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Decide Visits",
             "type": "object"
           },
           "discarded_advice": {
@@ -1945,6 +1959,8 @@
           "failures_by_code",
           "failures_by_node",
           "budget_floor_by_decision_node",
+          "budget_floor_by_trigger",
+          "decide_visits",
           "forced_template_by_cause",
           "template_check_failed",
           "template_check_failed_by_check",

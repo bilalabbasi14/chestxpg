@@ -195,12 +195,25 @@ function failures(g: GroupMeasures): MeasureSection {
         "No failures recorded.",
       ),
       block(
-        "budget_floor by decision node",
-        Object.entries(g.budget_floor_by_decision_node).map(([node, c]) =>
-          row("budget_floor_by_decision_node", node, formatCodeCount(c), node),
-        ),
+        "budget_floor by decision node (one per refused visit) and DECIDE visits",
+        [
+          ...Object.entries(g.budget_floor_by_decision_node).map(([node, c]) =>
+            row("budget_floor_by_decision_node", node, formatCodeCount(c), node),
+          ),
+          ...Object.entries(g.decide_visits).map(([node, n]) =>
+            row("decide_visits", `visits: ${node}`, String(n), node),
+          ),
+        ],
         null,
         "No decisions recorded.",
+      ),
+      block(
+        "budget_floor by trigger edge",
+        Object.entries(g.budget_floor_by_trigger).map(([edge, c]) =>
+          row("budget_floor_by_trigger", edge, formatCodeCount(c), edge),
+        ),
+        null,
+        "No trigger refused at the reserve.",
       ),
       block(
         "forced_template by cause",

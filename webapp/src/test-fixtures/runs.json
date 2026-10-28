@@ -130,6 +130,7 @@
               "total": 0
             }
           },
+          "budget_floor_by_trigger": {},
           "calls_per_study": {
             "max": 14.0,
             "mean": 12.8,
@@ -154,6 +155,15 @@
               },
               "total": 5
             }
+          },
+          "decide_visits": {
+            "decide_airway_mediastinum": 5,
+            "decide_bones_soft_tissue": 5,
+            "decide_devices": 5,
+            "decide_heart": 5,
+            "decide_lung_left": 5,
+            "decide_lung_right": 5,
+            "decide_pleura": 5
           },
           "discarded_advice": {
             "denominator": 2,

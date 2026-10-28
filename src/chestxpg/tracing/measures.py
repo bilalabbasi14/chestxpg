@@ -143,6 +143,8 @@ class GroupMeasures(_Model):
     failures_by_code: dict[str, CodeCount]
     failures_by_node: dict[str, dict[str, CodeCount]]  # codes that occur at the node (B2.17)
     budget_floor_by_decision_node: dict[str, CodeCount]  # every DECIDE node decided at
+    budget_floor_by_trigger: dict[str, CodeCount]  # "<triggering node> -> <target>"
+    decide_visits: dict[str, int]  # per DECIDE node, final attempts (per-visit rates)
     forced_template_by_cause: dict[str, CodeCount]
     template_check_failed: Rate  # over studies with a forced template (B2.25)
     template_check_failed_by_check: dict[str, int]
@@ -285,6 +287,8 @@ def _group(
         },
         failures_by_node=_failures_by_node(states),
         budget_floor_by_decision_node=_budget_floor_by_decision_node(states, decisions),
+        budget_floor_by_trigger=_budget_floor_by_trigger(states, decisions),
+        decide_visits=_decide_visits(states, decisions),
         forced_template_by_cause=_forced_template(states, run),
         template_check_failed=_template_check_failed(states),
         template_check_failed_by_check=_template_checks_by_name(states),
@@ -494,17 +498,54 @@ def _failures_by_node(states: list[State]) -> dict[str, dict[str, CodeCount]]:
 def _budget_floor_by_decision_node(
     states: list[State], decisions: list[DecisionRecord]
 ) -> dict[str, CodeCount]:
-    """`budget_floor` per DECIDE node (one per refused DECIDE visit, §5.2), zeros included
-    for every DECIDE node with a decision record. Refused triggers are logged at their
-    triggering node and counted in `failures_by_node`."""
+    """`budget_floor` per DECIDE node (one per refused DECIDE visit, §5.2, so the total
+    over `decide_visits` is the per-visit rate), zeros included for every DECIDE node with
+    a decision record."""
     return {
-        node: _code_count(
-            [
-                [f for f in s.failures if f.code is FailureCode.BUDGET_FLOOR and f.node_id == node]
-                for s in states
-            ]
-        )
-        for node in sorted({d.decision_node for d in decisions})
+        node: _code_count([[f for f in _floors(s) if f.node_id == node] for s in states])
+        for node in _decision_nodes(decisions)
+    }
+
+
+def _decision_nodes(decisions: list[DecisionRecord]) -> list[str]:
+    """The DECIDE nodes of the group: every DECIDE visit logs a decision record."""
+    return sorted({d.decision_node for d in decisions})
+
+
+def _floors(state: State) -> list[FailureRecord]:
+    return [f for f in state.failures if f.code is FailureCode.BUDGET_FLOOR]
+
+
+def _budget_floor_by_trigger(
+    states: list[State], decisions: list[DecisionRecord]
+) -> dict[str, CodeCount]:
+    """`budget_floor` per TRIGGERS edge, keyed "<triggering node> -> <refused target>":
+    the records at nodes that are not DECIDE nodes, by `FailureRecord.targets` (one per
+    refused trigger). Edges refused at least once only; records without targets (logs
+    written before the field) are counted in `failures_by_node` only."""
+    deciding = set(_decision_nodes(decisions))
+
+    def edges(state: State) -> list[str]:
+        return [
+            f"{f.node_id} -> {target}"
+            for f in _floors(state)
+            if f.node_id not in deciding
+            for target in f.targets
+        ]
+
+    per_study = [edges(s) for s in states]
+    return {
+        edge: _code_count([[e for e in study if e == edge] for study in per_study])
+        for edge in sorted({e for study in per_study for e in study})
+    }
+
+
+def _decide_visits(states: list[State], decisions: list[DecisionRecord]) -> dict[str, int]:
+    """DECIDE visits per decision node in the final attempts' paths, the attempts whose
+    failures the state holds."""
+    return {
+        node: sum(step.node_id == node for s in states for step in s.path)
+        for node in _decision_nodes(decisions)
     }
 
 
@@ -696,6 +737,11 @@ def _rows(g: GroupMeasures) -> list[str]:
         *(
             _count_row(f"budget_floor at {node}", c)
             for node, c in g.budget_floor_by_decision_node.items()
+        ),
+        *(f"| DECIDE visits: {node} | {n} | |" for node, n in g.decide_visits.items()),
+        *(
+            _count_row(f"budget_floor at {edge}", c)
+            for edge, c in g.budget_floor_by_trigger.items()
         ),
         *(
             _count_row(f"forced_template: {cause}", c)

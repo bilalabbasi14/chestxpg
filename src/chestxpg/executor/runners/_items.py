@@ -4,12 +4,16 @@ against its own (region, concept) branch, so one bad item cannot fail the region
 
 Per findings item (§5.2 "Concept outside the region's schema"):
 1. the concept is the region's (by ID, display name or synonym) -> check the item;
-2. otherwise OTHER, if the text passes the runtime OTHER checks (token limit, B8 linter);
+2. otherwise OTHER, if the text passes the runtime OTHER checks (token limit, B8 linter, no
+   leading negation cue, no blockable term of an excluded or derived concept; V7-9);
 3. otherwise dropped, logged `concept_unmapped`.
+Both routes to OTHER (concept OTHER with `other_text`, or the text given as the concept
+name) pass the same checks.
 An item whose attributes fall outside its branch is dropped, logged `parse_fail` with
 detail "item: ..." (never `mark_not_assessed`).
 """
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -21,6 +25,9 @@ from chestxpg.validation import lint_terms, lint_text
 from chestxpg.vocab.vocabulary import QuestionSet, Vocabulary
 
 SEVERITY_NA = "n/a"
+# V7-9: blockable terms of these concepts never appear in OTHER text (§4.5 R5 and the
+# excluded status: "never written, including as OTHER text").
+BLOCKED_STATUSES = (ConceptStatus.EXCLUDED, ConceptStatus.DERIVED)
 
 
 @dataclass
@@ -49,6 +56,13 @@ class ItemParser:
         self.yes_no = _branches(schema, "yes_no")
         self.terms = _concept_terms(vocabulary)
         self.lint_active, self.lint_blocked = lint_terms(vocabulary)
+        self.negation_cues = [c.lower() for c in vocabulary.negation_cues()]
+        self.blockable = {
+            term.lower(): c
+            for c in vocabulary.concept_ids()
+            if vocabulary.concept(c).status in BLOCKED_STATUSES
+            for term in vocabulary.concept(c).blockable_terms
+        }
 
     def parse(self, parsed: dict[str, Any]) -> ItemResult:
         result = ItemResult()
@@ -87,6 +101,7 @@ class ItemParser:
         problems = list(lint_text(other_text, self.lint_active, self.lint_blocked, set()))
         if len(other_text.split()) > self.vocabulary.other_max_tokens():
             problems.append(f"more than {self.vocabulary.other_max_tokens()} tokens")
+        problems += self._disguised(other_text)
         if not other_text or problems:
             result.drops.append(
                 (FailureCode.CONCEPT_UNMAPPED, f"{text!r} in {region}: not OTHER ({problems})")
@@ -113,6 +128,23 @@ class ItemParser:
                     other_text=other_text,
                 )
             )
+
+    def _disguised(self, text: str) -> list[str]:
+        """V7-9: text that starts with a negation cue (a disguised negative, R2/R5) or holds
+        a blockable term of an excluded or derived concept."""
+        plain = text.lower()
+        problems = [
+            f"starts with the negation cue {cue!r}"
+            for cue in self.negation_cues
+            if re.match(rf"{re.escape(cue)}(?![a-z0-9])", plain)
+        ]
+        problems += [
+            f"term {term!r} of {status_of} concept {concept}"
+            for term, concept in self.blockable.items()
+            if re.search(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", plain)
+            for status_of in [self.vocabulary.concept(concept).status.value]
+        ]
+        return problems
 
     # -- yes/no answers ------------------------------------------------------------------
 

@@ -179,3 +179,24 @@ The `region_findings_v2` schema is **unchanged** by `yes_no_side` (decision 0005
 items are still `{region, concept, answer}` with no side, and the VLM is asked the same
 question. `yes_no_side` only sets the side stored on the evidence entry built from a
 yes/no answer, which records the scope of the question.
+
+### 2026-10-29 — Optional `blockable_terms` and `negation_cues`
+**Problem** (Spec v0.7 §4.5 "OTHER mechanism"; V7-9; v0.7.1 §4 B2.8). The new OTHER
+runtime checks need two lists the v0.1 file does not have: terms of the excluded and
+derived concepts (PNEUMONIA and NO_FINDING have no display name or synonym, so the linter
+had nothing to block) and the negation cues. The real lists arrive with vocabulary v0.2.
+
+**Decision** (`vocab/_file.py`, `vocab/vocabulary.py`):
+- **`blockable_terms`** (list of strings, per concept) → `Concept.blockable_terms`;
+  **`negation_cues`** (list of strings, top level) → `Vocabulary.negation_cues()`. Both
+  keep file order and return copies.
+- **Both are optional; absent means an empty list**, so `vocab_v0.1.yaml` loads unchanged
+  and its hash is unaffected. A value that is not a list of strings is `structure_invalid`.
+- The loader does not restrict which concept statuses may list `blockable_terms`; the
+  OTHER check reads them for excluded and derived concepts only (decision 0010 amendment
+  2026-10-29). The B8 edge-text linter is unchanged and does not read them.
+
+**Tests:** `tests/unit/vocab/test_other_checks.py` (both fields read from the fixture
+vocabulary; absent fields are empty; not-a-list is a structure problem; vocabulary v0.1
+has none, integrity). The fixture vocabulary `validator.yaml` now defines both, so the
+fixture graphs record its new hash.

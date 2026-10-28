@@ -278,3 +278,27 @@ otherwise):
 **Tests:** `tests/unit/tracing/test_measures.py` (each new measure on hand-built logs,
 including two refused triggers of one node, a DECIDE visit refusing two options and a
 revisited DECIDE node; the Markdown rows).
+
+### 2026-10-29 — OTHER entries whose text names an active concept
+**Problem** (Spec v0.7 §10.2 "OTHER naming an active concept", §4.5; V7-9). An active
+concept named in a region that does not ask it becomes OTHER with that text ("There is
+consolidation."). The aggregator cannot attribute it, but evaluators read it, so its rate
+is reported separately. The spec gives no definition or denominators; the ones below were
+decided on 2026-10-29.
+
+**Decision** (`tracing/measures.py`). An OTHER entry "names an active concept" when its
+text contains an active concept's display name or synonym as a whole word or phrase, in
+any case. Merged entries are excluded (OTHER is never merged). Needs the vocabulary:
+
+| Field | Definition |
+|---|---|
+| `other_naming_active` | such entries / OTHER entries; `None` without a vocabulary |
+| `studies_with_other_naming_active` | studies with ≥ 1 / studies; `None` without a vocabulary |
+| `other_naming_active_by_region` | per vocabulary region (zeros included): `CodeCount` of such entries recorded by that region; empty without a vocabulary |
+
+Markdown rows: "OTHER naming an active concept", "studies with OTHER naming an active
+concept", "OTHER naming an active concept: <region>". The reviewer app shows them in the
+"OTHER and unmapped concepts" block.
+
+**Tests:** `tests/unit/tracing/test_measures.py` (display name and synonym matches, the
+per-region counts, no vocabulary, the Markdown rows); `webapp/src/run/measures.test.ts`.

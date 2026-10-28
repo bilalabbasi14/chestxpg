@@ -358,3 +358,29 @@ as F1, as before. The LLM review never uses `final_check:F3`.
 
 **Tests:** `test_f3_has_no_laterality_check` and the F3 cases of the regeneration and
 measured-template tests are removed (`tests/unit/executor/runners/test_final.py`).
+
+### 2026-10-29 — F2 falls back to the checked code template
+**Problem** (Spec v0.7 §5.5 F2 row; V7-4; v0.7.1 §2 and §3.5). F2 removed every sentence
+that failed a code check and never used the template. A writer citation fault therefore
+deleted present findings (an omission error made by the checker), and a report could end
+up empty.
+
+**Decision** (`runners/_final.py`):
+- **F2 = no regeneration.** The code repairs run as in F1 (missing limitation sentences
+  added; unsupported negatives still removed, logged `unsupported_negative`). If a code
+  check still fails, the report is replaced by the code template (`forced_template`, cause
+  `final_check`, detail `still failing (F2: no regeneration)`).
+- **The template is then checked as in F1** (CC-1, B2.21): `Report.source = template`,
+  results recorded as measured, no LLM review; a failing check keeps the template and logs
+  `template_check_failed`.
+- **No variant deletes a finding sentence.** F2 is F1's loop with a regeneration limit of
+  0, so a report that only the LLM review flags is kept and `contradiction_unresolved` is
+  logged, as in F1.
+- `FinalCheckResult` records the final report's results (for F2 after a template, the
+  template's measured results). Calls stay within the 0009 worst case (F2 1: the one LLM
+  review of the writer's report).
+
+**Tests:** `tests/unit/executor/runners/test_final.py` (F2 replaces a failing report with the
+checked template and keeps every finding; a failing template is kept and logged; an
+LLM-only flag keeps the report; the R3 repair still removes an unsupported negative).
+`test_f2_removes_failing_sentences_without_regenerating` is replaced.

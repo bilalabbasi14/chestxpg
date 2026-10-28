@@ -256,7 +256,9 @@ class ProbeRunner:
 
 class SecondReadRunner:
     """Classifier read; label -> concept table with fixed thresholds (§20 #39 open). Its
-    reading is support only: agreement or disagreement, never a new entry."""
+    reading is support only: agreement or disagreement, never a new entry. On an
+    `indeterminate` entry it is neutral (`agrees` None): a classifier "no" does not support
+    an uncertain read, as ZOOM treats indeterminate as its own polarity (§5.4, V7-12)."""
 
     def __init__(self, ctx: NodeContext, config: RunnerConfig) -> None:
         self.ctx = ctx
@@ -289,7 +291,9 @@ class SecondReadRunner:
             ids,
             lambda e: Support(
                 source=SupportSource.CLASSIFIER,
-                agrees=verdicts[e.concept] == (polarity(e.assertion) == "present"),
+                agrees=None
+                if e.assertion is Assertion.INDETERMINATE
+                else verdicts[e.concept] == (polarity(e.assertion) == "present"),
                 assertion=Assertion.PRESENT_DEFINITE if verdicts[e.concept] else Assertion.ABSENT,
                 call_id=call_id,
             ),

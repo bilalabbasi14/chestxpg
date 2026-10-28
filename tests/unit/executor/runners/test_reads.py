@@ -223,7 +223,6 @@ def test_classifier_reading_becomes_support(
     assert len(ran.ctx.calls) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="B2.9: support cannot be neutral yet")
 @pytest.mark.parametrize(
     ("probability", "said"), [(0.9, A.PRESENT_DEFINITE), (0.1, A.ABSENT)], ids=["above", "below"]
 )

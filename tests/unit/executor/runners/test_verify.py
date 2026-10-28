@@ -189,7 +189,6 @@ def test_classifier_disagreement_without_conflict_is_a_flag_only(
     assert (flag.type, flag.status) == ("classifier_disagreement", ConflictStatus.OPEN)
 
 
-@pytest.mark.xfail(strict=True, reason="B2.9: support cannot be neutral yet")
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_neutral_classifier_support_is_no_disagreement(
     vocab: Vocabulary, graph: Graph, variant: str

@@ -355,3 +355,24 @@ the executor computes the reserve itself, so the recorded number could be anythi
 **Tests:** `tests/unit/validation/test_validator.py` (the recorded reserve equals
 `reserve_at_start` for every valid fixture; a differing or placeholder reserve fails B5),
 `tests/integration/test_seed_graph.py` (the seed records 19).
+
+### 2026-10-29 — Advice length cap
+**Problem** (Spec v0.7 §4.3 "Advice length cap: 120 tokens", §20 #26). The guidance call
+decoded with `DecodingParams(temperature=0)` and no length limit, although the spec caps
+the advice. The cap is a recommendation, not a final decision (§20 #26 is open until M3).
+
+**Decision** (`executor/interface.py`, `executor/_attempt.py`):
+- **`ExecutorConfig.advice_max_new_tokens`**, default `ADVICE_MAX_NEW_TOKENS = 120`, marked
+  `DRAFT(spec§20#26): advice cap 120 tokens`. The guidance call's decoding is temperature 0
+  with `max_new_tokens` set from it. The guidance call is made by the executor's DECIDE
+  step, not by a node runner, so the setting is on `ExecutorConfig`, not `RunnerConfig`
+  (decided 2026-10-29).
+- The controller's decoding is unchanged (no cap). A failed guidance call is logged with
+  the capped decoding.
+- The guidance context (with its decoding) is hashed into `guidance_input_hash`, so that
+  hash changes for every decision with a guidance call.
+
+**DRAFT marker added:** `spec§20#26` at `executor/interface.py` `ADVICE_MAX_NEW_TOKENS`.
+
+**Tests:** `tests/unit/executor/test_decide.py` (the guidance decoding carries the cap and
+the controller's does not; the cap is read from `ExecutorConfig`; a failed call's record).

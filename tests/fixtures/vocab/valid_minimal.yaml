@@ -47,7 +47,7 @@ regions:
     limitation_sentence: "The left region is not adequately assessed."
   region_mixed:
     display: "mixed region"
-    sides_allowed: [right, left, bilateral]
+    sides_allowed: [right, left, bilateral, n/a]
     asks: [GAMMA, DELTA]
     limitation_sentence: "The mixed region is not adequately assessed."
   region_none:
@@ -64,8 +64,8 @@ concepts:
     owner_region: region_right
     secondary_regions: [region_left]
     assertions: [present_definite, present_probable, indeterminate, absent]
-    side: {applicable: true, values: [right, left, bilateral]}
-    zone: {applicable: true, values: [upper, lower]}
+    side: {applicable: true, values: [right, left, bilateral, n/a]}
+    zone: {applicable: true, values: [upper, lower, n/a]}
     pertinent_negative: {value: true}
     chexpert_label: "Label A"
 
@@ -76,7 +76,7 @@ concepts:
     owner_region: region_right
     secondary_regions: [region_left]
     assertions: [present_definite, present_probable, indeterminate, absent]
-    side: {applicable: true, values: [right, left, bilateral]}
+    side: {applicable: true, values: [right, left, bilateral, n/a]}
     zone: {applicable: false}
     pertinent_negative: {value: false}
     chexpert_label: "Label B"
@@ -88,7 +88,7 @@ concepts:
     owner_region: region_mixed
     secondary_regions: [region_right, region_left]
     assertions: [present_definite, present_probable, indeterminate, absent]
-    side: {applicable: true, values: [right, left, bilateral]}
+    side: {applicable: true, values: [right, left, bilateral, n/a]}
     zone: {applicable: true, values: [upper, n/a]}
     pertinent_negative: {value: true}
     chexpert_label: "Label C"
@@ -100,7 +100,7 @@ concepts:
     owner_region: region_mixed
     secondary_regions: []
     assertions: [present_definite, present_probable, absent]
-    side: {applicable: true, values: [left, bilateral]}
+    side: {applicable: true, values: [left, bilateral, n/a]}
     zone: {applicable: false}
     pertinent_negative: {value: false}
     chexpert_label: "Label D"

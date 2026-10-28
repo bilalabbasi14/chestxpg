@@ -100,7 +100,7 @@ def test_seed_structure_follows_decision_0012() -> None:
         by_type.setdefault(node.type, []).append(node.id)
 
     assert graph.graph_id == GRAPH_ID and graph.parent_id is None
-    assert graph.vocabulary_sha256 is None
+    assert graph.vocabulary_sha256 is None  # D13: recorded at freezing
     assert graph.budget.max_calls == "<set from P0>"
     assert graph.coverage_list == VOCAB.region_ids()  # D1: the spec coverage-list order
     assert len(graph.nodes) == 30
@@ -162,6 +162,13 @@ def test_seed_edge_text_passes_b8_and_b9() -> None:
 
     assert all(e.guidance and e.pitfalls for e in graph.edges if e.relation != "NEXT")
     assert {C.B8, C.B9}.isdisjoint({x.check for x in result.failed})
+
+
+@pytest.mark.xfail(strict=True, reason="the seed is still built against vocabulary v0.1")
+def test_seed_is_built_against_vocabulary_v0_2() -> None:
+    graph = seed()
+
+    assert graph.vocabulary_version == VOCAB.version == "0.2.0-draft"
 
 
 def test_seed_reserve_at_start_is_19() -> None:

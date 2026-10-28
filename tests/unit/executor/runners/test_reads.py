@@ -223,6 +223,29 @@ def test_classifier_reading_becomes_support(
     assert len(ran.ctx.calls) == 1
 
 
+@pytest.mark.xfail(strict=True, reason="B2.9: support cannot be neutral yet")
+@pytest.mark.parametrize(
+    ("probability", "said"), [(0.9, A.PRESENT_DEFINITE), (0.1, A.ABSENT)], ids=["above", "below"]
+)
+def test_classifier_support_on_an_indeterminate_entry_is_neutral(
+    vocab: Vocabulary, graph: Graph, probability: float, said: Assertion
+) -> None:
+    """V7-12: recorded, with what the classifier said, but neither agreement nor
+    disagreement (ZOOM's three polarities: a "no" does not support an uncertain read)."""
+    fluid = entry("f1", "PLEURAL_FLUID", A.INDETERMINATE, "pleura", Side.LEFT)
+    ran = _second_read(vocab, graph, state_with(ASSESSED, [fluid]), probability)
+
+    (updated,) = ran.state.evidence
+    assert updated.assertion is A.INDETERMINATE
+    (support,) = updated.support
+    assert (support.source, support.agrees, support.assertion) == (
+        SupportSource.CLASSIFIER,
+        None,
+        said,
+    )
+    assert ran.state.conflicts == []
+
+
 def test_classifier_never_adds_entries(vocab: Vocabulary, graph: Graph) -> None:
     ran = _second_read(vocab, graph, state_with(ASSESSED), 0.99)
 

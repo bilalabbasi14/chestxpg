@@ -36,7 +36,7 @@ def crop(assertion: Assertion, agrees: bool, side: Side = Side.RIGHT) -> Support
     return Support(source=SupportSource.VLM_CROP, agrees=agrees, assertion=assertion, side=side)
 
 
-def classifier(agrees: bool, assertion: Assertion | None = None) -> Support:
+def classifier(agrees: bool | None, assertion: Assertion | None = None) -> Support:
     return Support(source=SupportSource.CLASSIFIER, agrees=agrees, assertion=assertion)
 
 
@@ -187,6 +187,55 @@ def test_classifier_disagreement_without_conflict_is_a_flag_only(
     assert ran.state.evidence == [present]
     (flag,) = ran.state.conflicts
     assert (flag.type, flag.status) == ("classifier_disagreement", ConflictStatus.OPEN)
+
+
+@pytest.mark.xfail(strict=True, reason="B2.9: support cannot be neutral yet")
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_neutral_classifier_support_is_no_disagreement(
+    vocab: Vocabulary, graph: Graph, variant: str
+) -> None:
+    """V7-12: neutral support is neither flagged nor resolved against, in any variant."""
+    uncertain = entry(
+        "u",
+        "PLEURAL_FLUID",
+        A.INDETERMINATE,
+        "pleura",
+        Side.LEFT,
+        support=[classifier(None, A.ABSENT), classifier(None, A.PRESENT_DEFINITE)],
+    )
+    ran, _ = _verify(vocab, graph, state_with(ASSESSED, [uncertain]), variant)
+
+    assert ran.state.evidence == [uncertain]
+    assert [c.type for c in ran.state.conflicts] == []
+
+
+@pytest.mark.xfail(strict=True, reason="B2.9: support cannot be neutral yet")
+def test_neutral_classifier_support_never_backs_a_resolution(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    """V1 rule 1 needs independent agreement: a neutral classifier reading is not backing,
+    so the group is downgraded rather than resolved (R4: never toward absent)."""
+    uncertain = entry(
+        "u",
+        "AIR_LEAK",
+        A.INDETERMINATE,
+        "lung_right",
+        Side.RIGHT,
+        support=[classifier(None, A.ABSENT)],
+    )
+    absent = entry("a", "AIR_LEAK", A.ABSENT, "lung_right", Side.RIGHT)
+    state = state_with(ASSESSED, [uncertain, absent])
+    state.conflicts = [
+        Conflict(entry_ids=["u", "a"], type="finding_vs_yes_no", status=ConflictStatus.OPEN)
+    ]
+    ran, _ = _verify(vocab, graph, state)
+
+    (group,) = [c for c in ran.state.conflicts if c.type == "finding_vs_yes_no"]
+    assert group.status is ConflictStatus.DOWNGRADED
+    assert {e.entry_id: e.assertion for e in ran.state.evidence} == {
+        "u": A.INDETERMINATE,
+        "a": A.INDETERMINATE,
+    }
 
 
 def test_classifier_and_zoom_agreeing_against_the_region_read(

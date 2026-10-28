@@ -263,7 +263,6 @@ def test_zone_na_allowed_for_every_zone_applicable_concept(vocab: Vocabulary) ->
     assert _valid(schema, _output([_finding("region_left", "ALPHA", side="left", zone="n/a")]))
 
 
-@pytest.mark.xfail(strict=True, reason="the generator still adds n/a until vocabulary v0.2")
 def test_generator_adds_no_na_the_vocabulary_does_not_list() -> None:
     """Vocabulary v0.2 lists n/a (C1), so the generator's interim override is gone: a side or
     zone list without n/a gives an enum without it."""

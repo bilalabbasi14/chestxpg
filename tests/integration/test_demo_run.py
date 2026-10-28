@@ -4,8 +4,10 @@ flag in manifest and summary, byte-identical reruns, the registered graph untouc
 
 import hashlib
 import importlib.util
+import itertools
 import json
 import sys
+from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 from types import ModuleType
@@ -138,6 +140,21 @@ def test_two_runs_with_the_same_clock_are_byte_identical(tmp_path: Path) -> None
         return {p.name: p.read_bytes() for p in sorted(root.iterdir())}
 
     assert files(first) == files(second)
+
+
+def _timer() -> Callable[[], float]:
+    """Deterministic executor clock: one second per reading."""
+    ticks = itertools.count()
+    return lambda: float(next(ticks))
+
+
+@pytest.mark.xfail(strict=True, reason="B2.15: wall-clock time is not logged yet")
+def test_every_study_logs_wall_clock_time_from_the_executor_clock(tmp_path: Path) -> None:
+    run_dir = demo().run_demo(tmp_path, clock=counting_clock(), timer=_timer(), code_version="t")
+    studies = load_run(run_dir).studies
+
+    assert len(studies) == len(SCENARIOS)
+    assert all((s.totals.wall_clock_s or 0) > 0 for s in studies)
 
 
 def test_registered_seed_graph_is_unchanged(tmp_path: Path) -> None:

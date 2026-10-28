@@ -301,6 +301,32 @@ def test_one_study_record_with_totals(vocab: Vocabulary) -> None:
     assert study.report_versions == [run.state.report]
 
 
+class RecordingClock:
+    """A clock that advances 1.5 s per reading and keeps every reading."""
+
+    def __init__(self) -> None:
+        self.readings: list[float] = []
+
+    def __call__(self) -> float:
+        self.readings.append(1.5 * len(self.readings))
+        return self.readings[-1]
+
+
+@pytest.mark.xfail(strict=True, reason="B2.15: wall-clock time is not logged yet")
+@pytest.mark.integrity
+def test_study_totals_log_wall_clock_time_over_every_attempt(vocab: Vocabulary) -> None:
+    """§6 step 7 (B2.15): wall-clock per study, separately from the summed call latency;
+    from the study's start to its end, both attempts included."""
+    clock = RecordingClock()
+    runners = ScriptedRunners({"assess_heart": [Visit(raises=RuntimeError("transient")), Visit()]})
+    run = Run(vocab, runners=runners, config=ExecutorConfig(clock=clock))
+    (study,) = run.tracer.studies
+
+    assert study.totals.wall_clock_s == clock.readings[-1] - clock.readings[0]
+    assert study.totals.wall_clock_s > 0
+    assert study.totals.latency_s == sum(c.latency_s for c in run.tracer.calls)
+
+
 def test_path_step_carries_the_nodes_last_call_id(vocab: Vocabulary) -> None:
     run = Run(vocab)
     by_node = {r.node_id: r.call_id for r in run.tracer.calls}

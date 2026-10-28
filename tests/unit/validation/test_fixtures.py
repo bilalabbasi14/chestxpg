@@ -39,18 +39,7 @@ def test_valid_graph_validates_clean(
     assert result.ok
 
 
-PENDING = {"B1_two_next_edges", "B1_assess_max_calls_not_two", "B7_template_of_other_region"}
-
-
-def _cases() -> list[object]:
-    pending = pytest.mark.xfail(strict=True, reason="B2.1-B2.3: V7-3 rules not implemented yet")
-    return [
-        pytest.param(p, id=p.stem, marks=[pending] if p.stem in PENDING else [])
-        for p in invalid_fixtures()
-    ]
-
-
-@pytest.mark.parametrize("path", _cases())
+@pytest.mark.parametrize("path", invalid_fixtures(), ids=lambda p: p.stem)
 def test_invalid_fixture_fails_its_named_check_and_no_other(
     vocab: Vocabulary, templates: frozenset[str], path: Path
 ) -> None:

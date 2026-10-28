@@ -257,6 +257,11 @@
             "location": "node:assess_heart",
             "message": "template 'assess_region:heart_v9' not in the library",
             "reason": null
+          },
+          {
+            "location": "node:assess_heart",
+            "message": "template 'assess_region:heart_v9' does not name the node's covers and input, expected 'assess_region:heart'",
+            "reason": null
           }
         ],
         "skipped_reason": null,

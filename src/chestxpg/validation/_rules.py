@@ -51,10 +51,18 @@ OPTIONAL_PREDECESSOR_TYPES = frozenset({NodeType.ASSESS_REGION, NodeType.DECIDE}
 CYCLE_ANCHOR_TYPES = frozenset({NodeType.DECIDE, NodeType.RECORD})
 MAX_REVISITS_PER_NODE = 1
 
+# Spec v0.7 §3.2, §3.4 B1 (V7-3): an ASSESS_REGION node makes one call plus one stricter
+# retry; the retry count is part of the shared procedure, not of the graph.
+ASSESS_MAX_CALLS = 2
+
 # DRAFT(spec§3.2): B7 output-schema ID convention, from the §3.1 example
 # ("region_findings_v2:pleura"); merged covers are joined with "+".
 OUTPUT_SCHEMA_PREFIX = "region_findings_v2:"
 COVERS_SEPARATOR = "+"
+# Spec v0.7 §3.4 B7 (V7-3): an ASSESS_REGION node's template names its own covers and input,
+# assess_region:<covers joined by +>[:crop_<side>] (the §3.2 template library).
+ASSESS_TEMPLATE_PREFIX = "assess_region:"
+CROP_TEMPLATE_SUFFIX = ":crop_"
 
 # DRAFT(spec§3.4 B5): worst-case model calls per node visit, from the §3.2 table. These are
 # upper bounds for B5, not the realised calls used for budget matching (§9.3).

@@ -369,10 +369,7 @@ def test_path_checks_are_skipped_when_no_start_to_end_path_exists(
 # B1 NEXT edges and ASSESS_REGION max_calls; B7 template naming (V7-3)
 # ---------------------------------------------------------------------------
 
-V7_3 = "B2.1-B2.3: the V7-3 validator rules are not implemented yet"
 
-
-@pytest.mark.xfail(strict=True, reason=V7_3)
 @pytest.mark.parametrize(
     ("source", "target"),
     [
@@ -396,7 +393,6 @@ def test_a_second_next_edge_fails_b1_at_its_node(
     ), failed
 
 
-@pytest.mark.xfail(strict=True, reason=V7_3)
 def test_a_node_without_a_next_edge_fails_b1(vocab: Vocabulary, templates: frozenset[str]) -> None:
     data = backbone_data()
     data["edges"] = [e for e in data["edges"] if (e["source"], e["target"]) != ("final", "end")]
@@ -411,7 +407,6 @@ def test_end_needs_no_next_edge(vocab: Vocabulary, templates: frozenset[str]) ->
     assert C.B1 not in failed_checks(_validate(backbone_data(), vocab, templates))
 
 
-@pytest.mark.xfail(strict=True, reason=V7_3)
 @pytest.mark.parametrize("max_calls", [1, 3, 4])
 def test_assess_region_max_calls_other_than_two_fails_b1(
     vocab: Vocabulary, templates: frozenset[str], max_calls: int
@@ -433,7 +428,6 @@ NAMING_TEMPLATES = frozenset(
 )
 
 
-@pytest.mark.xfail(strict=True, reason=V7_3)
 @pytest.mark.parametrize(
     ("node_id", "fields", "expected"),
     [

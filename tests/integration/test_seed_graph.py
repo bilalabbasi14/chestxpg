@@ -279,7 +279,6 @@ def test_normal_study_has_only_pertinent_negatives_and_no_guidance() -> None:
     assert study.state.failures == []
 
 
-@pytest.mark.xfail(strict=True, reason="B2.4: calls before a raise are not traced yet")
 def test_region_read_whose_retry_raises_still_traces_its_first_call() -> None:
     """§4.2 (B2.4): the heart read's first, unparsable call is traced and counted although
     the stricter retry then raises; both attempts fail the same way."""

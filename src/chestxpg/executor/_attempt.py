@@ -115,15 +115,7 @@ class Attempt:
         """Account the calls, append the path step and failures; the executor's fields
         (path, budget, failures) always overwrite whatever a runner returned."""
         step = self._step()
-        for call in calls:
-            self.trace.log_call(node.id, step, call, attempt=self.attempt)
-        used = self.state.budget
-        new.budget = BudgetUsage(
-            calls_used=used.calls_used + len(calls),
-            calls_reserved=used.calls_reserved,
-            tokens_in=used.tokens_in + sum(c.meta.tokens_in for c in calls),
-            tokens_out=used.tokens_out + sum(c.meta.tokens_out for c in calls),
-        )
+        new.budget = self._charge(node, step, calls)
         call_id = calls[-1].call_id if calls else None
         new.path = [
             *self.state.path,
@@ -132,6 +124,18 @@ class Attempt:
         new.failures = [*self.state.failures, *failures]
         self.state = new
         self._step_pending = True
+
+    def _charge(self, node: Node, step: int, calls: list[CallLog]) -> BudgetUsage:
+        """Trace `calls` and return the budget with them counted."""
+        for call in calls:
+            self.trace.log_call(node.id, step, call, attempt=self.attempt)
+        used = self.state.budget
+        return BudgetUsage(
+            calls_used=used.calls_used + len(calls),
+            calls_reserved=used.calls_reserved,
+            tokens_in=used.tokens_in + sum(c.meta.tokens_in for c in calls),
+            tokens_out=used.tokens_out + sum(c.meta.tokens_out for c in calls),
+        )
 
     def _send_step(self) -> None:
         """The committed step's record: every change since the last record sent."""
@@ -229,7 +233,13 @@ class Attempt:
             new_call_id=self.new_call_id,
         )
         runner = self.runners.factories[node.type](ctx)
-        new, outcome = runner.run(self.state)
+        try:
+            new, outcome = runner.run(self.state)
+        except BaseException:
+            # §4.2: calls the runner made before raising are traced and counted. The node
+            # did not complete its step, so no path step is added (decision 0013).
+            self.state.budget = self._charge(node, ctx.step, ctx.calls)
+            raise
         failures = [
             FailureRecord(
                 step=ctx.step,

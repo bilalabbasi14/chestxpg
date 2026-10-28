@@ -269,3 +269,33 @@ model run by its imports.
 **Consequences.** Tests import the scripted backends from the package. A run on scripted
 backends must say so in its logs; the demo-run task records this in the run manifest and
 the summary.
+
+### 2026-10-28 — Calls a runner made before raising are traced and counted
+**Problem.** §4.2 (spec v0.7, B2.4): "Calls a runner made before raising an exception must
+also be logged and counted." The calls a runner reports through `NodeContext.log_call` were
+traced and counted only when the step was committed, after `runner.run` returned. A runner
+that raised (e.g. an ASSESS_REGION read whose stricter retry hit a backend error) lost the
+calls it had already reported: they were in no call record, no budget and no study total.
+
+**Decision** (`executor/_attempt.py::Attempt._run_node`):
+- If `runner.run` raises, the calls already reported on the node's context are traced
+  (node ID, the step the node would have taken, the attempt) and added to the attempt's
+  budget (`calls_used`, tokens), then the exception propagates to the §5.2 rerun handling
+  unchanged.
+- **No path step is added.** The node did not complete its step (decision 0013). When the
+  final attempt is the failing one, the budget change reaches the `study_end` step record;
+  the calls of a failed earlier attempt are in the call log and the study totals.
+- The study totals (§9.3 realised calls) therefore count every reported call of every
+  attempt. A recovered study's final budget still counts only the rerun (fresh budget,
+  V7-10).
+- In the reviewer API, such calls have no node step to join, so they are listed with the
+  study's unjoined calls.
+- **Not covered:** a backend call that itself raises returns no response, so the runner
+  never reports it and it is not logged. Guidance and controller calls that raise are
+  logged by the executor with status `error` (above); runner calls have no such path.
+
+**Tests:** `tests/unit/executor/test_budget_failures.py` (calls of both failed attempts
+traced and counted; the step the calls carry; no path step), the `raised_after_calls`
+replay scenario in `tests/unit/executor/test_step_records.py`, and the seed study whose
+heart read raises on its retry (`tests/integration/test_seed_graph.py`). The scripted test
+runner gained `Visit.calls_before_raise`.

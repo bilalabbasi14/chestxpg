@@ -309,7 +309,6 @@ def _raises_after_calls(vocab: Vocabulary, *visits: Visit) -> Run:
 RAISES_AFTER_2_CALLS = Visit(raises=RuntimeError("backend down"), calls_before_raise=2)
 
 
-@pytest.mark.xfail(strict=True, reason="B2.4: calls before a raise are not traced yet")
 @pytest.mark.integrity
 def test_calls_a_runner_made_before_raising_are_traced_and_counted(vocab: Vocabulary) -> None:
     """§4.2: calls a runner made before raising are logged and counted (B2.4)."""
@@ -325,7 +324,6 @@ def test_calls_a_runner_made_before_raising_are_traced_and_counted(vocab: Vocabu
     assert run.state.budget.calls_used == len(attempt_2)
 
 
-@pytest.mark.xfail(strict=True, reason="B2.4: calls before a raise are not traced yet")
 @pytest.mark.integrity
 def test_calls_before_a_raise_carry_the_step_the_node_would_have_taken(
     vocab: Vocabulary,

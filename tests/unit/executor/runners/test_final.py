@@ -8,7 +8,7 @@ from chestxpg.enums import Assertion, RegionStatus, Side
 from chestxpg.executor.runners import plan_report
 from chestxpg.executor.scripted import make_backends, plan_writer
 from chestxpg.graph import FinalCheckNode, Graph, NodeType
-from chestxpg.state import Report, ReportSentence, SentenceKind, State
+from chestxpg.state import EvidenceEntry, Report, ReportSentence, SentenceKind, State
 from chestxpg.vocab import Vocabulary
 from tests.unit.executor.runners.conftest import Ran, entry, run_node, state_with
 from tests.unit.executor.runners.test_writer import _normal
@@ -189,6 +189,38 @@ def test_contradiction_rule_triggers_a_regeneration(
 
     assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1
     assert _texts(ran) == ["There is bilateral lung spot."]
+
+
+def _other(entry_id: str, text: str, side: Side) -> EvidenceEntry:
+    return entry(entry_id, "OTHER", A.PRESENT_DEFINITE, "pleura", side, other_text=text)
+
+
+@pytest.mark.xfail(strict=True, reason="B2.22: rule (b) groups OTHER by concept only")
+def test_rule_b_tells_different_other_findings_apart(vocab: Vocabulary, graph: Graph) -> None:
+    """CC-2 (B2.22): rule (b) is keyed by (concept, OTHER text), as the writer groups."""
+    state = state_with(
+        ALL_ASSESSED,
+        [_other("r", "rib notch", Side.RIGHT), _other("b", "skin fold", Side.BILATERAL)],
+    )
+    ran, llm = _check(vocab, graph, _with_report(state, *plan_report(state, vocab)))
+
+    assert _texts(ran) == ["There is right rib notch.", "There is bilateral skin fold."]
+    assert llm.calls(TextLLMRole.REPORT_WRITER) == []
+    assert ran.codes == []
+    assert ran.state.report.final_check.contradiction is True  # type: ignore[union-attr]
+
+
+def test_rule_b_flags_one_other_text_written_one_sided_and_bilateral(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    state = state_with(
+        ALL_ASSESSED,
+        [_other("r", "skin fold", Side.RIGHT), _other("b", "skin fold", Side.BILATERAL)],
+    )
+    ran, llm = _check(vocab, graph, _with_report(state, *plan_report(state, vocab)))
+
+    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1  # one regeneration, same plan
+    assert ran.codes[0] == "forced_template"
 
 
 def test_llm_contradiction_that_regeneration_cannot_clear(vocab: Vocabulary, graph: Graph) -> None:

@@ -93,10 +93,6 @@ def test_guidance_sees_subgraph_summary_and_last_three_steps(vocab: Vocabulary) 
     assert [e.concept for e in context.state_summary.entries] == ["PLEURAL_FLUID"]
 
 
-CAP = "B2.13: the advice length cap is not applied yet"
-
-
-@pytest.mark.xfail(strict=True, reason=CAP)
 def test_guidance_decoding_caps_the_advice_length(vocab: Vocabulary) -> None:
     """§4.3 advice length cap (§20 #26: 120 tokens, a draft value): the guidance call's
     decoding carries it; the controller's does not."""
@@ -110,7 +106,6 @@ def test_guidance_decoding_caps_the_advice_length(vocab: Vocabulary) -> None:
     assert (guidance.decoding.temperature, controller.decoding.max_new_tokens) == (0, None)
 
 
-@pytest.mark.xfail(strict=True, reason=CAP)
 def test_advice_length_cap_is_read_from_the_executor_config(vocab: Vocabulary) -> None:
     run = Run(
         vocab,
@@ -122,7 +117,6 @@ def test_advice_length_cap_is_read_from_the_executor_config(vocab: Vocabulary) -
     assert [c.decoding.max_new_tokens for c in run.guidance.contexts] == [60]
 
 
-@pytest.mark.xfail(strict=True, reason=CAP)
 def test_failed_guidance_call_is_logged_with_its_capped_decoding(vocab: Vocabulary) -> None:
     run = Run(
         vocab,

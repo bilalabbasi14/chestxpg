@@ -430,13 +430,17 @@ class Attempt:
     ) -> tuple[str, str, str | None, bool, str]:
         """Guidance LLM on the 2-hop subgraph, then the controller (PG two-step)."""
         summary = d.state_summary(self.state)
+        # §4.3: the advice length cap applies to the guidance call only
+        g_decoding = d.DECODING.model_copy(
+            update={"max_new_tokens": self.config.advice_max_new_tokens}
+        )
         g_ctx = GuidanceContext(
             call_id=self.new_call_id(),
             template_id=d.GUIDANCE_TEMPLATE_ID,
             state_summary=summary,
             recent_steps=self.state.path[-3:],  # w = 3 (§4.3)
             subgraph_hops=self.view.subgraph_hops(node.id),  # h = 2
-            decoding=d.DECODING,
+            decoding=g_decoding,
         )
         input_hash = _hash(g_ctx.model_dump_json())
         try:
@@ -456,7 +460,7 @@ class Attempt:
                     input_hash,
                     "",
                     None,
-                    d.FAILED_CALL_META,
+                    d.FAILED_CALL_META.model_copy(update={"decoding": g_decoding}),
                     Outcome.ERROR,
                 )
             )

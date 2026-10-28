@@ -16,7 +16,6 @@ from chestxpg.state import State
 from chestxpg.vocab import Vocabulary
 from tests.unit.executor.runners.conftest import STUDY, node_of, state_with
 
-B2_4 = "B2.4: a backend call that raises is not logged yet"
 DOWN = RuntimeError("backend down")
 
 
@@ -55,7 +54,6 @@ def _logged(ctx: NodeContext) -> list[tuple[str, str, Outcome]]:
     return [(c.call_id, c.template_id, c.status) for c in ctx.calls]
 
 
-@pytest.mark.xfail(strict=True, reason=B2_4)
 def test_raising_vlm_call_is_logged_with_status_error(vocab: Vocabulary, graph: Graph) -> None:
     node = node_of(graph, "zoom_lung_right")
     ctx = _raising_visit(
@@ -68,7 +66,6 @@ def test_raising_vlm_call_is_logged_with_status_error(vocab: Vocabulary, graph: 
     assert (call.meta.tokens_in, call.meta.tokens_out, call.meta.latency_s) == (0, 0, 0)
 
 
-@pytest.mark.xfail(strict=True, reason=B2_4)
 def test_region_read_whose_retry_raises_logs_both_calls(vocab: Vocabulary, graph: Graph) -> None:
     node = node_of(graph, "assess_heart")
     vlm = ScriptedVLM({"assess_region:heart": [UNPARSABLE], "assess_region:heart:strict": [DOWN]})
@@ -80,7 +77,6 @@ def test_region_read_whose_retry_raises_logs_both_calls(vocab: Vocabulary, graph
     ]
 
 
-@pytest.mark.xfail(strict=True, reason=B2_4)
 def test_raising_text_llm_call_is_logged_with_status_error(vocab: Vocabulary, graph: Graph) -> None:
     node = VerifyEvidenceNode(id="verify", type=NodeType.VERIFY_EVIDENCE, variant="V1_full")
     llm = ScriptedTextLLM({TextLLMRole.VERIFIER: [DOWN]})
@@ -89,7 +85,6 @@ def test_raising_text_llm_call_is_logged_with_status_error(vocab: Vocabulary, gr
     assert _logged(ctx) == [("c1", "verifier:V1", Outcome.ERROR)]
 
 
-@pytest.mark.xfail(strict=True, reason=B2_4)
 def test_raising_classifier_call_is_logged_with_status_error(
     vocab: Vocabulary, graph: Graph
 ) -> None:

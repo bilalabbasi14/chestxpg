@@ -2,6 +2,7 @@
 
 from chestxpg.executor.interface import NodeContext, NodeRunner, NodeRunners, RunnerFactory
 from chestxpg.executor.runners._assess import AssessRunner
+from chestxpg.executor.runners._backends import log_failed_calls
 from chestxpg.executor.runners._config import RunnerConfig
 from chestxpg.executor.runners._final import FinalCheckRunner
 from chestxpg.executor.runners._quality import QualityRunner
@@ -37,4 +38,15 @@ def standard_runners(vocabulary: Vocabulary, config: RunnerConfig | None = None)
     }
     if config.classifier_table is not None:
         factories[NodeType.SECOND_READ] = second_read
+    factories = {t: _logging_failed_calls(f) for t, f in factories.items()}
     return NodeRunners(factories=factories, forced_template=TemplateWriter(vocabulary))
+
+
+def _logging_failed_calls(factory: RunnerFactory) -> RunnerFactory:
+    """Every runner calls its backends through the logging boundary (B2.4)."""
+
+    def build(ctx: NodeContext) -> NodeRunner:
+        log_failed_calls(ctx)
+        return factory(ctx)
+
+    return build

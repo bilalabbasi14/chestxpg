@@ -14,6 +14,7 @@ from chestxpg.state import (
     FinalCheckResult,
     Report,
     ReportSentence,
+    ReportSource,
     SentenceKind,
     State,
 )
@@ -150,15 +151,6 @@ def test_still_untraced_after_the_variants_limit_uses_the_template(
     assert ran.causes == ["final_check"]
 
 
-def test_f2_removes_failing_sentences_without_regenerating(vocab: Vocabulary, graph: Graph) -> None:
-    state, _ = _untraced_state(vocab)
-    ran, llm = _check(vocab, graph, state, "F2_flag_only")
-
-    assert llm.calls(TextLLMRole.REPORT_WRITER) == []
-    assert _texts(ran) == []
-    assert ran.state.report.final_check.traceability is False  # type: ignore[union-attr]
-
-
 @pytest.mark.parametrize(
     "sentences",
     [
@@ -273,6 +265,91 @@ def test_passing_template_records_the_measured_results(
 
     assert ran.codes == ["forced_template"]
     assert _fields(ran.state.report.final_check) == (True, True, True, True, True)  # type: ignore[union-attr]
+
+
+# ---------------------------------------------------------------------------
+# F2: no regeneration; the checked code template when a code check fails (V7-4, B2.5)
+# ---------------------------------------------------------------------------
+
+F2_TEMPLATE = "B2.5: F2 still removes failing sentences instead of using the template"
+F2_GIVE_UP = ("forced_template", "still failing (F2: no regeneration)")
+
+
+@pytest.mark.xfail(strict=True, reason=F2_TEMPLATE)
+def test_f2_replaces_a_failing_report_with_the_checked_template(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    state, _ = _untraced_state(vocab)
+    ran, llm = _check(vocab, graph, state, "F2")
+
+    assert llm.calls(TextLLMRole.REPORT_WRITER) == []  # no regeneration
+    assert _texts(ran) == ["There is right lung spot."]  # the code template keeps the finding
+    assert ran.state.report.source is ReportSource.TEMPLATE  # type: ignore[union-attr]
+    assert ran.failures == [F2_GIVE_UP]
+    assert ran.causes == ["final_check"]
+    assert _fields(ran.state.report.final_check) == (True, True, True, True, True)  # type: ignore[union-attr]
+    assert len(llm.calls(TextLLMRole.FINAL_CHECK)) == 1  # the template is never LLM-reviewed
+
+
+@pytest.mark.xfail(strict=True, reason=F2_TEMPLATE)
+def test_f2_never_deletes_finding_sentences(vocab: Vocabulary, graph: Graph) -> None:
+    """V7-4: removing a failing sentence would turn a writer fault into an omission error;
+    the template writes every finding of the evidence."""
+    state = state_with(
+        ALL_ASSESSED,
+        [
+            entry("s", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
+            entry("f", "PLEURAL_FLUID", A.PRESENT_PROBABLE, "pleura", Side.LEFT),
+        ],
+    )
+    (fluid,) = [x for x in plan_report(state, vocab) if x.entry_ids == ["f"]]
+    bad = ReportSentence(text="There is a large right lung spot.", entry_ids=["s"], kind=F)
+    ran, _ = _check(vocab, graph, _with_report(state, fluid, bad), "F2")
+
+    template = TemplateWriter(vocab).write(state).report
+    assert template is not None
+    assert _texts(ran) == [x.text for x in template.sentences]
+    assert {"s", "f"} <= {i for x in ran.state.report.sentences for i in x.entry_ids}  # type: ignore[union-attr]
+
+
+@pytest.mark.xfail(strict=True, reason=F2_TEMPLATE)
+def test_f2_template_failing_a_check_is_kept_and_logged(vocab: Vocabulary, graph: Graph) -> None:
+    """CC-1: the template is checked as in F1; a failing check keeps it and is logged."""
+    state = _side_inconsistent()
+    plan = plan_report(state, vocab)
+    ran, llm = _check(vocab, graph, _with_report(state, *plan), "F2")
+
+    assert _texts(ran) == [x.text for x in plan]  # the template writes the same sentences
+    assert ran.failures == [F2_GIVE_UP, ("template_check_failed", "contradiction")]
+    assert ran.causes == ["final_check", None]
+    assert _fields(ran.state.report.final_check) == (True, True, False, True, True)  # type: ignore[union-attr]
+    assert llm.calls(TextLLMRole.REPORT_WRITER) == []
+    assert len(llm.calls(TextLLMRole.FINAL_CHECK)) == 1
+
+
+def test_f2_keeps_a_report_only_the_llm_review_flags(vocab: Vocabulary, graph: Graph) -> None:
+    """As in F1 (V7-6): a regeneration could not clear an LLM-only flag."""
+    state = _normal()
+    plan = plan_report(state, vocab)
+    ran, llm = _check(vocab, graph, _with_report(state, *plan), "F2", contradictions=["x"])
+
+    assert _texts(ran) == [x.text for x in plan]
+    assert ran.codes == ["contradiction_unresolved"]
+    assert ran.state.report.source is ReportSource.WRITER  # type: ignore[union-attr]
+    assert ran.state.report.final_check.contradiction is False  # type: ignore[union-attr]
+    assert llm.calls(TextLLMRole.REPORT_WRITER) == []
+
+
+def test_f2_repair_still_removes_an_unsupported_negative(vocab: Vocabulary, graph: Graph) -> None:
+    """The R3 repair is a code repair as in F1: the report is repaired, not replaced."""
+    state = _normal()
+    bogus = ReportSentence(text="No lung spot.", entry_ids=["n1"], kind=SentenceKind.NEGATIVE)
+    ran, _ = _check(vocab, graph, _with_report(state, *plan_report(state, vocab), bogus), "F2")
+
+    assert "No lung spot." not in _texts(ran)
+    assert ran.codes == ["unsupported_negative"]
+    assert ran.state.report.source is ReportSource.WRITER  # type: ignore[union-attr]
+    assert ran.state.report.final_check.negative_provenance is False  # type: ignore[union-attr]
 
 
 def test_template_after_an_unusable_regeneration_is_checked(

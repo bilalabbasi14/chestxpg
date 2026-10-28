@@ -391,3 +391,39 @@ equals the approved list derived from the real vocabulary and the runner constan
 (integrity); every ASSESS_REGION ID names covers and an input the vocabulary accepts.
 
 **Test fixtures** keep their own library (`tests/fixtures/graphs/templates.txt`).
+
+### 2026-10-29 — One NEXT edge per node, `max_calls` 2, own-template rule (V7-3)
+**Problem** (Spec v0.7 §3.4 B1, B7; V7-3). Three graphs validated that could not run as
+validated:
+- a non-DECIDE node with two unconditional `NEXT` edges passed, and the executor then
+  raised `ExecutorError` when it reached the node;
+- ASSESS_REGION `max_calls` was unbounded, so a graph could change the number of stricter
+  retries, which the spec fixes as part of the shared procedure (§3.2, §9.2);
+- B7 accepted any template of the library, so `assess_heart` could use
+  `assess_region:pleura` and ask the pleura's question set while appearing valid.
+
+**Decision** (`validation/_structure.py`, `validation/_rules.py`):
+- **B1: every node except END has exactly one `NEXT` edge.** It replaces the DECIDE-only
+  rule of the 2026-10-19 amendment, whose DECIDE message ("(proceed)") is kept.
+- **B1: ASSESS_REGION `max_calls` = 2** (`ASSESS_MAX_CALLS`): one call and one stricter
+  retry. B5 still costs the node by its own `max_calls`.
+- **B7: the template names the node's own covers and input:**
+  `assess_region:<covers joined by +>` on the full image, with `:crop_<side>` appended on
+  a side crop (the naming convention of the 2026-10-20 amendment, now a check). A
+  `:strict` ID is the runner's retry and is never a node's own template. The check is
+  separate from "in the library": a template that is neither gets two B7 failures, the
+  second naming the expected ID. An unknown input is B1 and skips the naming check.
+
+**Fixtures** (builder):
+- New: `B1_two_next_edges` (START also goes straight to the right lung),
+  `B1_assess_max_calls_not_two` (`assess_heart.max_calls` = 3) and
+  `B7_template_of_other_region` (`assess_heart` with `assess_region:pleura`).
+- Reworked so each still breaks B2 only: `B2_dead_end` is now an advised ZOOM whose `NEXT`
+  enters a DECIDE that only leads back to it (with one `NEXT` per node a dead end is a
+  closed loop); `B2_missing_end` removes the END node but keeps the final check's edge,
+  which now dangles.
+- Now 9 valid and 49 invalid fixture files.
+
+**Consequences.** The §3.1 example (a partial graph) also fails B1: its DECIDE and
+VERIFY_EVIDENCE nodes have no `NEXT` edge. The seed graph is unchanged and still fails
+only the B5 placeholder cap.

@@ -186,6 +186,6 @@
   ],
   "parent_id": null,
   "schema_version": "1.1",
-  "vocabulary_sha256": "95c279a0df3e56f2d57e73798a9f059c9fe1164528cda19c2bf8624ce43112bf",
+  "vocabulary_sha256": "617c43f9cb41406a937c6b347e6d11fd41e2c24b43eb06dda0bf5d6f3aed8f28",
   "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
 }

@@ -617,6 +617,69 @@ def test_new_measures_are_in_the_markdown_summary(tmp_path: Path) -> None:
     assert "| failures at final: forced_template | 2 | studies 2/4 |" in markdown
 
 
+# ---------------------------------------------------------------------------
+# OTHER naming an active concept (spec v0.7 §10.2, §4.5; V7-9, B2.8)
+# ---------------------------------------------------------------------------
+
+NAMING = "B2.8: no measure of OTHER text naming an active concept yet"
+
+
+def _b2_8_run(tmp_path: Path) -> Path:
+    misplaced = bare_state("A")
+    misplaced.evidence = [
+        _sided("o1", OTHER_CONCEPT_ID, "pleura", Side.RIGHT, other_text="lung spot"),  # display
+        _sided("o2", OTHER_CONCEPT_ID, "heart", Side.NA, other_text="small free air bubble"),
+        _sided("o3", OTHER_CONCEPT_ID, "pleura", Side.LEFT, other_text="skin fold"),
+    ]
+    named_elsewhere = bare_state("B")  # the concept itself is no OTHER text
+    named_elsewhere.evidence = [
+        _sided("s", "LUNG_SPOT", "lung_right", Side.RIGHT),
+        _sided("o4", OTHER_CONCEPT_ID, "heart", Side.NA, other_text="calcified granuloma"),
+    ]
+    path = tmp_path / "run"
+    with JsonlTracer(path, manifest=manifest(), clock=counting_clock()) as tracer:
+        for state in (misplaced, named_elsewhere, bare_state("C")):
+            tracer.log_study(study(state))
+    return path
+
+
+@pytest.mark.xfail(strict=True, reason=NAMING)
+def test_other_naming_an_active_concept_per_entry_study_and_region(tmp_path: Path) -> None:
+    """An active concept's display name or synonym ("lung spot", "free air") in OTHER text:
+    entries over OTHER entries, studies over studies, and per region (every region)."""
+    a = _group(_summarize(_b2_8_run(tmp_path), vocabulary=VOCAB), "backbone")
+
+    assert _rate(a.other_naming_active) == (2, 4)
+    assert _rate(a.studies_with_other_naming_active) == (1, 3)
+    by_region = {r: (c.total, _rate(c.studies)) for r, c in a.other_naming_active_by_region.items()}
+    assert by_region == {
+        "lung_right": (0, (0, 3)),
+        "lung_left": (0, (0, 3)),
+        "pleura": (1, (1, 3)),
+        "heart": (1, (1, 3)),
+    }
+
+
+@pytest.mark.xfail(strict=True, reason=NAMING)
+def test_other_naming_an_active_concept_needs_the_vocabulary(tmp_path: Path) -> None:
+    a = _group(_summarize(_b2_8_run(tmp_path)), "backbone")
+
+    assert a.other_naming_active is None
+    assert a.studies_with_other_naming_active is None
+    assert a.other_naming_active_by_region == {}
+
+
+@pytest.mark.xfail(strict=True, reason=NAMING)
+def test_other_naming_an_active_concept_is_in_the_markdown_summary(tmp_path: Path) -> None:
+    path = _b2_8_run(tmp_path)
+    _summarize(path, vocabulary=VOCAB)
+    markdown = (path / "summary.md").read_text(encoding="utf-8")
+
+    assert "| OTHER naming an active concept | 0.500 | 2/4 |" in markdown
+    assert "| studies with OTHER naming an active concept | 0.333 | 1/3 |" in markdown
+    assert "| OTHER naming an active concept: pleura | 1 | studies 1/3 |" in markdown
+
+
 def test_report_length_and_study_normal(run_dir: Path) -> None:
     summary = _summarize(run_dir)
     a, b = _group(summary, "backbone"), _group(summary, "other-graph")

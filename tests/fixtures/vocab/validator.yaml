@@ -1,7 +1,9 @@
 # Fixture vocabulary for graph-validator tests: valid. Synthetic names, not the real draft.
 # Regions: right lung (right only), left lung (left only), pleura (right/left/bilateral, so it
 # can be split into side crops), heart (no side). One concept of each inactive status; the
-# candidate has a display name and a synonym for the B8 non-active-term rule.
+# candidate has a display name and a synonym for the B8 non-active-term rule. The excluded and
+# derived concepts have blockable terms, and the file lists negation cues, for the OTHER
+# runtime checks (V7-9; the real terms arrive with vocabulary v0.2).
 
 metadata:
   vocabulary_id: fixture-validator-vocab
@@ -120,6 +122,7 @@ concepts:
     status: excluded
     kind: finding
     display: null
+    blockable_terms: ["chest infection", "infection"]
     owner_region: null
     chexpert_label: "Label F"
 
@@ -127,6 +130,7 @@ concepts:
     status: derived
     kind: derived
     display: null
+    blockable_terms: ["nothing found", "no finding", "unremarkable"]
     owner_region: null
     chexpert_label: "Label G"
 
@@ -172,3 +176,6 @@ lexicon:
   zone_phrase: " in the {zone} zone"
   device_present: "{subtype_display} is present."
   other_present: "There is {side_adj} {other_text}."
+
+# OTHER text starting with one of these is a disguised negative and is dropped (V7-9).
+negation_cues: ["no", "without", "absent", "negative for"]

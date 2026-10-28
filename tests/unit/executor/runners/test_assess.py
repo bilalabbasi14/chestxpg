@@ -192,6 +192,61 @@ def test_other_failing_its_checks_is_dropped_as_concept_unmapped(
     assert ran.outcome is Outcome.OK
 
 
+# OTHER runtime checks (V7-9, B2.8): a negation cue at the start of the text, or a blockable
+# term of an excluded or derived concept, on both routes to OTHER (C.2.6)
+OTHER_CHECKS = pytest.mark.xfail(strict=True, reason="B2.8: no negation or blockable-term check")
+BLOCKED = [
+    "no lung spot",  # negation cue "no"
+    "No pleural thickening",  # cues match whatever the case
+    "without free air",  # negation cue "without"
+    "negative for spot",  # a cue of two words
+    "no finding",  # a cue and a term of the derived concept
+    "chest infection",  # a term of the excluded concept
+    "right basal infection",  # the term inside the text
+    "unremarkable lung",  # a term of the derived concept
+]
+
+
+def _routes(text: str) -> list[dict]:
+    """OTHER with `other_text`, and the text given as the concept name (§5.2)."""
+    return [
+        finding("lung_right", "OTHER", other_text=text, side="right"),
+        finding("lung_right", text, "present_probable", side="right"),
+    ]
+
+
+@OTHER_CHECKS
+@pytest.mark.parametrize("route", [0, 1], ids=["other-text", "text-as-concept"])
+@pytest.mark.parametrize("text", BLOCKED)
+def test_negation_led_or_blockable_other_text_is_dropped_as_concept_unmapped(
+    vocab: Vocabulary, graph: Graph, text: str, route: int
+) -> None:
+    ran = _assess(vocab, graph, [reply([_routes(text)[route]])])
+
+    assert ran.state.evidence == []
+    assert ran.codes == ["concept_unmapped"]
+    assert ran.outcome is Outcome.OK
+
+
+@pytest.mark.parametrize("route", [0, 1], ids=["other-text", "text-as-concept"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "nodular shadow",  # "no" only as the start of a word
+        "small pneumatocele",  # no cue, no blockable term
+        "infectious-looking shadow",  # "infection" only as part of another word
+        "shadow with no edge",  # a cue that does not start the text
+    ],
+)
+def test_other_text_without_a_cue_or_blockable_term_is_kept(
+    vocab: Vocabulary, graph: Graph, text: str, route: int
+) -> None:
+    ran = _assess(vocab, graph, [reply([_routes(text)[route]])])
+
+    (other,) = ran.state.evidence
+    assert (other.concept, other.other_text) == ("OTHER", text)
+
+
 @pytest.mark.parametrize(
     "item",
     [

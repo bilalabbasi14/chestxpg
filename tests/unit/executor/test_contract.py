@@ -32,6 +32,7 @@ def test_failure_codes_match_failure_table() -> None:
         "system_fail",
         "unsupported_negative",  # §5.5
         "contradiction_unresolved",  # §5.5, decision 0010
+        "template_check_failed",  # §5.2, §5.5 (spec v0.7.1 CC-1)
     }
 
 

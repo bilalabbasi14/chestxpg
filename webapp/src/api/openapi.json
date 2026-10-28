@@ -1098,7 +1098,8 @@
           "forced_template",
           "system_fail",
           "unsupported_negative",
-          "contradiction_unresolved"
+          "contradiction_unresolved",
+          "template_check_failed"
         ],
         "title": "FailureCode",
         "type": "string"

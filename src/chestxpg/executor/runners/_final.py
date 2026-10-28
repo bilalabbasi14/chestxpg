@@ -7,6 +7,10 @@ regeneration (F1/F3 one, F4 two, F2 none: failing sentences are removed instead)
 failing a code check after the limit -> the code template (`forced_template`). An LLM flag
 that a regeneration cannot clear (the regenerated report is identical) ends the loop: the
 report is kept and `contradiction_unresolved` is logged.
+
+The code template's report is checked too (CC-1): the code checks run on it and their
+results are recorded as measured, with no LLM review. A template that fails a check is kept
+(there is no further fallback) and `template_check_failed` names the failing checks.
 """
 
 from collections.abc import Sequence
@@ -39,6 +43,9 @@ from chestxpg.state.rules import stateable_negatives
 from chestxpg.vocab.vocabulary import Vocabulary
 
 FINAL = ForcedTemplateCause.FINAL_CHECK  # cause of every forced_template here (0011)
+# The checks the executor's forced template (budget exhaustion, §5.2) is checked with: all of
+# them, as in F1 (CC-1).
+TEMPLATE_CHECK_VARIANT = "F1"
 
 # §5.5: regenerations per variant (F2 is flag only)
 REGENERATIONS = {"F1": 1, "F2": 0, "F3": 1, "F4": 2}
@@ -58,7 +65,7 @@ class FinalCheckRunner:
         vocab = ctx.vocabulary
         if state.report is None:
             ctx.report_failure(FailureCode.FORCED_TEMPLATE, "no report to check", cause=FINAL)
-            return TemplateWriter(vocab).write(state), Outcome.OK
+            return self._template(state, variant), Outcome.OK
 
         current = state
         regenerations = 0
@@ -79,14 +86,14 @@ class FinalCheckRunner:
                 kept = [s for i, s in enumerate(_sentences(current)) if i not in checks.failing]
                 return _finish(_replace_sentences(current, kept), result), Outcome.OK
             if regenerations == REGENERATIONS[variant]:
-                return self._give_up(current, checks, unsupported, flagged), Outcome.OK
+                return self._give_up(current, checks, unsupported, flagged, variant), Outcome.OK
             sentences = call_writer(ctx, current)
             regenerations += 1
             if sentences is None:
                 ctx.report_failure(
                     FailureCode.FORCED_TEMPLATE, "regeneration unusable", cause=FINAL
                 )
-                return _template(current, vocab, unsupported), Outcome.OK
+                return self._template(current, variant), Outcome.OK
             if sentences == _sentences(current) and not checks.failing:
                 # answer 4: the writer is deterministic, so an LLM flag cannot be cleared
                 ctx.report_failure(FailureCode.CONTRADICTION_UNRESOLVED, "identical regeneration")
@@ -94,15 +101,24 @@ class FinalCheckRunner:
             current = with_report(current, sentences)
 
     def _give_up(
-        self, current: State, checks: "_Checks", unsupported: bool, flagged: bool
+        self, current: State, checks: "_Checks", unsupported: bool, flagged: bool, variant: str
     ) -> State:
         if checks.failing:  # a code check still fails: the code template (§5.5)
             self.ctx.report_failure(
                 FailureCode.FORCED_TEMPLATE, "still failing after regeneration", cause=FINAL
             )
-            return _template(current, self.ctx.vocabulary, unsupported)
+            return self._template(current, variant)
         self.ctx.report_failure(FailureCode.CONTRADICTION_UNRESOLVED, "LLM flag after the limit")
         return _finish(current, checks.result(unsupported, flagged))
+
+    def _template(self, state: State, variant: str) -> State:
+        """The code template, checked with the variant's code checks (CC-1)."""
+        written, failing = check_template(
+            TemplateWriter(self.ctx.vocabulary).write(state), self.ctx.vocabulary, variant
+        )
+        if failing:
+            self.ctx.report_failure(FailureCode.TEMPLATE_CHECK_FAILED, ", ".join(failing))
+        return written
 
     def _llm_flags(self, state: State, variant: str) -> bool:
         """The in-pipeline LLM contradiction review (§5.5 "Rules ... + LLM")."""
@@ -211,11 +227,12 @@ class _Checks:
             if self.laterality_checked
             else set()
         )
+        limitations = {s.region for s in self.sentences if s.kind is SentenceKind.LIMITATION}
         self.coverage = all(
             self.state.regions[r].status in (RegionStatus.ASSESSED, RegionStatus.NOT_ASSESSED)
             for r in vocab.region_ids()
             if r in self.state.regions
-        )
+        ) and all(r in limitations for r in not_assessed(state, vocab))
 
     @property
     def failing(self) -> set[int]:
@@ -334,15 +351,31 @@ def _finish(state: State, result: FinalCheckResult) -> State:
     return new
 
 
-def _template(state: State, vocab: Vocabulary, unsupported: bool) -> State:
-    written = TemplateWriter(vocab).write(state)
-    return _finish(
-        written,
-        FinalCheckResult(
-            coverage=True,
-            traceability=True,
-            contradiction=True,
-            laterality=True,
-            negative_provenance=not unsupported,
-        ),
+# -- the code template's report (CC-1) ---------------------------------------------------
+
+
+def check_template(state: State, vocab: Vocabulary, variant: str) -> tuple[State, list[str]]:
+    """The code checks of `variant` on the template report in `state`, recorded as
+    measured: no repair and no LLM review. Returns the state with the results and the names
+    of the checks that fail (`FinalCheckResult` field order)."""
+    checks = _Checks(state, vocab, variant)
+    stateable = {n.concept: set(n.entry_ids) for n in stateable_negatives(state, vocab)}
+    entries = {e.entry_id: e for e in state.evidence}
+    unsupported = any(
+        s.kind is SentenceKind.NEGATIVE and not _supported_negative(s, stateable, entries, vocab)
+        for s in checks.sentences
     )
+    result = checks.result(unsupported, flagged=False)
+    return _finish(state, result), [name for name, passed in result if passed is False]
+
+
+class CheckedTemplateWriter:
+    """The executor's forced template (§5.2 budget exhaustion before the report): the code
+    template, checked as in F1 (CC-1). The executor logs any failing check."""
+
+    def __init__(self, vocabulary: Vocabulary) -> None:
+        self.vocabulary = vocabulary
+
+    def write(self, state: State) -> State:
+        written = TemplateWriter(self.vocabulary).write(state)
+        return check_template(written, self.vocabulary, TEMPLATE_CHECK_VARIANT)[0]

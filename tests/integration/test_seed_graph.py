@@ -313,7 +313,6 @@ def test_region_read_whose_retry_raises_traces_both_calls() -> None:
     assert_replays(tracer.steps, tracer.studies)
 
 
-@pytest.mark.xfail(strict=True, reason="B2.21: template output is not checked yet")
 def test_cross_region_side_inconsistency_keeps_the_template_and_logs_its_check() -> None:
     """CC-1, CC-3: pneumothorax right from the right lung and bilateral from the pleura.
     The template is the report; its rule (b) failure is recorded and logged, not hidden."""

@@ -299,3 +299,43 @@ same rule flags again.
 
 **Tests:** `tests/unit/executor/runners/test_final.py` (different OTHER texts pass; one OTHER
 text right and bilateral still fails rule (b)).
+
+### 2026-10-28 — The code template's output is checked
+**Problem.** After a forced template, FINAL_CHECK recorded `coverage`, `traceability`,
+`contradiction` and `laterality` as `true` without running any check. The template can fail
+contradiction rule (b) when the evidence holds incompatible sides for one concept from two
+regions (e.g. pneumothorax right from the right lung, bilateral from the pleura), so those
+results were recorded, not measured. At budget exhaustion the template's report carried no
+check results at all.
+
+**Decision** (spec v0.7.1 CC-1, B2.21; `runners/_final.py`, `executor/_attempt.py`):
+- **`check_template(state, vocab, variant)`** runs the variant's code checks on the
+  template report and records the results as measured: coverage (now also requiring a
+  limitation sentence for every `not_assessed` region), traceability, rules (a)–(c),
+  laterality (`None` in F3) and negative provenance of the template's own negatives. No
+  repair, no LLM review.
+- **A failing check keeps the template report** (there is no further fallback) and logs
+  the new failure code **`template_check_failed`**, with the failing check names in
+  `detail`, comma-separated in `FinalCheckResult` field order (e.g. `contradiction`).
+- **Where:** every FINAL_CHECK template (still failing after the regenerations; a
+  regeneration reply that is unusable; no report to check), checked with the node's
+  variant; and the executor's forced template at budget exhaustion, which
+  `standard_runners` now provides as `CheckedTemplateWriter` (checked as in F1). The
+  executor logs `template_check_failed` there, after `forced_template`, at the same step
+  and node.
+- **`negative_provenance` after a template** is the template's own result. Negatives
+  removed from the writer's report before the fallback remain logged as
+  `unsupported_negative`.
+- The failure measure counts the new code with every other code (decision 0011).
+
+**Not changed (open):** when the writer's reply is unusable, GENERATE_REPORT writes the
+template and FINAL_CHECK then treats that report like a writer report: it runs the LLM
+review and may regenerate. CC-1 says template output is not LLM-reviewed and is kept, but
+FINAL_CHECK has no marker telling it that its input report is a template; how it should
+know is to be decided.
+
+**Tests:** `tests/unit/executor/runners/test_final.py` (a failing template kept and logged,
+never LLM-reviewed; measured results per variant; the unusable-regeneration and no-report
+paths; the forced-template writer), `tests/unit/executor/test_budget_failures.py`
+(the executor logs a failing forced template), `tests/integration/test_seed_graph.py`
+(pneumothorax right in the right lung and bilateral in the pleura).

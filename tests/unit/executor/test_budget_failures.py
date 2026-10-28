@@ -125,7 +125,6 @@ def test_budget_exhausted_before_report_uses_the_forced_template(vocab: Vocabula
     assert run.state.budget.calls_used == 6
 
 
-@pytest.mark.xfail(strict=True, reason="B2.21: template output is not checked yet")
 @pytest.mark.integrity
 def test_forced_template_failing_its_check_is_kept_and_logged(vocab: Vocabulary) -> None:
     """CC-1 (B2.21): the template's measured check results stay on the report; each
@@ -236,7 +235,11 @@ SECTION_5_2: dict[FailureCode, Callable[[Vocabulary], Run]] = {
 
 
 # §5.5 FINAL_CHECK codes (decision 0010); covered by the final-check runner tests
-FINAL_CHECK_CODES = {FailureCode.UNSUPPORTED_NEGATIVE, FailureCode.CONTRADICTION_UNRESOLVED}
+FINAL_CHECK_CODES = {
+    FailureCode.UNSUPPORTED_NEGATIVE,
+    FailureCode.CONTRADICTION_UNRESOLVED,
+    FailureCode.TEMPLATE_CHECK_FAILED,  # also at budget exhaustion, tested above (CC-1)
+}
 
 
 @pytest.mark.integrity

@@ -9,3 +9,5 @@ build/
 # Run logs (dataset-derived text, spec §13 item 4; decision 0011): never committed,
 # demo runs included.
 runs/
+# Local notes (not part of the repository)
+docs/notes/

@@ -267,7 +267,6 @@ def test_support_may_be_neutral() -> None:
     assert Support.model_validate(support.model_dump()) == support
 
 
-@pytest.mark.xfail(strict=True, reason="B2.11: RegionState still has n_calls")
 def test_region_state_has_no_call_count() -> None:
     """V7-16: it was never incremented; per-node calls come from the call log (node_id)."""
     assert "n_calls" not in RegionState.model_fields

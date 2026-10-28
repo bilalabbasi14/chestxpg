@@ -993,13 +993,12 @@ export interface components {
             /** Region */
             region: string;
         };
-        /** RegionState */
+        /**
+         * RegionState
+         * @description Per-node call counts come from the call log (`node_id`), not from the state (spec
+         *     v0.7 §4.1; V7-16).
+         */
         RegionState: {
-            /**
-             * N Calls
-             * @default 0
-             */
-            n_calls: number;
             /** Not Assessed Concepts */
             not_assessed_concepts?: string[];
             /** Queried Concepts */

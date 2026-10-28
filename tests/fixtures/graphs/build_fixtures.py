@@ -526,6 +526,12 @@ def b8_inactive_finding_term(g: Graph) -> None:
     set_guidance(g, "Re-examine the right lung for scarring on the right crop.")
 
 
+def b8_blockable_term(g: Graph) -> None:
+    """Edge text using a blockable term of an excluded concept (CHEST_INFECTION, which has
+    no display name or synonym; V7-9, V72-3)."""
+    set_guidance(g, "Re-examine the right lung for infection on the right crop.")
+
+
 def b9_inactive_concept_in_condition(g: Graph) -> None:
     """A condition referencing a vocabulary concept that is not active."""
     edge_of(g, "assess_lung_right", "zoom_lung_right")["condition"] = (
@@ -606,6 +612,7 @@ INVALID: dict[str, Change] = {
     "B8_prevalence": b8_prevalence,
     "B8_cooccurrence": b8_cooccurrence,
     "B8_inactive_finding_term": b8_inactive_finding_term,
+    "B8_blockable_term": b8_blockable_term,
     "B9_inactive_concept_in_condition": b9_inactive_concept_in_condition,
     "B9_unknown_concept_in_condition": b9_unknown_concept_in_condition,
     "B9_inactive_zoom_concept": b9_inactive_zoom_concept,

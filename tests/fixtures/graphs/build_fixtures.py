@@ -218,7 +218,8 @@ def verifier_v2(g: Graph) -> None:
 
 
 def final_check_f2(g: Graph) -> None:
-    """§4.4: final check switched from F1 to F2 (flag only, no regeneration)."""
+    """§4.4: final check switched from F1 to F2 (no regeneration; the code template when a
+    code check fails, V7-4). The ID keeps its earlier "flag_only" suffix."""
     find(g, "final")["variant"] = "F2_flag_only"
 
 

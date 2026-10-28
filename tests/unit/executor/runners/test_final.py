@@ -271,11 +271,9 @@ def test_passing_template_records_the_measured_results(
 # F2: no regeneration; the checked code template when a code check fails (V7-4, B2.5)
 # ---------------------------------------------------------------------------
 
-F2_TEMPLATE = "B2.5: F2 still removes failing sentences instead of using the template"
 F2_GIVE_UP = ("forced_template", "still failing (F2: no regeneration)")
 
 
-@pytest.mark.xfail(strict=True, reason=F2_TEMPLATE)
 def test_f2_replaces_a_failing_report_with_the_checked_template(
     vocab: Vocabulary, graph: Graph
 ) -> None:
@@ -291,7 +289,6 @@ def test_f2_replaces_a_failing_report_with_the_checked_template(
     assert len(llm.calls(TextLLMRole.FINAL_CHECK)) == 1  # the template is never LLM-reviewed
 
 
-@pytest.mark.xfail(strict=True, reason=F2_TEMPLATE)
 def test_f2_never_deletes_finding_sentences(vocab: Vocabulary, graph: Graph) -> None:
     """V7-4: removing a failing sentence would turn a writer fault into an omission error;
     the template writes every finding of the evidence."""
@@ -312,7 +309,6 @@ def test_f2_never_deletes_finding_sentences(vocab: Vocabulary, graph: Graph) -> 
     assert {"s", "f"} <= {i for x in ran.state.report.sentences for i in x.entry_ids}  # type: ignore[union-attr]
 
 
-@pytest.mark.xfail(strict=True, reason=F2_TEMPLATE)
 def test_f2_template_failing_a_check_is_kept_and_logged(vocab: Vocabulary, graph: Graph) -> None:
     """CC-1: the template is checked as in F1; a failing check keeps it and is logged."""
     state = _side_inconsistent()

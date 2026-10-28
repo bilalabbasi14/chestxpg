@@ -205,3 +205,11 @@ and checks, for all 9 (region status × query status) cases, that `writable_nega
 returns it and `derive_study_normal` is `true` only for (assessed, queried). Each of
 twelve deliberately broken versions of the rules (incl. the five from the review)
 fails at least one test.
+
+### 2026-10-29 — `RegionState.n_calls` removed
+`RegionState.n_calls` was never incremented: the executor counts calls in the call log
+(`node_id`), and the "count `n_calls`" note for the executor above was never acted on. The
+field is removed (Spec v0.7 §4.1; V7-16). Per-node calls come from the call log
+(`measures.per_node`). Region snapshots in run logs of schemas 1 and 2 still hold the key;
+`RegionState` drops it when reading, so those logs stay readable. `record_region_answer`
+and `mark_not_assessed` no longer copy it.

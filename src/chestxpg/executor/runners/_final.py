@@ -10,7 +10,9 @@ report is kept and `contradiction_unresolved` is logged.
 
 The code template's report is checked too (CC-1): the code checks run on it and their
 results are recorded as measured, with no LLM review. A template that fails a check is kept
-(there is no further fallback) and `template_check_failed` names the failing checks.
+(there is no further fallback) and `template_check_failed` names the failing checks. A
+report that reaches the node already written by the template (`Report.source`, the writer's
+fallback) gets the same: the code checks only, no LLM review and no regeneration.
 """
 
 from collections.abc import Sequence
@@ -36,6 +38,7 @@ from chestxpg.state.models import (
     FinalCheckResult,
     ForcedTemplateCause,
     ReportSentence,
+    ReportSource,
     SentenceKind,
     State,
 )
@@ -66,6 +69,9 @@ class FinalCheckRunner:
         if state.report is None:
             ctx.report_failure(FailureCode.FORCED_TEMPLATE, "no report to check", cause=FINAL)
             return self._template(state, variant), Outcome.OK
+        if state.report.source is ReportSource.TEMPLATE:
+            # the writer's template fallback (§5.2): no LLM review, no regeneration (CC-1)
+            return self._checked(state, variant), Outcome.OK
 
         current = state
         regenerations = 0
@@ -113,12 +119,15 @@ class FinalCheckRunner:
 
     def _template(self, state: State, variant: str) -> State:
         """The code template, checked with the variant's code checks (CC-1)."""
-        written, failing = check_template(
-            TemplateWriter(self.ctx.vocabulary).write(state), self.ctx.vocabulary, variant
-        )
+        return self._checked(TemplateWriter(self.ctx.vocabulary).write(state), variant)
+
+    def _checked(self, state: State, variant: str) -> State:
+        """A template report with its code-check results; a failing check keeps the report
+        (no further fallback) and is logged."""
+        checked, failing = check_template(state, self.ctx.vocabulary, variant)
         if failing:
             self.ctx.report_failure(FailureCode.TEMPLATE_CHECK_FAILED, ", ".join(failing))
-        return written
+        return checked
 
     def _llm_flags(self, state: State, variant: str) -> bool:
         """The in-pipeline LLM contradiction review (§5.5 "Rules ... + LLM")."""

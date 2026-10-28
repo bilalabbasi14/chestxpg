@@ -328,14 +328,19 @@ check results at all.
   `unsupported_negative`.
 - The failure measure counts the new code with every other code (decision 0011).
 
-**Not changed (open):** when the writer's reply is unusable, GENERATE_REPORT writes the
-template and FINAL_CHECK then treats that report like a writer report: it runs the LLM
-review and may regenerate. CC-1 says template output is not LLM-reviewed and is kept, but
-FINAL_CHECK has no marker telling it that its input report is a template; how it should
-know is to be decided.
+- **A template report reaching FINAL_CHECK** (GENERATE_REPORT's fallback when the writer's
+  reply is unusable) gets the same treatment: the code checks only, with no LLM review, no
+  regeneration and no repair; a failing check keeps it and is logged. FINAL_CHECK tells it
+  apart by **`Report.source`** (`ReportSource`: `writer` by default, `template` for every
+  report `TemplateWriter` writes). The field reaches the logs with the report; logs written
+  before it read as `writer`.
 
 **Tests:** `tests/unit/executor/runners/test_final.py` (a failing template kept and logged,
 never LLM-reviewed; measured results per variant; the unusable-regeneration and no-report
-paths; the forced-template writer), `tests/unit/executor/test_budget_failures.py`
-(the executor logs a failing forced template), `tests/integration/test_seed_graph.py`
-(pneumothorax right in the right lung and bilateral in the pleura).
+paths; a template report given to FINAL_CHECK, failing and passing, with no model call;
+the forced-template writer), `tests/unit/executor/runners/test_writer.py` (the source of
+writer and template reports), `tests/unit/state/test_models.py` (the field),
+`tests/unit/executor/test_budget_failures.py` (the executor logs a failing forced
+template), `tests/integration/test_seed_graph.py` (pneumothorax right in the right lung and
+bilateral in the pleura), `tests/integration/test_pipeline_e2e.py` (an unusable writer
+reply: the template report is checked without an LLM call).

@@ -49,6 +49,14 @@ class SentenceKind(StrEnum):
     LIMITATION = "limitation"
 
 
+class ReportSource(StrEnum):
+    """What wrote a report's text: the writer LLM, or the code template (§5.2 forced
+    template). FINAL_CHECK gives a template report the code checks only (CC-1)."""
+
+    WRITER = "writer"
+    TEMPLATE = "template"
+
+
 class StudyNormal(StrEnum):
     """Derived replacement for "No Finding" (spec §4.5 hard rule 4, D5)."""
 
@@ -225,6 +233,8 @@ class Report(_StateModel):
     version: int = Field(ge=1)
     sentences: list[ReportSentence] = Field(default_factory=list)
     final_check: FinalCheckResult = Field(default_factory=FinalCheckResult)
+    # logs written before the field existed read as `writer`
+    source: ReportSource = ReportSource.WRITER
 
 
 class State(_StateModel):

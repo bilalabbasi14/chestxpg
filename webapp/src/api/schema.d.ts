@@ -993,6 +993,8 @@ export interface components {
             final_check?: components["schemas"]["FinalCheckResult"];
             /** Sentences */
             sentences?: components["schemas"]["ReportSentence"][];
+            /** @default writer */
+            source: components["schemas"]["ReportSource"];
             /** Text */
             text: string;
             /** Version */
@@ -1013,6 +1015,13 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * ReportSource
+         * @description What wrote a report's text: the writer LLM, or the code template (§5.2 forced
+         *     template). FINAL_CHECK gives a template report the code checks only (CC-1).
+         * @enum {string}
+         */
+        ReportSource: "writer" | "template";
         /** ReportVersionsChange */
         ReportVersionsChange: {
             /** After */

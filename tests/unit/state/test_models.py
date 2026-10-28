@@ -163,7 +163,6 @@ def test_sentence_region_rule_holds_on_assignment() -> None:
     assert sentence.region == REGION
 
 
-@pytest.mark.xfail(strict=True, reason="B2.21: Report has no source yet")
 def test_report_source_is_the_writer_unless_the_code_template_wrote_it() -> None:
     """CC-1: a report written by the code template is marked, so the final check can
     give it the code checks only."""

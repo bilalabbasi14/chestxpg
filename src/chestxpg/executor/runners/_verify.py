@@ -186,7 +186,7 @@ class _Work:
         """An assertion conflict between entries (§5.4 rule 1, per variant)."""
         entries = [self.entries[i] for i in ids]
         supports = [s for e in entries for s in e.support if s.source in INDEPENDENT]
-        if self.variant == "V2" and sum(not s.agrees for s in supports) < 2:
+        if self.variant == "V2" and sum(s.agrees is False for s in supports) < 2:
             return ConflictStatus.RESOLVED  # keep the full-image reads
         last_crop = _last_crop(supports)
         if self.variant == "V3" and last_crop is not None:
@@ -218,7 +218,8 @@ class _Work:
         for entry_id, entry in list(self.entries.items()):
             if entry_id in self.settled:
                 continue
-            against = [s for s in entry.support if s.source in INDEPENDENT and not s.agrees]
+            # neutral support (agrees None, V7-12) is neither for nor against the entry
+            against = [s for s in entry.support if s.source in INDEPENDENT and s.agrees is False]
             if not against:
                 continue
             reads = [s for s in against if s.source in READS]

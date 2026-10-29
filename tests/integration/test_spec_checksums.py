@@ -25,7 +25,6 @@ def _script(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     return module
 
 
-@pytest.mark.xfail(strict=True, reason="--write uses the platform's line endings")
 def test_write_uses_lf_line_endings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     script = _script(tmp_path, monkeypatch)
     (tmp_path / "a.md").write_bytes(b"one\n")

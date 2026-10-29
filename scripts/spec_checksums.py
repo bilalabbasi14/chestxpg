@@ -32,7 +32,8 @@ def digest(path: Path) -> str:
 
 def write() -> int:
     lines = [f"{digest(p)}  {p.name}" for p in spec_files()]
-    SUMS_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # LF on every platform: docs/spec/ is stored byte for byte (.gitattributes -text)
+    SUMS_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print(f"Wrote {len(lines)} checksums to {SUMS_FILE}")
     return 0
 

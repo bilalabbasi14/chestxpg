@@ -6,6 +6,7 @@ import csv
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -693,7 +694,12 @@ def test_script_follows_a_link_into_the_repository(
     try:
         link.symlink_to(repo, target_is_directory=True)
     except OSError:
-        pytest.skip("this machine cannot make symbolic links")
+        if sys.platform != "win32":
+            pytest.skip("this machine cannot make symbolic links")
+        # Windows without the privilege for symbolic links: a junction, which needs none.
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(repo)], check=True, capture_output=True
+        )
 
     assert _isolated_main(tmp_path, *_args(dirs, link / "out")) == 2
     assert sorted(repo.iterdir()) == []

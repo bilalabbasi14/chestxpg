@@ -426,3 +426,123 @@ def test_default_sizes_on_a_generated_cohort(tmp_path: Path) -> None:
     assert prepared.counts["confirm"]["studies"] == 200
     assert prepared.counts["test"]["patients"] == 30
     assert prepared.counts["pool"]["patients"] == 420 - 350
+
+
+# ---------------------------------------------------------------------------
+# the keyed study hash
+# ---------------------------------------------------------------------------
+
+KEYED = "the study hash is not keyed yet"
+KEY_VARIABLE = "CHESTXPG_HASH_KEY"
+RUN_KEY = "synthetic-run-key"  # for the script, which refuses the documented test key
+
+
+def _keyed(fixture_dir: Path, out: Path, key: bytes) -> list[dict[str, str]]:
+    _prepare(fixture_dir, out, hash_key=key)
+    return _all_rows(out)
+
+
+@pytest.mark.xfail(strict=True, reason=KEYED)
+def test_manifests_hold_the_keyed_hash(fixture_dir: Path, tmp_path: Path) -> None:
+    for row in _keyed(fixture_dir, tmp_path / "out", b"one key"):
+        assert row["study_hash"] == hashing.study_hash(row["study_id"], b"one key")
+
+
+@pytest.mark.xfail(strict=True, reason=KEYED)
+def test_the_key_changes_only_the_hash_column(fixture_dir: Path, tmp_path: Path) -> None:
+    """The splits, their order and every other column depend on the seed, not on the key."""
+    first = _keyed(fixture_dir, tmp_path / "first", b"one key")
+    second = _keyed(fixture_dir, tmp_path / "second", b"another key")
+
+    assert [{**r, "study_hash": ""} for r in first] == [{**r, "study_hash": ""} for r in second]
+    assert all(a["study_hash"] != b["study_hash"] for a, b in zip(first, second, strict=True))
+
+
+@pytest.mark.xfail(strict=True, reason=KEYED)
+def test_the_key_reaches_no_output(fixture_dir: Path, tmp_path: Path) -> None:
+    _keyed(fixture_dir, tmp_path / "out", b"a-very-particular-key")
+
+    for path in (tmp_path / "out").iterdir():
+        assert b"a-very-particular-key" not in path.read_bytes(), path
+
+
+@pytest.mark.xfail(strict=True, reason=KEYED)
+def test_metadata_names_the_hash_scheme_and_not_the_key(fixture_dir: Path, tmp_path: Path) -> None:
+    _keyed(fixture_dir, tmp_path / "out", b"one key")
+
+    assert _metadata(tmp_path / "out")["study_hash"] == "hmac-sha256"
+
+
+def _isolated_main(tmp_path: Path, *args: str) -> int:
+    """The script with its repository root in the temporary directory, so that it cannot read a
+    real key file on this machine."""
+    script = _script()
+    script.REPO_ROOT = tmp_path / "repo"
+    code: int = script.main(list(args))
+    return code
+
+
+def _old_args(fixture_dir: Path, out: Path) -> tuple[str, ...]:
+    return (
+        "--data-dir",
+        str(fixture_dir),
+        "--out",
+        str(out),
+        "--seed",
+        "1",
+        "--pilot-size",
+        "2",
+        "--confirm-size",
+        "2",
+    )
+
+
+@pytest.mark.xfail(strict=True, reason=KEYED)
+def test_script_without_a_key_stops_before_writing(
+    fixture_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out"
+
+    assert _isolated_main(tmp_path, *_old_args(fixture_dir, out)) == 2
+    assert KEY_VARIABLE in capsys.readouterr().err
+    assert not out.exists()
+
+
+@pytest.mark.xfail(strict=True, reason=KEYED)
+def test_script_refuses_the_documented_test_key(
+    fixture_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(KEY_VARIABLE, hashing.TEST_HASH_KEY.decode())
+    out = tmp_path / "out"
+
+    assert _isolated_main(tmp_path, *_old_args(fixture_dir, out)) == 2
+    assert not out.exists()
+
+
+@pytest.mark.xfail(strict=True, reason=KEYED)
+def test_script_hashes_with_the_key_from_the_environment_and_never_prints_it(
+    fixture_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv(KEY_VARIABLE, RUN_KEY)
+    out = tmp_path / "out"
+
+    assert _isolated_main(tmp_path, *_old_args(fixture_dir, out)) == 0
+    printed = capsys.readouterr()
+    assert RUN_KEY not in printed.out + printed.err
+    for row in _all_rows(out):
+        assert row["study_hash"] == hashing.study_hash(row["study_id"], RUN_KEY.encode())
+
+
+@pytest.mark.xfail(strict=True, reason=KEYED)
+def test_script_reads_the_key_from_the_git_ignored_file(fixture_dir: Path, tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / hashing.HASH_KEY_FILE).write_text(f"{RUN_KEY}\n", encoding="utf-8")
+    out = tmp_path / "out"
+
+    assert _isolated_main(tmp_path, *_old_args(fixture_dir, out)) == 0
+    for row in _all_rows(out):
+        assert row["study_hash"] == hashing.study_hash(row["study_id"], RUN_KEY.encode())

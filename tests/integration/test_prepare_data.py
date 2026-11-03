@@ -1,6 +1,6 @@
 """The M0 pipeline end to end on synthetic data (spec v0.7 §8, §12.3, §12.4; decision 0014):
 scripts/prepare_data.py and `chestxpg.data.prepare`. Every data directory is generated under
-pytest's temporary directory; the data-directory variable is cleared for every test."""
+pytest's temporary directory; the data-directory and key variables are cleared for every test."""
 
 import csv
 import importlib.util
@@ -21,6 +21,7 @@ from tests.fakes.mimic import (
     SENTINEL,
     SPLIT_FILE,
     STUDY_LIST_FILE,
+    DataDirs,
     install_fixture,
     write_cohort,
     write_gz,
@@ -29,7 +30,8 @@ from tests.fakes.mimic import (
 pytestmark = pytest.mark.integrity
 
 SEED = 20261104
-ENV = "CHESTXPG_DATA_DIR"
+JPG_VARIABLE = "CHESTXPG_JPG_DIR"
+REPORTS_VARIABLE = "CHESTXPG_REPORTS_DIR"
 KEY_VARIABLE = "CHESTXPG_HASH_KEY"
 RUN_KEY = "synthetic-run-key"  # for the script, which refuses the documented test key
 VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
@@ -37,8 +39,9 @@ RAW_IDS = ("90000001", "70000001", "042c1d81")  # a subject, a study, a dicom_id
 
 
 @pytest.fixture(autouse=True)
-def _no_data_dir_in_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(ENV, raising=False)
+def _no_data_location_or_key_in_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(JPG_VARIABLE, raising=False)
+    monkeypatch.delenv(REPORTS_VARIABLE, raising=False)
     monkeypatch.delenv(KEY_VARIABLE, raising=False)
 
 
@@ -68,7 +71,7 @@ def run_key(monkeypatch: pytest.MonkeyPatch) -> str:
     return RUN_KEY
 
 
-def _prepare(data_dir: Path, out: Path, vocabulary: Vocabulary = VOCAB, **kw: Any) -> Any:
+def _prepare(dirs: DataDirs, out: Path, vocabulary: Vocabulary = VOCAB, **kw: Any) -> Any:
     options: dict[str, Any] = {
         "seed": SEED,
         "hash_key": hashing.TEST_HASH_KEY,
@@ -76,13 +79,15 @@ def _prepare(data_dir: Path, out: Path, vocabulary: Vocabulary = VOCAB, **kw: An
         "confirm_size": 2,
         **kw,
     }
-    return pipeline.prepare(data_dir, out, vocabulary, **options)
+    return pipeline.prepare(dirs.jpg, dirs.reports, out, vocabulary, **options)
 
 
-def _args(fixture_dir: Path, out: Path) -> tuple[str, ...]:
+def _args(dirs: DataDirs, out: Path) -> tuple[str, ...]:
     return (
-        "--data-dir",
-        str(fixture_dir),
+        "--jpg-dir",
+        str(dirs.jpg),
+        "--reports-dir",
+        str(dirs.reports),
         "--out",
         str(out),
         "--seed",
@@ -100,14 +105,14 @@ def _rows(path: Path) -> list[dict[str, str]]:
 
 
 @pytest.fixture
-def fixture_dir(tmp_path: Path) -> Path:
+def dirs(tmp_path: Path) -> DataDirs:
     return install_fixture(tmp_path / "data")
 
 
 @pytest.fixture
-def prepared(fixture_dir: Path, tmp_path: Path) -> Path:
+def prepared(dirs: DataDirs, tmp_path: Path) -> Path:
     out = tmp_path / "out"
-    _prepare(fixture_dir, out)
+    _prepare(dirs, out)
     return out
 
 
@@ -216,7 +221,7 @@ def test_strata_in_the_manifests_follow_the_label_file(prepared: Path) -> None:
     assert stratum["70000006"] == "normal"  # negative
 
 
-def test_the_strata_source_can_be_replaced(fixture_dir: Path, tmp_path: Path) -> None:
+def test_the_strata_source_can_be_replaced(dirs: DataDirs, tmp_path: Path) -> None:
     class AllAbnormal:
         name = "all-abnormal"
 
@@ -224,7 +229,7 @@ def test_the_strata_source_can_be_replaced(fixture_dir: Path, tmp_path: Path) ->
             return strata.Stratum.ABNORMAL
 
     out = tmp_path / "out"
-    _prepare(fixture_dir, out, strata=AllAbnormal())
+    _prepare(dirs, out, strata=AllAbnormal())
 
     assert {r["stratum"] for r in _all_rows(out)} == {"abnormal"}
     metadata = json.loads((out / outputs.METADATA_FILE).read_text(encoding="utf-8"))
@@ -243,7 +248,7 @@ def _metadata(out: Path) -> dict[str, Any]:
 
 
 def test_metadata_records_seed_inputs_counts_and_output_hashes(
-    prepared: Path, fixture_dir: Path
+    prepared: Path, dirs: DataDirs
 ) -> None:
     metadata = _metadata(prepared)
 
@@ -251,8 +256,10 @@ def test_metadata_records_seed_inputs_counts_and_output_hashes(
     assert metadata["strata_source"] == "chexpert-file"
     assert metadata["vocabulary_sha256"] == VOCAB.sha256
     assert metadata["input_files"] == {
-        name: hashing.file_sha256(fixture_dir / name)
-        for name in (METADATA_FILE, SPLIT_FILE, CHEXPERT_FILE, STUDY_LIST_FILE)
+        **{
+            n: hashing.file_sha256(dirs.jpg / n) for n in (METADATA_FILE, SPLIT_FILE, CHEXPERT_FILE)
+        },
+        STUDY_LIST_FILE: hashing.file_sha256(dirs.reports / STUDY_LIST_FILE),
     }
     for name, digest in metadata["outputs"].items():
         assert hashing.file_sha256(prepared / name) == digest
@@ -269,14 +276,14 @@ def test_metadata_reports_the_official_split_overlap(prepared: Path) -> None:
     assert _metadata(prepared)["official_test_overlap_subjects"] == 1
 
 
-def test_metadata_pins_the_reports_read(prepared: Path, fixture_dir: Path, tmp_path: Path) -> None:
+def test_metadata_pins_the_reports_read(prepared: Path, dirs: DataDirs, tmp_path: Path) -> None:
     before = _metadata(prepared)["reports"]
     assert before["read"] == 21 and len(before["digest"]) == 64
 
-    report = fixture_dir / "files" / "p90" / "p90000002" / "s70000003.txt"
+    report = dirs.reports / "files" / "p90" / "p90000002" / "s70000003.txt"
     report.write_bytes(report.read_bytes() + b" An edit.\n")
     other = tmp_path / "other"
-    _prepare(fixture_dir, other)
+    _prepare(dirs, other)
 
     assert _metadata(other)["reports"]["digest"] != before["digest"]
 
@@ -317,17 +324,17 @@ def test_outputs_contain_no_report_text(prepared: Path) -> None:
 
 
 def test_script_prints_only_counts_and_hashes(
-    fixture_dir: Path, tmp_path: Path, run_key: str, capsys: pytest.CaptureFixture[str]
+    dirs: DataDirs, tmp_path: Path, run_key: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code = _isolated_main(tmp_path, *_args(fixture_dir, tmp_path / "out"))
+    code = _isolated_main(tmp_path, *_args(dirs, tmp_path / "out"))
     printed = capsys.readouterr()
     text = printed.out + printed.err
 
     assert code == 0
     assert SENTINEL not in text and "lungs" not in text
     assert not re.search(r"\b[79]000\d{4}\b", text)  # the fixture's raw subject and study IDs
-    assert hashing.file_sha256(fixture_dir / METADATA_FILE) in text
-    assert str(fixture_dir) not in text
+    assert hashing.file_sha256(dirs.jpg / METADATA_FILE) in text
+    assert str(dirs.jpg) not in text and str(dirs.reports) not in text
 
 
 # ---------------------------------------------------------------------------
@@ -335,36 +342,17 @@ def test_script_prints_only_counts_and_hashes(
 # ---------------------------------------------------------------------------
 
 
-def test_data_dir_comes_from_the_environment(
-    fixture_dir: Path, tmp_path: Path, run_key: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv(ENV, str(fixture_dir))
-    out = tmp_path / "out"
-    sizes = ("--seed", "1", "--pilot-size", "2", "--confirm-size", "2")
-
-    assert _isolated_main(tmp_path, "--out", str(out), *sizes) == 0
-    assert (out / outputs.METADATA_FILE).is_file()
-
-
-def test_the_argument_wins_over_the_environment(
-    fixture_dir: Path, tmp_path: Path, run_key: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv(ENV, str(tmp_path / "nowhere"))
-
-    assert _isolated_main(tmp_path, *_args(fixture_dir, tmp_path / "out")) == 0
-
-
-def test_without_a_data_dir_the_script_stops(
-    tmp_path: Path, run_key: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert _isolated_main(tmp_path, "--out", str(tmp_path / "out"), "--seed", "1") == 2
-    assert ENV in capsys.readouterr().err
-    assert not (tmp_path / "out").exists()
-
-
-def test_the_seed_is_required(fixture_dir: Path, tmp_path: Path, run_key: str) -> None:
+def test_the_seed_is_required(dirs: DataDirs, tmp_path: Path, run_key: str) -> None:
     with pytest.raises(SystemExit):
-        _isolated_main(tmp_path, "--data-dir", str(fixture_dir), "--out", str(tmp_path / "out"))
+        _isolated_main(
+            tmp_path,
+            "--jpg-dir",
+            str(dirs.jpg),
+            "--reports-dir",
+            str(dirs.reports),
+            "--out",
+            str(tmp_path / "out"),
+        )
 
 
 def test_a_data_file_error_is_reported_without_a_value(
@@ -376,25 +364,26 @@ def test_a_data_file_error_is_reported_without_a_value(
         "dicom_id,subject_id,study_id,ViewPosition\nabc-1,p7654321,70000001,PA\n",
     )
 
-    args = ("--data-dir", str(data), "--out", str(tmp_path / "o"), "--seed", "1")
+    args = ("--jpg-dir", str(data), "--reports-dir", str(data), "--out", str(tmp_path / "o"))
+    args = (*args, "--seed", "1")
     assert _isolated_main(tmp_path, *args) == 1
     err = capsys.readouterr().err
     assert METADATA_FILE in err and "line 2" in err and "7654321" not in err
 
 
-def test_existing_outputs_are_never_overwritten(fixture_dir: Path, prepared: Path) -> None:
+def test_existing_outputs_are_never_overwritten(dirs: DataDirs, prepared: Path) -> None:
     """A second run could silently replace the split behind a hashed manifest (§12.4)."""
     before = (prepared / outputs.METADATA_FILE).read_bytes()
 
     with pytest.raises(errors.DataFileError, match="already"):
-        _prepare(fixture_dir, prepared, seed=SEED + 1)
+        _prepare(dirs, prepared, seed=SEED + 1)
     assert (prepared / outputs.METADATA_FILE).read_bytes() == before
 
 
-def test_the_same_seed_gives_identical_files(fixture_dir: Path, tmp_path: Path) -> None:
+def test_the_same_seed_gives_identical_files(dirs: DataDirs, tmp_path: Path) -> None:
     first, second = tmp_path / "first", tmp_path / "second"
-    _prepare(fixture_dir, first)
-    _prepare(fixture_dir, second)
+    _prepare(dirs, first)
+    _prepare(dirs, second)
 
     names = sorted(p.name for p in first.iterdir())
     assert names == sorted(p.name for p in second.iterdir())
@@ -432,7 +421,7 @@ def test_a_subject_that_disagrees_across_files_is_an_error(
     tmp_path: Path, name: str, text: str
 ) -> None:
     data = write_cohort(tmp_path / "data", dev_patients=10, test_patients=4)
-    write_gz(data / name, text)
+    write_gz((data.reports if name == STUDY_LIST_FILE else data.jpg) / name, text)
 
     with pytest.raises(errors.DataFileError, match="subject"):
         _prepare(data, tmp_path / "out")
@@ -442,7 +431,9 @@ def test_default_sizes_on_a_generated_cohort(tmp_path: Path) -> None:
     data = write_cohort(tmp_path / "data", dev_patients=420, test_patients=30)
     out = tmp_path / "out"
 
-    prepared = pipeline.prepare(data, out, VOCAB, seed=SEED, hash_key=hashing.TEST_HASH_KEY)
+    prepared = pipeline.prepare(
+        data.jpg, data.reports, out, VOCAB, seed=SEED, hash_key=hashing.TEST_HASH_KEY
+    )
 
     assert prepared.counts["pilot"]["studies"] == 150
     assert prepared.counts["confirm"]["studies"] == 200
@@ -455,77 +446,77 @@ def test_default_sizes_on_a_generated_cohort(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _keyed(fixture_dir: Path, out: Path, key: bytes) -> list[dict[str, str]]:
-    _prepare(fixture_dir, out, hash_key=key)
+def _keyed(dirs: DataDirs, out: Path, key: bytes) -> list[dict[str, str]]:
+    _prepare(dirs, out, hash_key=key)
     return _all_rows(out)
 
 
-def test_manifests_hold_the_keyed_hash(fixture_dir: Path, tmp_path: Path) -> None:
-    for row in _keyed(fixture_dir, tmp_path / "out", b"one key"):
+def test_manifests_hold_the_keyed_hash(dirs: DataDirs, tmp_path: Path) -> None:
+    for row in _keyed(dirs, tmp_path / "out", b"one key"):
         assert row["study_hash"] == hashing.study_hash(row["study_id"], b"one key")
 
 
-def test_the_key_changes_only_the_hash_column(fixture_dir: Path, tmp_path: Path) -> None:
+def test_the_key_changes_only_the_hash_column(dirs: DataDirs, tmp_path: Path) -> None:
     """The splits, their order and every other column depend on the seed, not on the key."""
-    first = _keyed(fixture_dir, tmp_path / "first", b"one key")
-    second = _keyed(fixture_dir, tmp_path / "second", b"another key")
+    first = _keyed(dirs, tmp_path / "first", b"one key")
+    second = _keyed(dirs, tmp_path / "second", b"another key")
 
     assert [{**r, "study_hash": ""} for r in first] == [{**r, "study_hash": ""} for r in second]
     assert all(a["study_hash"] != b["study_hash"] for a, b in zip(first, second, strict=True))
 
 
-def test_the_key_reaches_no_output(fixture_dir: Path, tmp_path: Path) -> None:
-    _keyed(fixture_dir, tmp_path / "out", b"a-very-particular-key")
+def test_the_key_reaches_no_output(dirs: DataDirs, tmp_path: Path) -> None:
+    _keyed(dirs, tmp_path / "out", b"a-very-particular-key")
 
     for path in (tmp_path / "out").iterdir():
         assert b"a-very-particular-key" not in path.read_bytes(), path
 
 
-def test_metadata_names_the_hash_scheme_and_not_the_key(fixture_dir: Path, tmp_path: Path) -> None:
-    _keyed(fixture_dir, tmp_path / "out", b"one key")
+def test_metadata_names_the_hash_scheme_and_not_the_key(dirs: DataDirs, tmp_path: Path) -> None:
+    _keyed(dirs, tmp_path / "out", b"one key")
 
     assert _metadata(tmp_path / "out")["study_hash"] == "hmac-sha256"
 
 
 def test_script_without_a_key_stops_before_writing(
-    fixture_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    dirs: DataDirs, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "out"
 
-    assert _isolated_main(tmp_path, *_args(fixture_dir, out)) == 2
+    assert _isolated_main(tmp_path, *_args(dirs, out)) == 2
     assert KEY_VARIABLE in capsys.readouterr().err
     assert not out.exists()
 
 
 def test_script_refuses_the_documented_test_key(
-    fixture_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    dirs: DataDirs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(KEY_VARIABLE, hashing.TEST_HASH_KEY.decode())
     out = tmp_path / "out"
 
-    assert _isolated_main(tmp_path, *_args(fixture_dir, out)) == 2
+    assert _isolated_main(tmp_path, *_args(dirs, out)) == 2
     assert not out.exists()
 
 
 def test_script_hashes_with_the_key_from_the_environment_and_never_prints_it(
-    fixture_dir: Path, tmp_path: Path, run_key: str, capsys: pytest.CaptureFixture[str]
+    dirs: DataDirs, tmp_path: Path, run_key: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "out"
 
-    assert _isolated_main(tmp_path, *_args(fixture_dir, out)) == 0
+    assert _isolated_main(tmp_path, *_args(dirs, out)) == 0
     printed = capsys.readouterr()
     assert RUN_KEY not in printed.out + printed.err
     for row in _all_rows(out):
         assert row["study_hash"] == hashing.study_hash(row["study_id"], RUN_KEY.encode())
 
 
-def test_script_reads_the_key_from_the_git_ignored_file(fixture_dir: Path, tmp_path: Path) -> None:
+def test_script_reads_the_key_from_the_git_ignored_file(dirs: DataDirs, tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / hashing.HASH_KEY_FILE).write_text(f"{RUN_KEY}\n", encoding="utf-8")
     out = tmp_path / "out"
 
-    assert _isolated_main(tmp_path, *_args(fixture_dir, out)) == 0
+    assert _isolated_main(tmp_path, *_args(dirs, out)) == 0
     for row in _all_rows(out):
         assert row["study_hash"] == hashing.study_hash(row["study_id"], RUN_KEY.encode())
 
@@ -534,30 +525,16 @@ def test_script_reads_the_key_from_the_git_ignored_file(fixture_dir: Path, tmp_p
 # two data directories
 # ---------------------------------------------------------------------------
 
-TWO_DIRS = "the pipeline still reads one data directory"
-JPG_VARIABLE = "CHESTXPG_JPG_DIR"
-REPORTS_VARIABLE = "CHESTXPG_REPORTS_DIR"
-
 
 def _trees(tmp_path: Path) -> tuple[Path, Path]:
-    """The synthetic fixture arranged as PhysioNet serves it: metadata, split and CheXpert files
-    in one tree; the study list and the reports in the other."""
-    flat = install_fixture(tmp_path / "flat")
-    jpg, reports = tmp_path / "mimic-cxr-jpg", tmp_path / "mimic-cxr"
-    jpg.mkdir()
-    reports.mkdir()
-    for name in (METADATA_FILE, SPLIT_FILE, CHEXPERT_FILE):
-        (flat / name).rename(jpg / name)
-    (flat / STUDY_LIST_FILE).rename(reports / STUDY_LIST_FILE)
-    (flat / "files").rename(reports / "files")
-    return jpg, reports
+    made = install_fixture(tmp_path)
+    return made.jpg, made.reports
 
 
 def _sizes() -> tuple[str, ...]:
     return ("--seed", "1", "--pilot-size", "2", "--confirm-size", "2")
 
 
-@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
 def test_prepare_reads_each_file_from_its_own_directory(tmp_path: Path) -> None:
     jpg, reports = _trees(tmp_path)
     out = tmp_path / "out"
@@ -580,7 +557,6 @@ def test_prepare_reads_each_file_from_its_own_directory(tmp_path: Path) -> None:
     }
 
 
-@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
 @pytest.mark.parametrize(
     ("name", "wrong_side"),
     [
@@ -610,7 +586,6 @@ def test_a_file_in_the_other_directory_is_not_found(
         )
 
 
-@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
 def test_script_takes_both_directories_as_arguments(tmp_path: Path, run_key: str) -> None:
     jpg, reports = _trees(tmp_path)
     args = ("--jpg-dir", str(jpg), "--reports-dir", str(reports), "--out", str(tmp_path / "out"))
@@ -619,7 +594,6 @@ def test_script_takes_both_directories_as_arguments(tmp_path: Path, run_key: str
     assert (tmp_path / "out" / outputs.METADATA_FILE).is_file()
 
 
-@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
 def test_script_takes_both_directories_from_the_environment(
     tmp_path: Path, run_key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -630,7 +604,6 @@ def test_script_takes_both_directories_from_the_environment(
     assert _isolated_main(tmp_path, "--out", str(tmp_path / "out"), *_sizes()) == 0
 
 
-@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
 def test_each_argument_wins_over_its_variable(
     tmp_path: Path, run_key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -642,7 +615,6 @@ def test_each_argument_wins_over_its_variable(
     assert _isolated_main(tmp_path, *args, *_sizes()) == 0
 
 
-@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
 @pytest.mark.parametrize(
     ("given", "missing_flag", "missing_variable"),
     [
@@ -666,7 +638,6 @@ def test_a_missing_directory_stops_the_script_and_is_named(
     assert not out.exists()
 
 
-@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
 def test_the_single_data_directory_is_gone(tmp_path: Path, run_key: str) -> None:
     with pytest.raises(SystemExit):
         _isolated_main(

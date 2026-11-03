@@ -16,6 +16,7 @@ from tests.fakes.mimic import (
     MIMIC_FIXTURES,
     SPLIT_FILE,
     STUDY_LIST_FILE,
+    DataDirs,
     install_fixture,
     write_gz,
 )
@@ -24,7 +25,7 @@ DataFileError = errors.DataFileError
 
 
 @pytest.fixture
-def data_dir(tmp_path: Path) -> Path:
+def dirs(tmp_path: Path) -> DataDirs:
     return install_fixture(tmp_path / "data")
 
 
@@ -52,8 +53,8 @@ def test_fixture_files_match_their_builder(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_read_metadata_returns_image_rows(data_dir: Path) -> None:
-    rows = readers.read_metadata(data_dir / METADATA_FILE)
+def test_read_metadata_returns_image_rows(dirs: DataDirs) -> None:
+    rows = readers.read_metadata(dirs.jpg / METADATA_FILE)
 
     first = rows[0]
     assert len(rows) == 28
@@ -102,8 +103,8 @@ def test_metadata_rejects_a_duplicate_dicom_id(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_read_split_returns_rows(data_dir: Path) -> None:
-    rows = readers.read_split(data_dir / SPLIT_FILE)
+def test_read_split_returns_rows(dirs: DataDirs) -> None:
+    rows = readers.read_split(dirs.jpg / SPLIT_FILE)
 
     assert {r.split for r in rows} == {"train", "validate", "test"}
     assert all(r.dicom_id and r.subject_id and r.study_id for r in rows)
@@ -145,8 +146,8 @@ def test_read_chexpert_parses_the_four_label_values(tmp_path: Path) -> None:
     assert row.labels == {"A": 1.0, "B": 0.0, "C": -1.0, "D": None}
 
 
-def test_read_chexpert_reads_the_fixture(data_dir: Path) -> None:
-    rows = readers.read_chexpert(data_dir / CHEXPERT_FILE, LABELS)
+def test_read_chexpert_reads_the_fixture(dirs: DataDirs) -> None:
+    rows = readers.read_chexpert(dirs.jpg / CHEXPERT_FILE, LABELS)
 
     assert len(rows) == 24
     assert set(rows[0].labels) == set(LABELS)
@@ -183,8 +184,8 @@ def test_chexpert_rejects_a_duplicate_study(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_read_study_list_returns_rows(data_dir: Path) -> None:
-    rows = readers.read_study_list(data_dir / STUDY_LIST_FILE)
+def test_read_study_list_returns_rows(dirs: DataDirs) -> None:
+    rows = readers.read_study_list(dirs.reports / STUDY_LIST_FILE)
 
     assert len(rows) == 24
     assert rows[0].path == "files/p90/p90000001/s70000001.txt"
@@ -200,33 +201,33 @@ def test_study_list_rejects_a_path_off_the_documented_layout(tmp_path: Path) -> 
         readers.read_study_list(path)
 
 
-def test_read_report_returns_text_and_a_hash(data_dir: Path) -> None:
-    report = readers.read_report(data_dir, "90000001", "70000001", TEST_HASH_KEY)
+def test_read_report_returns_text_and_a_hash(dirs: DataDirs) -> None:
+    report = readers.read_report(dirs.reports, "90000001", "70000001", TEST_HASH_KEY)
 
     assert "FINDINGS:" in report.text
     assert re.fullmatch(r"[0-9a-f]{64}", report.sha256)
 
 
-def test_read_report_of_a_missing_file_is_none(data_dir: Path) -> None:
-    assert readers.read_report(data_dir, "90000016", "70000018", TEST_HASH_KEY) is None
+def test_read_report_of_a_missing_file_is_none(dirs: DataDirs) -> None:
+    assert readers.read_report(dirs.reports, "90000016", "70000018", TEST_HASH_KEY) is None
 
 
-def test_report_that_is_not_utf8_is_an_error_without_ids(data_dir: Path) -> None:
-    path = data_dir / "files" / "p90" / "p90000001" / "s70000001.txt"
+def test_report_that_is_not_utf8_is_an_error_without_ids(dirs: DataDirs) -> None:
+    path = dirs.reports / "files" / "p90" / "p90000001" / "s70000001.txt"
     path.write_bytes(b"FINDINGS: caf\xe9 lungs are clear\n")
 
     with pytest.raises(DataFileError, match="UTF-8") as exc:
-        readers.read_report(data_dir, "90000001", "70000001", TEST_HASH_KEY)
+        readers.read_report(dirs.reports, "90000001", "70000001", TEST_HASH_KEY)
     assert "70000001" not in str(exc.value) and "90000001" not in str(exc.value)
 
 
-def test_report_that_cannot_be_read_is_an_error_without_ids(data_dir: Path) -> None:
-    path = data_dir / "files" / "p90" / "p90000001" / "s70000001.txt"
+def test_report_that_cannot_be_read_is_an_error_without_ids(dirs: DataDirs) -> None:
+    path = dirs.reports / "files" / "p90" / "p90000001" / "s70000001.txt"
     path.unlink()
     path.mkdir()  # a directory where the report should be: an OSError holding the path
 
     with pytest.raises(DataFileError, match="cannot be read") as exc:
-        readers.read_report(data_dir, "90000001", "70000001", TEST_HASH_KEY)
+        readers.read_report(dirs.reports, "90000001", "70000001", TEST_HASH_KEY)
     assert "70000001" not in str(exc.value) and "90000001" not in str(exc.value)
 
 

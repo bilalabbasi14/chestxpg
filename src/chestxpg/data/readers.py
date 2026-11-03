@@ -200,12 +200,14 @@ def read_study_list(path: Path) -> list[StudyRow]:
     return rows
 
 
-def read_report(data_dir: Path, subject_id: str, study_id: str, hash_key: bytes) -> Report | None:
+def read_report(
+    reports_dir: Path, subject_id: str, study_id: str, hash_key: bytes
+) -> Report | None:
     """The report's text and hash, or None if the file does not exist. Raises `DataFileError`
     for a report that cannot be read or is not UTF-8, naming the study by its hash only (an
     OSError's message would hold the path, and with it the IDs)."""
     try:
-        raw = (data_dir / layout.report_path(subject_id, study_id)).read_bytes()
+        raw = (reports_dir / layout.report_path(subject_id, study_id)).read_bytes()
     except FileNotFoundError:
         return None
     except OSError as e:

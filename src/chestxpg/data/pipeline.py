@@ -1,8 +1,8 @@
 """The M0 data pipeline for MIMIC-CXR (spec v0.7 §8, §12.3, §12.4; decision 0014).
 
 From the dataset's files to the split manifests: frontal filter, Findings, strata, splits, each
-removal counted in the inclusion flow. It reads only `data_dir`, writes only `out_dir` and logs
-nothing; what it returns holds counts and hashes, never IDs or report text.
+removal counted in the inclusion flow. It reads only `jpg_dir` and `reports_dir`, writes only
+`out_dir` and logs nothing; what it returns holds counts and hashes, never IDs or report text.
 """
 
 import hashlib
@@ -107,7 +107,8 @@ def _by_split(splits: Splits) -> dict[str, tuple[Study, ...]]:
 
 
 def prepare(
-    data_dir: Path,
+    jpg_dir: Path,
+    reports_dir: Path,
     out_dir: Path,
     vocabulary: Vocabulary,
     *,
@@ -126,14 +127,14 @@ def prepare(
     outputs.refuse_existing(out_dir)
     input_files: dict[str, str] = {}
 
-    def source(name: str) -> Path:
-        path = data_dir / name
+    def source(directory: Path, name: str) -> Path:
+        path = directory / name
         if not path.is_file():
             raise DataFileError(f"{name}: file not found")
         input_files[name] = file_sha256(path)
         return path
 
-    images = read_metadata(source(layout.METADATA_FILE))
+    images = read_metadata(source(jpg_dir, layout.METADATA_FILE))
     images_of: dict[str, list[ImageRow]] = defaultdict(list)
     for image in images:
         images_of[image.study_id].append(image)
@@ -146,7 +147,7 @@ def prepare(
     flow.remove("no_frontal_image", "no image with ViewPosition PA or AP", len(chosen) - len(kept))
 
     # 2. the official split
-    split_rows = read_split(source(layout.SPLIT_FILE))
+    split_rows = read_split(source(jpg_dir, layout.SPLIT_FILE))
     _check_subjects(split_rows, subject_of, layout.SPLIT_FILE)
     official = {row.study_id: row.split for row in split_rows}
     before = len(kept)
@@ -154,7 +155,7 @@ def prepare(
     flow.remove("no_official_split", "no row in the split file", before - len(kept))
 
     # 3. the study list
-    listed_rows = read_study_list(source(layout.STUDY_LIST_FILE))
+    listed_rows = read_study_list(source(reports_dir, layout.STUDY_LIST_FILE))
     _check_subjects(listed_rows, subject_of, layout.STUDY_LIST_FILE)
     listed = {row.study_id for row in listed_rows}
     before = len(kept)
@@ -166,7 +167,7 @@ def prepare(
     digest = hashlib.sha256()
     reports_read = 0
     for study in sorted(kept):
-        report = read_report(data_dir, kept[study].subject_id, study, hash_key)
+        report = read_report(reports_dir, kept[study].subject_id, study, hash_key)
         if report is None:
             outcome[study] = None
             continue
@@ -181,7 +182,7 @@ def prepare(
     # 5. strata
     if strata is None:
         columns = sorted(chexpert_label_columns(vocabulary))
-        label_rows = read_chexpert(source(layout.CHEXPERT_FILE), columns)
+        label_rows = read_chexpert(source(jpg_dir, layout.CHEXPERT_FILE), columns)
         _check_subjects(label_rows, subject_of, layout.CHEXPERT_FILE)
         strata = CheXpertFileStrata(label_rows, pathology_labels(vocabulary))
     stratum_of = {study: strata.stratum(study) for study in kept}

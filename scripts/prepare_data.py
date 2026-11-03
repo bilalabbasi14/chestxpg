@@ -10,8 +10,8 @@ The directories come from the arguments or the environment variables CHESTXPG_JP
 CHESTXPG_REPORTS_DIR. The JPG directory (MIMIC-CXR-JPG 2.1.0) holds
 mimic-cxr-2.0.0-metadata.csv.gz, mimic-cxr-2.0.0-split.csv.gz and
 mimic-cxr-2.0.0-chexpert.csv.gz. The reports directory (MIMIC-CXR 2.1.0) holds
-cxr-study-list.csv.gz and the reports under files/. The output directory should be outside the
-repository: the manifests hold dataset IDs. Existing outputs are never overwritten.
+cxr-study-list.csv.gz and the reports under files/. The manifests hold dataset IDs, so the script
+refuses an output directory inside the repository. Existing outputs are never overwritten.
 
 This script prints only counts and file hashes, never report text, IDs, paths or the key.
 """
@@ -84,6 +84,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--confirm-size", type=int, default=CONFIRM_SIZE)
     args = parser.parse_args(argv)
 
+    if args.out.resolve().is_relative_to(REPO_ROOT.resolve()):
+        print(
+            "error: --out is inside the repository: the manifests hold dataset IDs, "
+            "so give a directory outside it",
+            file=sys.stderr,
+        )
+        return 2
     jpg_dir = args.jpg_dir or os.environ.get(JPG_DIR_VARIABLE)
     reports_dir = args.reports_dir or os.environ.get(REPORTS_DIR_VARIABLE)
     for value, flag, variable in (

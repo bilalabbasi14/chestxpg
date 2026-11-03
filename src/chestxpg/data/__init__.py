@@ -5,7 +5,7 @@ hashing, strata, splits by patient, the inclusion flow and the output files (spe
 
 from chestxpg.data.errors import DataFileError, DataIntegrityError
 from chestxpg.data.findings import Findings, FindingsStatus, extract_findings
-from chestxpg.data.hashing import file_sha256, study_hash
+from chestxpg.data.hashing import TEST_HASH_KEY, file_sha256, load_hash_key, study_hash
 from chestxpg.data.pipeline import Prepared, prepare
 from chestxpg.data.splits import CONFIRM_SIZE, PILOT_SIZE, Splits, Study, assign_splits
 from chestxpg.data.strata import (
@@ -19,6 +19,7 @@ from chestxpg.data.strata import (
 __all__ = [
     "CONFIRM_SIZE",
     "PILOT_SIZE",
+    "TEST_HASH_KEY",
     "CheXpertFileStrata",
     "DataFileError",
     "DataIntegrityError",
@@ -33,6 +34,7 @@ __all__ = [
     "chexpert_label_columns",
     "extract_findings",
     "file_sha256",
+    "load_hash_key",
     "pathology_labels",
     "prepare",
     "study_hash",

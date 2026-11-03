@@ -2,13 +2,16 @@
 
     uv run python scripts/prepare_data.py --data-dir <dir> --out <dir> --seed <int>
 
+The study-hash key comes from the environment variable CHESTXPG_HASH_KEY or the git-ignored file
+.chestxpg-hash-key at the repository root; without one the script stops.
+
 The data directory comes from `--data-dir` or the environment variable CHESTXPG_DATA_DIR. It
 holds mimic-cxr-2.0.0-metadata.csv.gz, mimic-cxr-2.0.0-split.csv.gz,
 mimic-cxr-2.0.0-chexpert.csv.gz, cxr-study-list.csv.gz and the reports under files/. The output
 directory should be outside the repository: the manifests hold dataset IDs. Existing outputs
 are never overwritten.
 
-This script prints only counts and file hashes, never report text, IDs or paths.
+This script prints only counts and file hashes, never report text, IDs, paths or the key.
 """
 
 import argparse
@@ -23,8 +26,10 @@ from chestxpg.data import (
     DataFileError,
     DataIntegrityError,
     Prepared,
+    load_hash_key,
     prepare,
 )
+from chestxpg.data.hashing import HASH_KEY_FILE
 from chestxpg.data.outputs import METADATA_FILE
 from chestxpg.vocab import load_vocabulary
 
@@ -72,11 +77,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: give --data-dir or set {DATA_DIR_VARIABLE}", file=sys.stderr)
         return 2
     try:
+        hash_key = load_hash_key(os.environ, REPO_ROOT / HASH_KEY_FILE)
+    except DataFileError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    try:
         prepared = prepare(
             Path(data_dir),
             args.out,
             load_vocabulary(args.vocab),
             seed=args.seed,
+            hash_key=hash_key,
             pilot_size=args.pilot_size,
             confirm_size=args.confirm_size,
         )

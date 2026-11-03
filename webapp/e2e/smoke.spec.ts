@@ -6,9 +6,20 @@ import { expect, test, type Page } from "@playwright/test";
 const DISCLAIMER = "Research use only — not a diagnostic device";
 const SEED = "seed-v0-draft";
 
-/** The demo's study IDs: sha256 of the scenario name (scripts/demo_run.py). */
+// The public key the demo run hashes its study IDs with (src/chestxpg/data/hashing.py).
+const TEST_HASH_KEY = "chestxpg-test-key-not-secret";
+
+/** The demo's study IDs: HMAC-SHA256 of the scenario name (scripts/demo_run.py). */
 async function studyHash(scenario: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(scenario));
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(TEST_HASH_KEY),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = await crypto.subtle.sign("HMAC", key, encoder.encode(scenario));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 

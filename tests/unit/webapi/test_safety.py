@@ -2,17 +2,17 @@
 must be safe and registered, run names must be an immediate child of the runs directory
 holding a manifest, study hashes must be 64 lowercase hex. Everything else is 404."""
 
-import hashlib
 from typing import Any
 
 import pytest
 
+from chestxpg.data import TEST_HASH_KEY, study_hash
 from tests.unit.webapi.conftest import API, DEMO_RUN
 
 pytestmark = pytest.mark.integrity
 
-UNKNOWN_HASH = hashlib.sha256(b"no such study").hexdigest()
-DEMO_STUDY = hashlib.sha256(b"normal").hexdigest()
+UNKNOWN_HASH = study_hash("no such study", TEST_HASH_KEY)
+DEMO_STUDY = study_hash("normal", TEST_HASH_KEY)
 
 TRAVERSAL = [
     "..",

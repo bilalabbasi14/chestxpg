@@ -6,13 +6,13 @@ tmp_path; the measures must match what the scenario scripts (e.g. the parse-fail
 gives one not_assessed region with one limitation sentence).
 """
 
-import hashlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from chestxpg.data import TEST_HASH_KEY, study_hash
 from chestxpg.enums import Arm, Split
 from chestxpg.executor.runners import standard_runners
 from chestxpg.tracing import (
@@ -55,7 +55,7 @@ class Traced:
             self.study = Study(
                 cap=cap,
                 tracer=tracer,
-                study_id=hashlib.sha256(run_dir.name.encode()).hexdigest(),
+                study_id=study_hash(run_dir.name, TEST_HASH_KEY),
                 **study,
             )
         self.run: RunLog = load_run(run_dir)

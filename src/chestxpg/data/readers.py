@@ -200,7 +200,7 @@ def read_study_list(path: Path) -> list[StudyRow]:
     return rows
 
 
-def read_report(data_dir: Path, subject_id: str, study_id: str) -> Report | None:
+def read_report(data_dir: Path, subject_id: str, study_id: str, hash_key: bytes) -> Report | None:
     """The report's text and hash, or None if the file does not exist. Raises `DataFileError`
     for a report that cannot be read or is not UTF-8, naming the study by its hash only (an
     OSError's message would hold the path, and with it the IDs)."""
@@ -210,10 +210,12 @@ def read_report(data_dir: Path, subject_id: str, study_id: str) -> Report | None
         return None
     except OSError as e:
         raise DataFileError(
-            f"report of study {study_hash(study_id)}: cannot be read ({type(e).__name__})"
+            f"report of study {study_hash(study_id, hash_key)}: cannot be read ({type(e).__name__})"
         ) from None
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
-        raise DataFileError(f"report of study {study_hash(study_id)}: not valid UTF-8") from None
+        raise DataFileError(
+            f"report of study {study_hash(study_id, hash_key)}: not valid UTF-8"
+        ) from None
     return Report(text=text, sha256=hashlib.sha256(raw).hexdigest())

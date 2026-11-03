@@ -24,6 +24,8 @@ from typing import Any
 import pytest
 
 from chestxpg.backends.scripted import ScriptedController, ScriptedGuidance
+from chestxpg.data import TEST_HASH_KEY
+from chestxpg.data import study_hash as keyed_study_hash
 from chestxpg.enums import Arm, Split
 from chestxpg.executor import ExecutorConfig, StudyInput, execute
 from chestxpg.executor.scripted import make_backends
@@ -52,7 +54,7 @@ DEMO_RUN = "demo-20261020T000000Z"
 RERUN_RUN = "rerun"
 NO_STEPS_RUN = "no-steps"
 LEGACY_DECISIONS_RUN = "legacy-decisions"  # the rerun with `attempt` stripped from decisions
-RERUN_STUDY = hashlib.sha256(b"rerun-study").hexdigest()
+RERUN_STUDY = keyed_study_hash("rerun-study", TEST_HASH_KEY)
 # Fixture registry: valid graphs, plus invalid ones with node locations and both B5 reasons.
 FIXTURE_GRAPHS = {
     "backbone": "valid/backbone.json",
@@ -65,7 +67,7 @@ FIXTURE_GRAPHS = {
 
 
 def study_hash(name: str) -> str:
-    return hashlib.sha256(name.encode("utf-8")).hexdigest()
+    return keyed_study_hash(name, TEST_HASH_KEY)
 
 
 def _demo_module() -> Any:

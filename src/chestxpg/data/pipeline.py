@@ -45,6 +45,7 @@ from chestxpg.data.strata import (
 from chestxpg.vocab.vocabulary import Vocabulary
 
 DATASET_VERSIONS = {"mimic-cxr-jpg": "2.1.0", "mimic-cxr": "2.1.0"}
+STUDY_HASH_SCHEME = "hmac-sha256"
 
 _REPORT_STEPS = (
     (None, "report_missing", "no report file"),
@@ -111,11 +112,13 @@ def prepare(
     vocabulary: Vocabulary,
     *,
     seed: int,
+    hash_key: bytes,
     pilot_size: int = PILOT_SIZE,
     confirm_size: int = CONFIRM_SIZE,
     strata: StrataSource | None = None,
 ) -> Prepared:
-    """Run the pipeline. `strata` replaces the CheXpert-file source (the file is then not read).
+    """Run the pipeline. `hash_key` keys the study hashes and is never written. `strata` replaces
+    the CheXpert-file source (the file is then not read).
 
     Raises `DataFileError` for unusable input or existing outputs, `DataIntegrityError` if an
     asserted invariant does not hold.
@@ -163,7 +166,7 @@ def prepare(
     digest = hashlib.sha256()
     reports_read = 0
     for study in sorted(kept):
-        report = read_report(data_dir, kept[study].subject_id, study)
+        report = read_report(data_dir, kept[study].subject_id, study, hash_key)
         if report is None:
             outcome[study] = None
             continue
@@ -226,7 +229,7 @@ def prepare(
     # 8. outputs
     out_dir.mkdir(parents=True, exist_ok=True)
     for split, group in groups.items():
-        outputs.write_manifest(out_dir / outputs.MANIFEST_FILES[split], group)
+        outputs.write_manifest(out_dir / outputs.MANIFEST_FILES[split], group, hash_key)
     outputs.write_flow(out_dir / outputs.FLOW_FILE, flow.rows)
     outputs.write_image_list(
         out_dir / outputs.IMAGE_LIST_FILE, (*splits.pilot, *splits.confirm, *splits.test)
@@ -251,6 +254,7 @@ def prepare(
             "seed": seed,
             "sizes": {"pilot": pilot_size, "confirm": confirm_size},
             "strata_source": strata.name,
+            "study_hash": STUDY_HASH_SCHEME,
             "vocabulary_sha256": vocabulary.sha256,
             "vocabulary_version": vocabulary.version,
         },

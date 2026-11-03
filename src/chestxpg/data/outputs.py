@@ -59,7 +59,7 @@ def _image_path(study: Study) -> str:
     return layout.image_path(study.subject_id, study.study_id, study.dicom_id)
 
 
-def write_manifest(path: Path, studies: Iterable[Study]) -> None:
+def write_manifest(path: Path, studies: Iterable[Study], hash_key: bytes) -> None:
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(MANIFEST_COLUMNS)
@@ -67,7 +67,7 @@ def write_manifest(path: Path, studies: Iterable[Study]) -> None:
             writer.writerow(
                 (
                     position,
-                    study_hash(study.study_id),
+                    study_hash(study.study_id, hash_key),
                     study.subject_id,
                     study.study_id,
                     study.dicom_id,

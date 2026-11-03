@@ -117,10 +117,6 @@ def test_the_key_file_is_git_ignored() -> None:
     assert hashing.HASH_KEY_FILE in ignored
 
 
-KEY_FILE_ENCODING = "the key file is read as plain UTF-8"
-
-
-@pytest.mark.xfail(strict=True, reason=KEY_FILE_ENCODING)
 def test_a_byte_order_mark_is_not_part_of_the_key(tmp_path: Path) -> None:
     """PowerShell's UTF-8 output starts with one, and the same key must give the same hashes
     from the file as from the variable."""
@@ -130,7 +126,6 @@ def test_a_byte_order_mark_is_not_part_of_the_key(tmp_path: Path) -> None:
     assert hashing.load_hash_key({}, file) == hashing.load_hash_key({VARIABLE: "a secret"}, file)
 
 
-@pytest.mark.xfail(strict=True, reason=KEY_FILE_ENCODING)
 def test_a_key_file_in_another_encoding_is_an_error_without_its_content(tmp_path: Path) -> None:
     """Windows PowerShell's `>` writes UTF-16."""
     file = tmp_path / "key-file"

@@ -6,9 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from chestxpg.data import hashing
 from chestxpg.tracing.writers import STUDY_HASH
-
-hashing = pytest.importorskip("chestxpg.data.hashing")
 
 pytestmark = pytest.mark.integrity
 

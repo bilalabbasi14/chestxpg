@@ -3,8 +3,8 @@ the final count, asserted."""
 
 import pytest
 
-flow = pytest.importorskip("chestxpg.data.flow")
-errors = pytest.importorskip("chestxpg.data.errors")
+from chestxpg.data import errors, flow
+
 InclusionFlow = flow.InclusionFlow
 
 pytestmark = pytest.mark.integrity

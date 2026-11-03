@@ -4,7 +4,8 @@ All report text here is invented."""
 
 import pytest
 
-findings = pytest.importorskip("chestxpg.data.findings")
+from chestxpg.data import findings
+
 extract_findings = findings.extract_findings
 Status = findings.FindingsStatus
 

@@ -2,9 +2,8 @@
 
 import pytest
 
-images = pytest.importorskip("chestxpg.data.images")
-readers = pytest.importorskip("chestxpg.data.readers")
-layout = pytest.importorskip("chestxpg.data.layout")
+from chestxpg.data import images, layout, readers
+
 choose_frontal = images.choose_frontal
 ImageRow = readers.ImageRow
 

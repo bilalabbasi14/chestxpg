@@ -6,9 +6,8 @@ from collections import Counter
 
 import pytest
 
-splits = pytest.importorskip("chestxpg.data.splits")
-strata = pytest.importorskip("chestxpg.data.strata")
-errors = pytest.importorskip("chestxpg.data.errors")
+from chestxpg.data import errors, splits, strata
+
 Study = splits.Study
 Stratum = strata.Stratum
 assign_splits = splits.assign_splits

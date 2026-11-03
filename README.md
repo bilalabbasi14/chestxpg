@@ -30,12 +30,14 @@ src/chestxpg/
   tracing/      JSONL per-call / per-study / per-decision logs, run manifest, process measures
   executor/     execute(): control loop, DECIDE two-step, budget reserve, failure handling,
                 node runners
+  data/         M0 pipeline for MIMIC-CXR: readers, frontal choice, Findings, strata, splits,
+                inclusion flow, manifests
   viz/          graph -> Markdown/Mermaid, trace overlay, structural diff
   webapi/       read-only reviewer API (FastAPI) over the registry, validator and run logs
 graphs/         graph registry (`_index.json`, one canonical JSON per graph) and the
                 template manifest (`templates.txt`)
 config/         draft classifier label -> concept table
-scripts/        seed-graph builder, demo run, spec checksums
+scripts/        seed-graph builder, demo run, data preparation, spec checksums
 webapp/         reviewer web app (React, TypeScript, Vite) over the reviewer API
 ```
 
@@ -43,7 +45,7 @@ Modules import in one direction only (decision 0002):
 
 ```
 enums ← state ← backends ← tracing ← executor
-enums ← vocab ← conditions
+enums ← vocab ← conditions, data
 graph ← validation, viz
 executor ← graph, vocab, state, backends, tracing
 webapi ← every module above (nothing imports webapi)
@@ -118,6 +120,24 @@ value on an in-memory copy of the graph, and no real images or models are used. 
 demonstrates the procedure and the logging, **not results**. The manifest records
 `backend_kind: scripted` and every summary of such a run is headed
 **SIMULATED (scripted backends)**.
+
+## Prepare the data (M0)
+
+`scripts/prepare_data.py` builds the split manifests for MIMIC-CXR (decision 0014). It has only
+been run on synthetic data so far. Its output directory should be outside the repository, because
+the manifests hold dataset IDs.
+
+```sh
+uv run python scripts/prepare_data.py --data-dir <dir> --out <dir> --seed <int>
+```
+
+The data directory can also come from the environment variable `CHESTXPG_DATA_DIR`. It holds the
+four files side by side (`mimic-cxr-2.0.0-metadata.csv.gz`, `mimic-cxr-2.0.0-split.csv.gz`,
+`mimic-cxr-2.0.0-chexpert.csv.gz`, `cxr-study-list.csv.gz`) and the reports under `files/`.
+
+The script writes one manifest per split, the inclusion-flow table, the image download lists
+(relative paths, for `wget -i <list> --base=<dataset root URL>`) and a metadata file with the seed
+and all hashes. It prints only counts and file hashes, and it never overwrites existing outputs.
 
 ## Reviewer API
 
@@ -202,6 +222,7 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
 - **Run directories are never committed.** `runs/` is gitignored; run logs can hold
   dataset-derived text (decision 0011), and demo runs are kept out too.
 - Logs carry hashed study IDs only.
+- **The M0 manifests are never committed**: they hold dataset IDs (decision 0014).
 - `docs/spec/` is read-only; CI checks it against `docs/spec/SHA256SUMS`.
 
 ## Decision records
@@ -221,3 +242,4 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
 | [0011](docs/decisions/0011-run-logging-and-measures.md) | Run logging, process measures and the SIMULATED flag for scripted runs |
 | [0012](docs/decisions/0012-seed-graph.md) | Seed graph `seed-v0-draft`: design decisions D1–D13, template manifest, classifier table |
 | [0013](docs/decisions/0013-reviewer-web-app.md) | Reviewer web app design (Stage 1) and per-step trace records |
+| [0014](docs/decisions/0014-m0-data-pipeline.md) | M0 data pipeline for MIMIC-CXR: inclusion flow, strata, splits, format assumptions |

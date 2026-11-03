@@ -89,3 +89,8 @@ method.
 allowed sides and pertinent negatives (decision 0005). There is no cycle: `vocab` imports
 only `enums`. The other `state` modules still import only `enums`:
 `enums ← vocab ← state.rules`, `enums ← state.models`.
+
+### 2026-11-04 — The `data` module
+`src/chestxpg/data/` owns the M0 pipeline for MIMIC-CXR (decision 0014): `prepare`, the strata
+source, the splits. It imports `enums` and `vocab`, and nothing imports it yet:
+`enums ← vocab ← data`.

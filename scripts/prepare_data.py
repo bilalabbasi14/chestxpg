@@ -1,15 +1,17 @@
 """The M0 data pipeline for MIMIC-CXR (spec v0.7 §8; decision 0014).
 
-    uv run python scripts/prepare_data.py --data-dir <dir> --out <dir> --seed <int>
+    uv run python scripts/prepare_data.py --jpg-dir <dir> --reports-dir <dir> --out <dir> \\
+        --seed <int>
 
 The study-hash key comes from the environment variable CHESTXPG_HASH_KEY or the git-ignored file
 .chestxpg-hash-key at the repository root; without one the script stops.
 
-The data directory comes from `--data-dir` or the environment variable CHESTXPG_DATA_DIR. It
-holds mimic-cxr-2.0.0-metadata.csv.gz, mimic-cxr-2.0.0-split.csv.gz,
-mimic-cxr-2.0.0-chexpert.csv.gz, cxr-study-list.csv.gz and the reports under files/. The output
-directory should be outside the repository: the manifests hold dataset IDs. Existing outputs
-are never overwritten.
+The directories come from the arguments or the environment variables CHESTXPG_JPG_DIR and
+CHESTXPG_REPORTS_DIR. The JPG directory (MIMIC-CXR-JPG 2.1.0) holds
+mimic-cxr-2.0.0-metadata.csv.gz, mimic-cxr-2.0.0-split.csv.gz and
+mimic-cxr-2.0.0-chexpert.csv.gz. The reports directory (MIMIC-CXR 2.1.0) holds
+cxr-study-list.csv.gz and the reports under files/. The output directory should be outside the
+repository: the manifests hold dataset IDs. Existing outputs are never overwritten.
 
 This script prints only counts and file hashes, never report text, IDs, paths or the key.
 """
@@ -35,7 +37,8 @@ from chestxpg.vocab import load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.2.yaml"
-DATA_DIR_VARIABLE = "CHESTXPG_DATA_DIR"
+JPG_DIR_VARIABLE = "CHESTXPG_JPG_DIR"
+REPORTS_DIR_VARIABLE = "CHESTXPG_REPORTS_DIR"
 
 
 def _report(prepared: Prepared) -> None:
@@ -64,7 +67,16 @@ def _report(prepared: Prepared) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build the M0 split manifests for MIMIC-CXR.")
-    parser.add_argument("--data-dir", type=Path, help=f"default: ${DATA_DIR_VARIABLE}")
+    parser.add_argument(
+        "--jpg-dir",
+        type=Path,
+        help=f"holds the metadata, split and CheXpert files; default: ${JPG_DIR_VARIABLE}",
+    )
+    parser.add_argument(
+        "--reports-dir",
+        type=Path,
+        help=f"holds the study list and files/; default: ${REPORTS_DIR_VARIABLE}",
+    )
     parser.add_argument("--out", type=Path, required=True, help="output directory")
     parser.add_argument("--seed", type=int, required=True, help="seed of every split choice")
     parser.add_argument("--vocab", type=Path, default=DEFAULT_VOCABULARY)
@@ -72,10 +84,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--confirm-size", type=int, default=CONFIRM_SIZE)
     args = parser.parse_args(argv)
 
-    data_dir = args.data_dir or os.environ.get(DATA_DIR_VARIABLE)
-    if not data_dir:
-        print(f"error: give --data-dir or set {DATA_DIR_VARIABLE}", file=sys.stderr)
-        return 2
+    jpg_dir = args.jpg_dir or os.environ.get(JPG_DIR_VARIABLE)
+    reports_dir = args.reports_dir or os.environ.get(REPORTS_DIR_VARIABLE)
+    for value, flag, variable in (
+        (jpg_dir, "--jpg-dir", JPG_DIR_VARIABLE),
+        (reports_dir, "--reports-dir", REPORTS_DIR_VARIABLE),
+    ):
+        if not value:
+            print(f"error: give {flag} or set {variable}", file=sys.stderr)
+            return 2
     try:
         hash_key = load_hash_key(os.environ, REPO_ROOT / HASH_KEY_FILE)
     except DataFileError as error:
@@ -83,7 +100,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     try:
         prepared = prepare(
-            Path(data_dir),
+            Path(jpg_dir),
+            Path(reports_dir),
             args.out,
             load_vocabulary(args.vocab),
             seed=args.seed,

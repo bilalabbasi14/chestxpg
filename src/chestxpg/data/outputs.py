@@ -88,7 +88,8 @@ def write_flow(path: Path, rows: Iterable[FlowRow]) -> None:
 
 
 def write_image_list(path: Path, studies: Iterable[Study]) -> None:
-    """Relative JPG paths, one per line: `wget -i <list> --base=<dataset root URL>`."""
+    """JPG paths relative to the JPG directory, one per line: `wget -i <list>
+    --base=<MIMIC-CXR-JPG root URL>`."""
     with path.open("w", encoding="utf-8", newline="\n") as handle:
         handle.writelines(f"{_image_path(study)}\n" for study in studies)
 

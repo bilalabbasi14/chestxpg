@@ -1,7 +1,8 @@
 """File names and relative paths of MIMIC-CXR-JPG 2.1.0 and MIMIC-CXR 2.1.0 (decision 0014).
 
-The pipeline's data directory holds the four CSV files side by side and the reports under
-`files/`. Paths use forward slashes: they are written to manifests and download lists.
+The JPG directory holds the metadata, split and CheXpert files; image paths are relative to it.
+The reports directory holds the study list and the reports under `files/`; report paths are
+relative to it. Paths use forward slashes: they are written to manifests and download lists.
 """
 
 METADATA_FILE = "mimic-cxr-2.0.0-metadata.csv.gz"

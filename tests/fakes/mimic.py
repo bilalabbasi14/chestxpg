@@ -1,12 +1,13 @@
 """Synthetic MIMIC-CXR data directories for the M0 pipeline tests (decision 0014).
 
 `install_fixture` gzips the hand-reviewed files of `tests/fixtures/mimic/`; `write_cohort`
-generates a larger synthetic cohort. Both write only under the directory they are given, and
-no value comes from the dataset.
+generates a larger synthetic cohort. Both arrange their files in two directories, as PhysioNet
+serves them, write only under the directory they are given, and use no value from the dataset.
 """
 
 import gzip
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 from tests.conftest import FIXTURES_DIR
@@ -44,19 +45,36 @@ def write_gz(path: Path, text: str) -> Path:
     return path
 
 
-def install_fixture(data_dir: Path) -> Path:
-    """The committed synthetic fixture as a data directory: gzipped CSVs and report files."""
-    for name in (METADATA_FILE, SPLIT_FILE, CHEXPERT_FILE, STUDY_LIST_FILE):
+@dataclass(frozen=True)
+class DataDirs:
+    jpg: Path  # metadata, split and CheXpert files
+    reports: Path  # study list and files/
+
+
+def _data_dirs(root: Path) -> DataDirs:
+    return DataDirs(jpg=root / "mimic-cxr-jpg", reports=root / "mimic-cxr")
+
+
+def install_fixture(root: Path) -> DataDirs:
+    """The committed synthetic fixture as data directories: gzipped CSVs and report files."""
+    dirs = _data_dirs(root)
+    for directory, name in (
+        (dirs.jpg, METADATA_FILE),
+        (dirs.jpg, SPLIT_FILE),
+        (dirs.jpg, CHEXPERT_FILE),
+        (dirs.reports, STUDY_LIST_FILE),
+    ):
         plain = MIMIC_FIXTURES / name.removesuffix(".gz")
-        write_gz(data_dir / name, plain.read_text(encoding="utf-8"))
-    shutil.copytree(MIMIC_FIXTURES / "files", data_dir / "files")
-    return data_dir
+        write_gz(directory / name, plain.read_text(encoding="utf-8"))
+    shutil.copytree(MIMIC_FIXTURES / "files", dirs.reports / "files")
+    return dirs
 
 
-def write_cohort(data_dir: Path, *, dev_patients: int, test_patients: int) -> Path:
+def write_cohort(root: Path, *, dev_patients: int, test_patients: int) -> DataDirs:
     """A generated cohort: each patient has a PA study; every third patient also has an AP
     study; every fourth patient's first study is abnormal; official test patients come after
     the train and validate ones."""
+    dirs = _data_dirs(root)
     metadata = ["dicom_id,subject_id,study_id,ViewPosition"]
     split = ["dicom_id,study_id,subject_id,split"]
     chexpert = ["subject_id,study_id," + ",".join(LABELS)]
@@ -75,14 +93,14 @@ def write_cohort(data_dir: Path, *, dev_patients: int, test_patients: int) -> Pa
             split.append(f"{dicom},{study},{subject},{official}")
             chexpert.append(f"{subject},{study}," + ",".join(values))
             studies.append(f"{subject},{study},{report_path}")
-            report = data_dir / report_path
+            report = dirs.reports / report_path
             report.parent.mkdir(parents=True, exist_ok=True)
             report.write_bytes(REPORT.encode("utf-8"))
-    for name, lines in (
-        (METADATA_FILE, metadata),
-        (SPLIT_FILE, split),
-        (CHEXPERT_FILE, chexpert),
-        (STUDY_LIST_FILE, studies),
+    for directory, name, lines in (
+        (dirs.jpg, METADATA_FILE, metadata),
+        (dirs.jpg, SPLIT_FILE, split),
+        (dirs.jpg, CHEXPERT_FILE, chexpert),
+        (dirs.reports, STUDY_LIST_FILE, studies),
     ):
-        write_gz(data_dir / name, "\n".join(lines) + "\n")
-    return data_dir
+        write_gz(directory / name, "\n".join(lines) + "\n")
+    return dirs

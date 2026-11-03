@@ -528,3 +528,147 @@ def test_script_reads_the_key_from_the_git_ignored_file(fixture_dir: Path, tmp_p
     assert _isolated_main(tmp_path, *_args(fixture_dir, out)) == 0
     for row in _all_rows(out):
         assert row["study_hash"] == hashing.study_hash(row["study_id"], RUN_KEY.encode())
+
+
+# ---------------------------------------------------------------------------
+# two data directories
+# ---------------------------------------------------------------------------
+
+TWO_DIRS = "the pipeline still reads one data directory"
+JPG_VARIABLE = "CHESTXPG_JPG_DIR"
+REPORTS_VARIABLE = "CHESTXPG_REPORTS_DIR"
+
+
+def _trees(tmp_path: Path) -> tuple[Path, Path]:
+    """The synthetic fixture arranged as PhysioNet serves it: metadata, split and CheXpert files
+    in one tree; the study list and the reports in the other."""
+    flat = install_fixture(tmp_path / "flat")
+    jpg, reports = tmp_path / "mimic-cxr-jpg", tmp_path / "mimic-cxr"
+    jpg.mkdir()
+    reports.mkdir()
+    for name in (METADATA_FILE, SPLIT_FILE, CHEXPERT_FILE):
+        (flat / name).rename(jpg / name)
+    (flat / STUDY_LIST_FILE).rename(reports / STUDY_LIST_FILE)
+    (flat / "files").rename(reports / "files")
+    return jpg, reports
+
+
+def _sizes() -> tuple[str, ...]:
+    return ("--seed", "1", "--pilot-size", "2", "--confirm-size", "2")
+
+
+@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
+def test_prepare_reads_each_file_from_its_own_directory(tmp_path: Path) -> None:
+    jpg, reports = _trees(tmp_path)
+    out = tmp_path / "out"
+
+    pipeline.prepare(
+        jpg,
+        reports,
+        out,
+        VOCAB,
+        seed=SEED,
+        hash_key=hashing.TEST_HASH_KEY,
+        pilot_size=2,
+        confirm_size=2,
+    )
+
+    assert _flow(out)["start"]["remaining"] == "25"
+    assert _metadata(out)["input_files"] == {
+        **{n: hashing.file_sha256(jpg / n) for n in (METADATA_FILE, SPLIT_FILE, CHEXPERT_FILE)},
+        STUDY_LIST_FILE: hashing.file_sha256(reports / STUDY_LIST_FILE),
+    }
+
+
+@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
+@pytest.mark.parametrize(
+    ("name", "wrong_side"),
+    [
+        (METADATA_FILE, "mimic-cxr"),
+        (SPLIT_FILE, "mimic-cxr"),
+        (CHEXPERT_FILE, "mimic-cxr"),
+        (STUDY_LIST_FILE, "mimic-cxr-jpg"),
+    ],
+)
+def test_a_file_in_the_other_directory_is_not_found(
+    tmp_path: Path, name: str, wrong_side: str
+) -> None:
+    jpg, reports = _trees(tmp_path)
+    right = jpg if wrong_side == "mimic-cxr" else reports
+    (right / name).rename(tmp_path / wrong_side / name)
+
+    with pytest.raises(errors.DataFileError, match=re.escape(name)):
+        pipeline.prepare(
+            jpg,
+            reports,
+            tmp_path / "out",
+            VOCAB,
+            seed=SEED,
+            hash_key=hashing.TEST_HASH_KEY,
+            pilot_size=2,
+            confirm_size=2,
+        )
+
+
+@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
+def test_script_takes_both_directories_as_arguments(tmp_path: Path, run_key: str) -> None:
+    jpg, reports = _trees(tmp_path)
+    args = ("--jpg-dir", str(jpg), "--reports-dir", str(reports), "--out", str(tmp_path / "out"))
+
+    assert _isolated_main(tmp_path, *args, *_sizes()) == 0
+    assert (tmp_path / "out" / outputs.METADATA_FILE).is_file()
+
+
+@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
+def test_script_takes_both_directories_from_the_environment(
+    tmp_path: Path, run_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jpg, reports = _trees(tmp_path)
+    monkeypatch.setenv(JPG_VARIABLE, str(jpg))
+    monkeypatch.setenv(REPORTS_VARIABLE, str(reports))
+
+    assert _isolated_main(tmp_path, "--out", str(tmp_path / "out"), *_sizes()) == 0
+
+
+@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
+def test_each_argument_wins_over_its_variable(
+    tmp_path: Path, run_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jpg, reports = _trees(tmp_path)
+    monkeypatch.setenv(JPG_VARIABLE, str(tmp_path / "nowhere"))
+    monkeypatch.setenv(REPORTS_VARIABLE, str(tmp_path / "nowhere"))
+    args = ("--jpg-dir", str(jpg), "--reports-dir", str(reports), "--out", str(tmp_path / "out"))
+
+    assert _isolated_main(tmp_path, *args, *_sizes()) == 0
+
+
+@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
+@pytest.mark.parametrize(
+    ("given", "missing_flag", "missing_variable"),
+    [
+        ("--jpg-dir", "--reports-dir", REPORTS_VARIABLE),
+        ("--reports-dir", "--jpg-dir", JPG_VARIABLE),
+    ],
+)
+def test_a_missing_directory_stops_the_script_and_is_named(
+    tmp_path: Path,
+    run_key: str,
+    capsys: pytest.CaptureFixture[str],
+    given: str,
+    missing_flag: str,
+    missing_variable: str,
+) -> None:
+    out = tmp_path / "out"
+
+    assert _isolated_main(tmp_path, given, str(tmp_path), "--out", str(out), *_sizes()) == 2
+    err = capsys.readouterr().err
+    assert missing_flag in err and missing_variable in err
+    assert not out.exists()
+
+
+@pytest.mark.xfail(strict=True, reason=TWO_DIRS)
+def test_the_single_data_directory_is_gone(tmp_path: Path, run_key: str) -> None:
+    with pytest.raises(SystemExit):
+        _isolated_main(
+            tmp_path, "--data-dir", str(tmp_path), "--out", str(tmp_path / "o"), *_sizes()
+        )

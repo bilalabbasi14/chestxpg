@@ -11,3 +11,5 @@ build/
 runs/
 # Local notes (not part of the repository)
 docs/notes/
+# The study-hash key, a secret (decision 0014)
+.chestxpg-hash-key

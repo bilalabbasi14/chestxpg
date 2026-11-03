@@ -14,7 +14,7 @@ from chestxpg.tracing.writers import MANIFEST_FILE
 
 # A run folder name: one path segment, no leading dot (no "." / ".." / hidden folders).
 RUN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
-# Logs carry sha256 study hashes only (decision 0011).
+# Logs carry study hashes only: 64 hex digits (decisions 0011, 0014).
 STUDY_HASH = re.compile(r"[0-9a-f]{64}")
 
 

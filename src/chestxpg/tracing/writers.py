@@ -37,8 +37,8 @@ RECORD_FILES: dict[str, str] = {
     "study": "studies.jsonl",
     "step": "steps.jsonl",
 }
-# §4.1: logs carry the hashed study ID only. A SHA-256 hex digest is required; hashing (and
-# any salt) happens at data loading (M0), never in the tracer (decision 0011).
+# §4.1: logs carry the hashed study ID only. 64 hex digits are required, the shape of the
+# HMAC-SHA256 made at data loading (M0); the tracer never hashes (decisions 0011, 0014).
 STUDY_HASH = re.compile(r"[0-9a-f]{64}")
 
 Clock = Callable[[], str]
@@ -169,7 +169,7 @@ class JsonlTracer(StepTracer):
         if not STUDY_HASH.fullmatch(record.study_hash):
             raise TracingError(
                 "study_id_not_hashed",
-                f"study_hash {record.study_hash[:16]!r}... is not a SHA-256 hex digest (§4.1)",
+                f"study_hash {record.study_hash[:16]!r}... is not 64 hex digits (§4.1)",
             )
         if self._manifest is None and isinstance(record, CallRecord | StudyRecord):
             self._set_manifest(_derived_manifest(record, self._started_at))

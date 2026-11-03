@@ -30,6 +30,8 @@ pytestmark = pytest.mark.integrity
 
 SEED = 20261104
 ENV = "CHESTXPG_DATA_DIR"
+KEY_VARIABLE = "CHESTXPG_HASH_KEY"
+RUN_KEY = "synthetic-run-key"  # for the script, which refuses the documented test key
 VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
 RAW_IDS = ("90000001", "70000001", "042c1d81")  # a subject, a study, a dicom_id's start
 
@@ -37,6 +39,7 @@ RAW_IDS = ("90000001", "70000001", "042c1d81")  # a subject, a study, a dicom_id
 @pytest.fixture(autouse=True)
 def _no_data_dir_in_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(ENV, raising=False)
+    monkeypatch.delenv(KEY_VARIABLE, raising=False)
 
 
 def _script() -> Any:
@@ -50,9 +53,45 @@ def _script() -> Any:
     return module
 
 
+def _isolated_main(tmp_path: Path, *args: str) -> int:
+    """The script with its repository root in the temporary directory, so that it cannot read a
+    real key file on this machine."""
+    script = _script()
+    script.REPO_ROOT = tmp_path / "repo"
+    code: int = script.main(list(args))
+    return code
+
+
+@pytest.fixture
+def run_key(monkeypatch: pytest.MonkeyPatch) -> str:
+    monkeypatch.setenv(KEY_VARIABLE, RUN_KEY)
+    return RUN_KEY
+
+
 def _prepare(data_dir: Path, out: Path, vocabulary: Vocabulary = VOCAB, **kw: Any) -> Any:
-    options: dict[str, Any] = {"seed": SEED, "pilot_size": 2, "confirm_size": 2, **kw}
+    options: dict[str, Any] = {
+        "seed": SEED,
+        "hash_key": hashing.TEST_HASH_KEY,
+        "pilot_size": 2,
+        "confirm_size": 2,
+        **kw,
+    }
     return pipeline.prepare(data_dir, out, vocabulary, **options)
+
+
+def _args(fixture_dir: Path, out: Path) -> tuple[str, ...]:
+    return (
+        "--data-dir",
+        str(fixture_dir),
+        "--out",
+        str(out),
+        "--seed",
+        "1",
+        "--pilot-size",
+        "2",
+        "--confirm-size",
+        "2",
+    )
 
 
 def _rows(path: Path) -> list[dict[str, str]]:
@@ -133,7 +172,7 @@ def _all_rows(out: Path) -> list[dict[str, str]]:
 
 def test_manifests_hold_the_hash_the_ids_the_path_and_the_stratum(prepared: Path) -> None:
     for row in _all_rows(prepared):
-        assert row["study_hash"] == hashing.study_hash(row["study_id"])
+        assert row["study_hash"] == hashing.study_hash(row["study_id"], hashing.TEST_HASH_KEY)
         assert row["image_path"] == (
             f"files/p{row['subject_id'][:2]}/p{row['subject_id']}/"
             f"s{row['study_id']}/{row['dicom_id']}.jpg"
@@ -278,22 +317,9 @@ def test_outputs_contain_no_report_text(prepared: Path) -> None:
 
 
 def test_script_prints_only_counts_and_hashes(
-    fixture_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    fixture_dir: Path, tmp_path: Path, run_key: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code = _script().main(
-        [
-            "--data-dir",
-            str(fixture_dir),
-            "--out",
-            str(tmp_path / "out"),
-            "--seed",
-            str(SEED),
-            "--pilot-size",
-            "2",
-            "--confirm-size",
-            "2",
-        ]
-    )
+    code = _isolated_main(tmp_path, *_args(fixture_dir, tmp_path / "out"))
     printed = capsys.readouterr()
     text = printed.out + printed.err
 
@@ -309,45 +335,40 @@ def test_script_prints_only_counts_and_hashes(
 # ---------------------------------------------------------------------------
 
 
-def _main(*args: str) -> int:
-    code: int = _script().main(list(args))
-    return code
-
-
 def test_data_dir_comes_from_the_environment(
-    fixture_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    fixture_dir: Path, tmp_path: Path, run_key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(ENV, str(fixture_dir))
     out = tmp_path / "out"
+    sizes = ("--seed", "1", "--pilot-size", "2", "--confirm-size", "2")
 
-    assert _main("--out", str(out), "--seed", "1", "--pilot-size", "2", "--confirm-size", "2") == 0
+    assert _isolated_main(tmp_path, "--out", str(out), *sizes) == 0
     assert (out / outputs.METADATA_FILE).is_file()
 
 
 def test_the_argument_wins_over_the_environment(
-    fixture_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    fixture_dir: Path, tmp_path: Path, run_key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(ENV, str(tmp_path / "nowhere"))
-    args = ("--pilot-size", "2", "--confirm-size", "2", "--seed", "1")
 
-    assert _main("--data-dir", str(fixture_dir), "--out", str(tmp_path / "out"), *args) == 0
+    assert _isolated_main(tmp_path, *_args(fixture_dir, tmp_path / "out")) == 0
 
 
 def test_without_a_data_dir_the_script_stops(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, run_key: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert _main("--out", str(tmp_path / "out"), "--seed", "1") == 2
+    assert _isolated_main(tmp_path, "--out", str(tmp_path / "out"), "--seed", "1") == 2
     assert ENV in capsys.readouterr().err
     assert not (tmp_path / "out").exists()
 
 
-def test_the_seed_is_required(fixture_dir: Path, tmp_path: Path) -> None:
+def test_the_seed_is_required(fixture_dir: Path, tmp_path: Path, run_key: str) -> None:
     with pytest.raises(SystemExit):
-        _main("--data-dir", str(fixture_dir), "--out", str(tmp_path / "out"))
+        _isolated_main(tmp_path, "--data-dir", str(fixture_dir), "--out", str(tmp_path / "out"))
 
 
 def test_a_data_file_error_is_reported_without_a_value(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, run_key: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     data = tmp_path / "data"
     write_gz(
@@ -355,7 +376,8 @@ def test_a_data_file_error_is_reported_without_a_value(
         "dicom_id,subject_id,study_id,ViewPosition\nabc-1,p7654321,70000001,PA\n",
     )
 
-    assert _main("--data-dir", str(data), "--out", str(tmp_path / "o"), "--seed", "1") == 1
+    args = ("--data-dir", str(data), "--out", str(tmp_path / "o"), "--seed", "1")
+    assert _isolated_main(tmp_path, *args) == 1
     err = capsys.readouterr().err
     assert METADATA_FILE in err and "line 2" in err and "7654321" not in err
 
@@ -420,7 +442,7 @@ def test_default_sizes_on_a_generated_cohort(tmp_path: Path) -> None:
     data = write_cohort(tmp_path / "data", dev_patients=420, test_patients=30)
     out = tmp_path / "out"
 
-    prepared = pipeline.prepare(data, out, VOCAB, seed=SEED)
+    prepared = pipeline.prepare(data, out, VOCAB, seed=SEED, hash_key=hashing.TEST_HASH_KEY)
 
     assert prepared.counts["pilot"]["studies"] == 150
     assert prepared.counts["confirm"]["studies"] == 200
@@ -432,23 +454,17 @@ def test_default_sizes_on_a_generated_cohort(tmp_path: Path) -> None:
 # the keyed study hash
 # ---------------------------------------------------------------------------
 
-KEYED = "the study hash is not keyed yet"
-KEY_VARIABLE = "CHESTXPG_HASH_KEY"
-RUN_KEY = "synthetic-run-key"  # for the script, which refuses the documented test key
-
 
 def _keyed(fixture_dir: Path, out: Path, key: bytes) -> list[dict[str, str]]:
     _prepare(fixture_dir, out, hash_key=key)
     return _all_rows(out)
 
 
-@pytest.mark.xfail(strict=True, reason=KEYED)
 def test_manifests_hold_the_keyed_hash(fixture_dir: Path, tmp_path: Path) -> None:
     for row in _keyed(fixture_dir, tmp_path / "out", b"one key"):
         assert row["study_hash"] == hashing.study_hash(row["study_id"], b"one key")
 
 
-@pytest.mark.xfail(strict=True, reason=KEYED)
 def test_the_key_changes_only_the_hash_column(fixture_dir: Path, tmp_path: Path) -> None:
     """The splits, their order and every other column depend on the seed, not on the key."""
     first = _keyed(fixture_dir, tmp_path / "first", b"one key")
@@ -458,7 +474,6 @@ def test_the_key_changes_only_the_hash_column(fixture_dir: Path, tmp_path: Path)
     assert all(a["study_hash"] != b["study_hash"] for a, b in zip(first, second, strict=True))
 
 
-@pytest.mark.xfail(strict=True, reason=KEYED)
 def test_the_key_reaches_no_output(fixture_dir: Path, tmp_path: Path) -> None:
     _keyed(fixture_dir, tmp_path / "out", b"a-very-particular-key")
 
@@ -466,83 +481,50 @@ def test_the_key_reaches_no_output(fixture_dir: Path, tmp_path: Path) -> None:
         assert b"a-very-particular-key" not in path.read_bytes(), path
 
 
-@pytest.mark.xfail(strict=True, reason=KEYED)
 def test_metadata_names_the_hash_scheme_and_not_the_key(fixture_dir: Path, tmp_path: Path) -> None:
     _keyed(fixture_dir, tmp_path / "out", b"one key")
 
     assert _metadata(tmp_path / "out")["study_hash"] == "hmac-sha256"
 
 
-def _isolated_main(tmp_path: Path, *args: str) -> int:
-    """The script with its repository root in the temporary directory, so that it cannot read a
-    real key file on this machine."""
-    script = _script()
-    script.REPO_ROOT = tmp_path / "repo"
-    code: int = script.main(list(args))
-    return code
-
-
-def _old_args(fixture_dir: Path, out: Path) -> tuple[str, ...]:
-    return (
-        "--data-dir",
-        str(fixture_dir),
-        "--out",
-        str(out),
-        "--seed",
-        "1",
-        "--pilot-size",
-        "2",
-        "--confirm-size",
-        "2",
-    )
-
-
-@pytest.mark.xfail(strict=True, reason=KEYED)
 def test_script_without_a_key_stops_before_writing(
     fixture_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = tmp_path / "out"
 
-    assert _isolated_main(tmp_path, *_old_args(fixture_dir, out)) == 2
+    assert _isolated_main(tmp_path, *_args(fixture_dir, out)) == 2
     assert KEY_VARIABLE in capsys.readouterr().err
     assert not out.exists()
 
 
-@pytest.mark.xfail(strict=True, reason=KEYED)
 def test_script_refuses_the_documented_test_key(
     fixture_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(KEY_VARIABLE, hashing.TEST_HASH_KEY.decode())
     out = tmp_path / "out"
 
-    assert _isolated_main(tmp_path, *_old_args(fixture_dir, out)) == 2
+    assert _isolated_main(tmp_path, *_args(fixture_dir, out)) == 2
     assert not out.exists()
 
 
-@pytest.mark.xfail(strict=True, reason=KEYED)
 def test_script_hashes_with_the_key_from_the_environment_and_never_prints_it(
-    fixture_dir: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    fixture_dir: Path, tmp_path: Path, run_key: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv(KEY_VARIABLE, RUN_KEY)
     out = tmp_path / "out"
 
-    assert _isolated_main(tmp_path, *_old_args(fixture_dir, out)) == 0
+    assert _isolated_main(tmp_path, *_args(fixture_dir, out)) == 0
     printed = capsys.readouterr()
     assert RUN_KEY not in printed.out + printed.err
     for row in _all_rows(out):
         assert row["study_hash"] == hashing.study_hash(row["study_id"], RUN_KEY.encode())
 
 
-@pytest.mark.xfail(strict=True, reason=KEYED)
 def test_script_reads_the_key_from_the_git_ignored_file(fixture_dir: Path, tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / hashing.HASH_KEY_FILE).write_text(f"{RUN_KEY}\n", encoding="utf-8")
     out = tmp_path / "out"
 
-    assert _isolated_main(tmp_path, *_old_args(fixture_dir, out)) == 0
+    assert _isolated_main(tmp_path, *_args(fixture_dir, out)) == 0
     for row in _all_rows(out):
         assert row["study_hash"] == hashing.study_hash(row["study_id"], RUN_KEY.encode())

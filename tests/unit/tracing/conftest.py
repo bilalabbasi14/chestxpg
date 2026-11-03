@@ -1,7 +1,6 @@
 """Builders for run-log tests (decision 0011). Region and concept IDs come from the
 validator fixture vocabulary; the graph is the fixture backbone."""
 
-import hashlib
 import itertools
 import json
 from collections.abc import Callable
@@ -11,6 +10,8 @@ from typing import Any
 import pytest
 
 from chestxpg.backends.types import DecodingParams
+from chestxpg.data import TEST_HASH_KEY
+from chestxpg.data import study_hash as keyed_study_hash
 from chestxpg.enums import Arm, Outcome, Split
 from chestxpg.graph import Graph
 from chestxpg.state import State
@@ -27,7 +28,7 @@ RUN_ID = "run-1"
 
 def study_hash(name: str) -> str:
     """Logs carry hashed study IDs only (§4.1); tests hash readable names."""
-    return hashlib.sha256(name.encode("utf-8")).hexdigest()
+    return keyed_study_hash(name, TEST_HASH_KEY)
 
 
 def counting_clock() -> Callable[[], str]:

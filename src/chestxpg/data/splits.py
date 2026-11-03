@@ -8,7 +8,8 @@
   remaining patients with all their studies.
 
 Every seeded choice orders by a SHA-256 of (seed, purpose, ID), so the result depends only on
-the seed and the IDs: not on the input order, nor on the Python version's random generator.
+the seed and the IDs: not on the input order, nor on the Python version's random generator, nor
+on the study-hash key.
 """
 
 import hashlib
@@ -18,7 +19,6 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from chestxpg.data.errors import DataFileError, DataIntegrityError
-from chestxpg.data.hashing import study_hash
 from chestxpg.data.strata import Stratum
 
 # Spec v0.7 §8.4: provisional sizes.
@@ -97,8 +97,9 @@ def _proportional_order(studies: Sequence[Study], seed: int) -> tuple[Study, ...
     return tuple(ordered)
 
 
-def _by_hash(studies: Iterable[Study]) -> tuple[Study, ...]:
-    return tuple(sorted(studies, key=lambda s: study_hash(s.study_id)))
+def _manifest_order(studies: Iterable[Study], seed: int) -> tuple[Study, ...]:
+    rank = _rank(seed, "manifest-order")
+    return tuple(sorted(studies, key=lambda s: rank(s.study_id)))
 
 
 def assign_splits(
@@ -136,10 +137,10 @@ def assign_splits(
     held = {s.subject_id for s in (*pilot, *confirm)}
     pool = [s for s in dev_side if s.subject_id not in held]
     return Splits(
-        pilot=_by_hash(pilot),
-        confirm=_by_hash(confirm),
+        pilot=_manifest_order(pilot, seed),
+        confirm=_manifest_order(confirm, seed),
         test=_proportional_order(list(test_chosen.values()), seed),
-        pool=_by_hash(pool),
+        pool=_manifest_order(pool, seed),
         extra_test=len(test_side) - len(test_chosen),
         extra_pilot_confirm=len(dev_side) - len(pool) - len(held),
     )

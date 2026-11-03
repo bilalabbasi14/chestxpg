@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from chestxpg.data import errors, readers
+from chestxpg.data import TEST_HASH_KEY, errors, readers
 from tests.fakes.mimic import (
     CHEXPERT_FILE,
     LABELS,
@@ -201,14 +201,14 @@ def test_study_list_rejects_a_path_off_the_documented_layout(tmp_path: Path) -> 
 
 
 def test_read_report_returns_text_and_a_hash(data_dir: Path) -> None:
-    report = readers.read_report(data_dir, "90000001", "70000001")
+    report = readers.read_report(data_dir, "90000001", "70000001", TEST_HASH_KEY)
 
     assert "FINDINGS:" in report.text
     assert re.fullmatch(r"[0-9a-f]{64}", report.sha256)
 
 
 def test_read_report_of_a_missing_file_is_none(data_dir: Path) -> None:
-    assert readers.read_report(data_dir, "90000016", "70000018") is None
+    assert readers.read_report(data_dir, "90000016", "70000018", TEST_HASH_KEY) is None
 
 
 def test_report_that_is_not_utf8_is_an_error_without_ids(data_dir: Path) -> None:
@@ -216,7 +216,7 @@ def test_report_that_is_not_utf8_is_an_error_without_ids(data_dir: Path) -> None
     path.write_bytes(b"FINDINGS: caf\xe9 lungs are clear\n")
 
     with pytest.raises(DataFileError, match="UTF-8") as exc:
-        readers.read_report(data_dir, "90000001", "70000001")
+        readers.read_report(data_dir, "90000001", "70000001", TEST_HASH_KEY)
     assert "70000001" not in str(exc.value) and "90000001" not in str(exc.value)
 
 
@@ -226,7 +226,7 @@ def test_report_that_cannot_be_read_is_an_error_without_ids(data_dir: Path) -> N
     path.mkdir()  # a directory where the report should be: an OSError holding the path
 
     with pytest.raises(DataFileError, match="cannot be read") as exc:
-        readers.read_report(data_dir, "90000001", "70000001")
+        readers.read_report(data_dir, "90000001", "70000001", TEST_HASH_KEY)
     assert "70000001" not in str(exc.value) and "90000001" not in str(exc.value)
 
 

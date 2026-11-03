@@ -15,7 +15,6 @@ uses no real images or models. The registered graph is never modified or frozen.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import re
 import subprocess
 import time
@@ -32,6 +31,7 @@ from chestxpg.backends.scripted import (
     ScriptedVLM,
 )
 from chestxpg.backends.types import TextLLMRole
+from chestxpg.data import TEST_HASH_KEY, study_hash
 from chestxpg.enums import Arm, Split
 from chestxpg.executor import ExecutorConfig, StudyInput, execute
 from chestxpg.executor.runners import (
@@ -105,7 +105,7 @@ class Scenario:
 
     @property
     def study_id(self) -> str:
-        return hashlib.sha256(self.name.encode("utf-8")).hexdigest()
+        return study_hash(self.name, TEST_HASH_KEY)
 
 
 # The five seed scenarios of the seed end-to-end tests (decision 0012).
@@ -174,7 +174,8 @@ no real images, no real models and no data were used. Nothing in this directory 
 reported or read as a finding, a measure of performance or evidence about the method.
 
 - Graph: `{graph_id}` (registered draft, sha256 `{graph_sha256}`; not modified, not frozen)
-- Studies: {n} scripted scenarios, study IDs are sha256 of the scenario name
+- Studies: {n} scripted scenarios, study IDs are the HMAC-SHA256 of the scenario name with the
+  public test key
 - Code version: `{code_version}`
 
 | File | Content |

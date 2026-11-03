@@ -14,6 +14,7 @@ from types import ModuleType
 
 import pytest
 
+from chestxpg.data import TEST_HASH_KEY, study_hash
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR
 from chestxpg.tracing import BACKEND_KIND, BackendKind, load_run
 from tests.conftest import REPO_ROOT
@@ -99,19 +100,8 @@ def test_summary_has_five_studies_with_full_region_coverage(run_dir: Path) -> No
     assert summary["problems"] == []
 
 
-def test_study_ids_are_hashed_scenario_names(run_dir: Path) -> None:
-    run = load_run(run_dir)
-
-    assert [s.study_hash for s in run.studies] == [
-        hashlib.sha256(name.encode("utf-8")).hexdigest() for name in SCENARIOS
-    ]
-
-
-@pytest.mark.xfail(strict=True, reason="the study hash is not keyed yet")
 def test_study_ids_are_the_keyed_hash_of_the_scenario_names(run_dir: Path) -> None:
     """The demo hashes with the fixed, documented test key, so its IDs never change by machine."""
-    from chestxpg.data import TEST_HASH_KEY, study_hash
-
     assert [s.study_hash for s in load_run(run_dir).studies] == [
         study_hash(name, TEST_HASH_KEY) for name in SCENARIOS
     ]

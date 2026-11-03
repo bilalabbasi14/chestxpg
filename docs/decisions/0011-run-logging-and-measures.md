@@ -305,6 +305,7 @@ per-region counts, no vocabulary, the Markdown rows); `webapp/src/run/measures.t
 
 ### 2026-11-04 — Hashed study IDs at data loading
 "Hashing, and any salt, happens at data loading (M0)" is now done by `data/hashing.py`
-(decision 0014): the SHA-256 hex digest of the study ID's UTF-8 bytes, which the tracer
-accepts. There is no salt so far; whether to add one is open in decision 0014. The tracer is
-unchanged.
+(decision 0014): HMAC-SHA256 of the study ID's UTF-8 bytes with a secret key, as 64 lowercase hex
+digits. The tracer's check is unchanged: it accepts that form and hashes nothing, so it cannot tell
+a keyed hash from a plain SHA-256 digest. The demo run and the tests use the fixed test key of
+decision 0014.

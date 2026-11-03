@@ -23,8 +23,8 @@ Sources for the formats: the PhysioNet pages of MIMIC-CXR-JPG 2.1.0
 **Module.** `src/chestxpg/data/`, run by `scripts/prepare_data.py`. It imports `enums` and
 `vocab`; nothing imports it yet. Standard-library `csv` and `gzip` only: no new dependency.
 
-**The run.** `prepare(data_dir, out_dir, vocabulary, *, seed, pilot_size, confirm_size, strata)`.
-Each step's removals are one row of the inclusion flow:
+**The run.** `prepare(jpg_dir, reports_dir, out_dir, vocabulary, *, seed, hash_key, pilot_size,
+confirm_size, strata)`. Each step's removals are one row of the inclusion flow:
 
 | Step | Removed |
 |---|---|
@@ -71,15 +71,31 @@ a protocol (`name`, `stratum(study_id)`), so CheXbert labels can replace the fil
   is not stratified by selection.
 
 Every seeded choice orders by a SHA-256 of (seed, purpose, ID), so the result depends only on
-the seed and the IDs: not on input order, nor on Python's random generator. `--seed` is required
+the seed and the IDs: not on input order, Python's random generator or the hash key. `--seed` is
+required
 and has no default. Too few patients is an error: sizes are never reduced. `check_splits` asserts
 patient disjointness, the source of TEST and one study per patient.
 
-**Study hash** (`data/hashing.py`). The repository's convention, reused: the SHA-256 hex digest
-of the study ID's UTF-8 bytes, as in the demo run and in the form the tracer requires (decision
-0011). The ID hashed is `study_id` as written in the CSV files, without the path's `s` prefix.
+**Study hash** (`data/hashing.py`). By researcher decision of 2026-11-04: HMAC-SHA256 of the study
+ID's UTF-8 bytes with a secret key, as 64 lowercase hex digits, the form the tracer requires
+(decision 0011). `study_hash(study_id, key)` is the only Python function that hashes a study ID; the
+pipeline, the demo run and the Python tests all use it, and the browser test recomputes it in
+TypeScript. The tracer hashes nothing: it checks the form, so it cannot tell a keyed hash from any
+other 64 hex digits. The ID hashed is `study_id` as written in the CSV files, without the path's
+`s` prefix.
 
-**Outputs**, in a directory given on the command line. Existing outputs are never overwritten
+The key comes from the environment variable `CHESTXPG_HASH_KEY`, else from the git-ignored file
+`.chestxpg-hash-key` at the repository root, read as UTF-8 without any byte order mark or
+surrounding whitespace, so the same key gives the same hashes from either place. With neither, the
+script stops before reading any data. Tests, the demo run and its web fixtures use the fixed
+test key `chestxpg-test-key-not-secret` (`TEST_HASH_KEY`, repeated in the browser test), so their
+hashes are the same on every machine. That key is public, so the script refuses it. The key is
+never written or printed; the metadata names only the scheme (`study_hash: hmac-sha256`). The
+hash column is all it affects, because splits and their order depend on the seed.
+
+**Outputs**, in a directory given on the command line. The script refuses a directory inside the
+repository, on the resolved path and before reading anything, because the manifests hold dataset
+IDs. Existing outputs are never overwritten
 (§12.4: a second run must not silently replace the split behind a hashed manifest). Bytes do not
 depend on the run or the platform.
 
@@ -87,7 +103,7 @@ depend on the run or the platform.
 |---|---|
 | `manifest_{pilot,confirm,test,pool}.csv` | position, study hash, subject, study and dicom IDs, image path, report path, stratum, official split |
 | `inclusion_flow.csv` | step, reason, removed, remaining |
-| `images_pilot_confirm_test.txt`, `images_pool.txt` | relative JPG paths, one per line (`wget -i <list> --base=<dataset root URL>`) |
+| `images_pilot_confirm_test.txt`, `images_pool.txt` | JPG paths relative to the JPG directory, one per line (`wget -i <list> --base=<MIMIC-CXR-JPG root URL>`) |
 | `manifest_metadata.json` | seed, sizes, input-file hashes, reports read and their digest, counts per split, output hashes, overlap count, strata source, vocabulary hash and version, dataset versions |
 
 No output holds report text. The script prints only counts and file hashes, and input errors
@@ -119,14 +135,20 @@ run with a clear error unless noted.
 | F9 | Reports are UTF-8 | **Not documented** |
 | F10 | De-identified text is `___` | Documented ("three consecutive underscores") |
 | F11 | Reports have sections with headers as above | **Not documented**: the page calls a report a free-text note. Not an error if false: such a report is counted as having no Findings section |
-| F12 | The data directory holds the four CSV files side by side and the reports under `files/` | Our layout. PhysioNet serves the two datasets as separate trees, so they must be arranged like this first |
+| F12 | `--jpg-dir` (or `CHESTXPG_JPG_DIR`) holds the metadata, split and CheXpert files; `--reports-dir` (or `CHESTXPG_REPORTS_DIR`) holds the study list and the reports under `files/` | Researcher decision of 2026-11-04, following the two trees PhysioNet serves |
+
+**Decided by the researcher, 2026-11-04.**
+
+- A header combining Findings with other content (`FINDINGS AND IMPRESSION`) stays excluded, not
+  taken as Findings, because its reference would include the impression. It has its own row in the
+  flow table, `combined_findings_header`, apart from `no_findings_section`.
+- "Adults only" and "English" (§8.2) apply no filter: the four input files have no age or language
+  field. This is an **assumption, to be verified**: the data come from a single adult academic
+  hospital, and the reports are in English.
 
 **Choices the spec does not fix.** Made so that the pipeline can run; each is visible in the flow
 table or the metadata, and each is open to review.
 
-- A header combining Findings with other content (`FINDINGS AND IMPRESSION`) is excluded, not
-  taken as Findings, because its reference would include the impression. It is counted apart from
-  "no section", so the real count is known before deciding.
 - A placeholder is not a word for the 3-word rule (`___ ___ clear.` has one word).
 - A study with no CheXpert row is excluded: treating it as normal would be a guess.
 - A study missing from another file is excluded and counted. A study that **disagrees** across
@@ -136,32 +158,33 @@ table or the metadata, and each is open to review.
   of such subjects is in the metadata and printed.
 - A patient's stratum for the PILOT and CONFIRM allocation is that of their chosen study.
 
-**Not applied, as §8.2 asks to state.** "Adults only" and "English": the four input files have no
-age or language field, so neither filter is applied.
-
 **Not in this pipeline.** Image conversion (§8.3), the orientation check of 50 images and the
 licence record (§14 M0): they need the real data. The vocabulary frequency audit (§8.3).
 
 ## Alternatives considered
 - **The vocabulary's `gate_labels` for the strata** — the wrong 12 labels (above).
 - **Python's `random`** — its results could change between versions and depend on input order.
-- **A salted study hash** — left open below; no salt is the repository's only precedent.
+- **The plain SHA-256 of the study ID**, the first version of this record and the demo's earlier
+  form — study IDs are 8 digits, so anyone could enumerate the hashes.
+- **Running without a key, or on a default key** — a real run could then use a public key without
+  anyone noticing.
+- **One data directory** — the two PhysioNet trees would have to be rearranged first.
 - **Reducing PILOT or CONFIRM when patients are few, or keeping both sides of an overlap** — each
   would change the design silently.
 - **`pandas`** — a new dependency, not needed for these files.
 
 ## Consequences
-- **Before the first real run:** check F1–F9 on the real files. A false assumption stops the run
-  with a clear error, without printing a value.
-- **The unsalted hash can be reversed by anyone who has the IDs:** study IDs are 8 digits, so the
-  hashes can be enumerated. It protects nothing against someone with dataset access. This matters
-  if logs are released (§12.4). Whether to add a salt is open; adding one changes every
-  `study_hash`, so it should be decided before the manifests are hashed for an experiment.
-- **Manifests hold dataset IDs:** the output directory belongs outside the repository, and with
-  access control (§13 item 4).
+- **Before the first real run:** check F1–F9 and F12 on the real files. A false assumption stops
+  the run with a clear error, without printing a value. Verify the adults and English assumption.
+- **The key must be kept:** another key gives every study another `study_hash`, so manifests and
+  run logs made with different keys can no longer be joined. It should be fixed and stored safely
+  before the manifests are hashed for an experiment. Released logs (§12.4) cannot be reversed
+  without the key; anyone holding the key and the IDs can still reverse them.
+- **Manifests hold dataset IDs:** the script keeps them out of the repository, but access control
+  on the output directory (§13 item 4) is still done by hand.
 - **Spec v0.8** should cover: MIMIC-CXR as the primary dataset, the licence and access rules of
-  §13 item 3 for it, the frontal rule, strata from the CheXpert file until CheXbert runs, and one
-  study per patient.
+  §13 item 3 for it, the frontal rule, strata from the CheXpert file until CheXbert runs, one
+  study per patient, and the keyed study hash.
 - **When CheXbert runs:** pass a new `StrataSource`. The strata change, so the splits and
   manifests must be regenerated before any experiment.
 - **PILOT reports:** review the header lists, and how many reports fall in the combined-header

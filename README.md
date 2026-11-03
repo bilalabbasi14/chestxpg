@@ -124,20 +124,34 @@ demonstrates the procedure and the logging, **not results**. The manifest record
 ## Prepare the data (M0)
 
 `scripts/prepare_data.py` builds the split manifests for MIMIC-CXR (decision 0014). It has only
-been run on synthetic data so far. Its output directory should be outside the repository, because
-the manifests hold dataset IDs.
+been run on synthetic data so far.
 
 ```sh
-uv run python scripts/prepare_data.py --data-dir <dir> --out <dir> --seed <int>
+uv run python scripts/prepare_data.py --jpg-dir <dir> --reports-dir <dir> --out <dir> --seed <int>
 ```
 
-The data directory can also come from the environment variable `CHESTXPG_DATA_DIR`. It holds the
-four files side by side (`mimic-cxr-2.0.0-metadata.csv.gz`, `mimic-cxr-2.0.0-split.csv.gz`,
-`mimic-cxr-2.0.0-chexpert.csv.gz`, `cxr-study-list.csv.gz`) and the reports under `files/`.
+| Argument | Environment variable | Holds |
+|---|---|---|
+| `--jpg-dir` | `CHESTXPG_JPG_DIR` | MIMIC-CXR-JPG: `mimic-cxr-2.0.0-metadata.csv.gz`, `mimic-cxr-2.0.0-split.csv.gz`, `mimic-cxr-2.0.0-chexpert.csv.gz` |
+| `--reports-dir` | `CHESTXPG_REPORTS_DIR` | MIMIC-CXR: `cxr-study-list.csv.gz` and the reports under `files/` |
 
-The script writes one manifest per split, the inclusion-flow table, the image download lists
-(relative paths, for `wget -i <list> --base=<dataset root URL>`) and a metadata file with the seed
-and all hashes. It prints only counts and file hashes, and it never overwrites existing outputs.
+**The study-hash key.** Study IDs are hashed with HMAC-SHA256 and a secret key, read from the
+environment variable `CHESTXPG_HASH_KEY` or from the git-ignored file `.chestxpg-hash-key` at the
+repository root. Without a key the script stops. To make one, from the repository root:
+
+```sh
+uv run python -c "import pathlib, secrets; pathlib.Path('.chestxpg-hash-key').write_text(secrets.token_hex(32))"
+```
+
+Keep it safe, and keep it: another key gives every study another hash. Tests and the demo run use
+the fixed test key `chestxpg-test-key-not-secret`, so their hashes are the same on every machine.
+That key is public, so the script refuses it.
+
+The script refuses an output directory inside the repository, because the manifests hold dataset
+IDs. It writes one manifest per split, the inclusion-flow table, the image download lists (paths
+relative to the JPG directory, for `wget -i <list> --base=<MIMIC-CXR-JPG root URL>`) and a metadata
+file with the seed and all hashes. It prints only counts and file hashes, and it never overwrites
+existing outputs.
 
 ## Reviewer API
 

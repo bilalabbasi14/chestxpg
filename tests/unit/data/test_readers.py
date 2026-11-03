@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from chestxpg.data import errors, readers
 from tests.fakes.mimic import (
     CHEXPERT_FILE,
     LABELS,
@@ -19,8 +20,6 @@ from tests.fakes.mimic import (
     write_gz,
 )
 
-readers = pytest.importorskip("chestxpg.data.readers")
-errors = pytest.importorskip("chestxpg.data.errors")
 DataFileError = errors.DataFileError
 
 
@@ -217,6 +216,16 @@ def test_report_that_is_not_utf8_is_an_error_without_ids(data_dir: Path) -> None
     path.write_bytes(b"FINDINGS: caf\xe9 lungs are clear\n")
 
     with pytest.raises(DataFileError, match="UTF-8") as exc:
+        readers.read_report(data_dir, "90000001", "70000001")
+    assert "70000001" not in str(exc.value) and "90000001" not in str(exc.value)
+
+
+def test_report_that_cannot_be_read_is_an_error_without_ids(data_dir: Path) -> None:
+    path = data_dir / "files" / "p90" / "p90000001" / "s70000001.txt"
+    path.unlink()
+    path.mkdir()  # a directory where the report should be: an OSError holding the path
+
+    with pytest.raises(DataFileError, match="cannot be read") as exc:
         readers.read_report(data_dir, "90000001", "70000001")
     assert "70000001" not in str(exc.value) and "90000001" not in str(exc.value)
 

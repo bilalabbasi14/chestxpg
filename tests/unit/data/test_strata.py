@@ -7,11 +7,10 @@ from typing import Any
 import pytest
 import yaml
 
+from chestxpg.data import readers, strata
 from chestxpg.vocab import Vocabulary, load_vocabulary
 from tests.conftest import FIXTURES_DIR, SPEC_VOCAB_PATH
 
-strata = pytest.importorskip("chestxpg.data.strata")
-readers = pytest.importorskip("chestxpg.data.readers")
 Stratum = strata.Stratum
 CheXpertFileStrata = strata.CheXpertFileStrata
 LabelRow = readers.LabelRow

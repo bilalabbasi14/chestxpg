@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from chestxpg.data import errors, hashing, outputs, pipeline, strata
 from chestxpg.vocab import Vocabulary, load_vocabulary
 from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
 from tests.fakes.mimic import (
@@ -24,12 +25,6 @@ from tests.fakes.mimic import (
     write_cohort,
     write_gz,
 )
-
-pipeline = pytest.importorskip("chestxpg.data.pipeline")
-outputs = pytest.importorskip("chestxpg.data.outputs")
-hashing = pytest.importorskip("chestxpg.data.hashing")
-strata = pytest.importorskip("chestxpg.data.strata")
-errors = pytest.importorskip("chestxpg.data.errors")
 
 pytestmark = pytest.mark.integrity
 
@@ -304,7 +299,7 @@ def test_script_prints_only_counts_and_hashes(
 
     assert code == 0
     assert SENTINEL not in text and "lungs" not in text
-    assert not re.search(r"[79]000\d{4}", text)  # the fixture's raw subject and study IDs
+    assert not re.search(r"\b[79]000\d{4}\b", text)  # the fixture's raw subject and study IDs
     assert hashing.file_sha256(fixture_dir / METADATA_FILE) in text
     assert str(fixture_dir) not in text
 

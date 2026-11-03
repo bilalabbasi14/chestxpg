@@ -1,0 +1,91 @@
+"""The M0 data pipeline for MIMIC-CXR (spec v0.7 §8; decision 0014).
+
+    uv run python scripts/prepare_data.py --data-dir <dir> --out <dir> --seed <int>
+
+The data directory comes from `--data-dir` or the environment variable CHESTXPG_DATA_DIR. It
+holds mimic-cxr-2.0.0-metadata.csv.gz, mimic-cxr-2.0.0-split.csv.gz,
+mimic-cxr-2.0.0-chexpert.csv.gz, cxr-study-list.csv.gz and the reports under files/. The output
+directory should be outside the repository: the manifests hold dataset IDs. Existing outputs
+are never overwritten.
+
+This script prints only counts and file hashes, never report text, IDs or paths.
+"""
+
+import argparse
+import os
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from chestxpg.data import (
+    CONFIRM_SIZE,
+    PILOT_SIZE,
+    DataFileError,
+    DataIntegrityError,
+    Prepared,
+    prepare,
+)
+from chestxpg.data.outputs import METADATA_FILE
+from chestxpg.vocab import load_vocabulary
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.2.yaml"
+DATA_DIR_VARIABLE = "CHESTXPG_DATA_DIR"
+
+
+def _report(prepared: Prepared) -> None:
+    print("inclusion flow")
+    for row in prepared.flow:
+        print(f"  {row.step}: removed {row.removed}, remaining {row.remaining}")
+    print("splits")
+    for split, counts in prepared.counts.items():
+        print(
+            f"  {split}: {counts['studies']} studies, {counts['patients']} patients, "
+            f"{counts['normal']} normal, {counts['abnormal']} abnormal"
+        )
+    print(
+        f"subjects in the official test split and in train or validate: "
+        f"{prepared.official_test_overlap_subjects}"
+    )
+    print("input files (SHA-256)")
+    for name, digest in sorted(prepared.input_files.items()):
+        print(f"  {name}: {digest}")
+    print(f"reports read: {prepared.reports_read}, digest {prepared.reports_digest}")
+    print("output files (SHA-256)")
+    for name, digest in sorted(prepared.output_files.items()):
+        print(f"  {name}: {digest}")
+    print(f"  {METADATA_FILE}: {prepared.metadata_sha256}")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build the M0 split manifests for MIMIC-CXR.")
+    parser.add_argument("--data-dir", type=Path, help=f"default: ${DATA_DIR_VARIABLE}")
+    parser.add_argument("--out", type=Path, required=True, help="output directory")
+    parser.add_argument("--seed", type=int, required=True, help="seed of every split choice")
+    parser.add_argument("--vocab", type=Path, default=DEFAULT_VOCABULARY)
+    parser.add_argument("--pilot-size", type=int, default=PILOT_SIZE)
+    parser.add_argument("--confirm-size", type=int, default=CONFIRM_SIZE)
+    args = parser.parse_args(argv)
+
+    data_dir = args.data_dir or os.environ.get(DATA_DIR_VARIABLE)
+    if not data_dir:
+        print(f"error: give --data-dir or set {DATA_DIR_VARIABLE}", file=sys.stderr)
+        return 2
+    try:
+        prepared = prepare(
+            Path(data_dir),
+            args.out,
+            load_vocabulary(args.vocab),
+            seed=args.seed,
+            pilot_size=args.pilot_size,
+            confirm_size=args.confirm_size,
+        )
+    except (DataFileError, DataIntegrityError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    _report(prepared)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

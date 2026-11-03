@@ -107,6 +107,16 @@ def test_study_ids_are_hashed_scenario_names(run_dir: Path) -> None:
     ]
 
 
+@pytest.mark.xfail(strict=True, reason="the study hash is not keyed yet")
+def test_study_ids_are_the_keyed_hash_of_the_scenario_names(run_dir: Path) -> None:
+    """The demo hashes with the fixed, documented test key, so its IDs never change by machine."""
+    from chestxpg.data import TEST_HASH_KEY, study_hash
+
+    assert [s.study_hash for s in load_run(run_dir).studies] == [
+        study_hash(name, TEST_HASH_KEY) for name in SCENARIOS
+    ]
+
+
 def test_scripted_backends_are_recorded_in_manifest_and_summary(run_dir: Path) -> None:
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))

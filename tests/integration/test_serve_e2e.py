@@ -81,3 +81,12 @@ def test_removes_only_its_own_stale_leftovers(tmp_path: Path) -> None:
 
     assert launcher.remove_stale(tmp_path) == [old]
     assert not old.exists() and recent.exists() and other.exists()
+
+
+@pytest.mark.xfail(strict=True, reason="the study hash is not keyed yet")
+def test_the_e2e_test_recomputes_demo_hashes_with_the_documented_test_key() -> None:
+    from chestxpg.data import TEST_HASH_KEY
+
+    spec = (REPO_ROOT / "webapp" / "e2e" / "smoke.spec.ts").read_text(encoding="utf-8")
+
+    assert TEST_HASH_KEY.decode() in spec

@@ -643,3 +643,111 @@ def test_the_single_data_directory_is_gone(tmp_path: Path, run_key: str) -> None
         _isolated_main(
             tmp_path, "--data-dir", str(tmp_path), "--out", str(tmp_path / "o"), *_sizes()
         )
+
+
+# ---------------------------------------------------------------------------
+# the output directory stays outside the repository
+# ---------------------------------------------------------------------------
+
+INSIDE = "the script does not check where the output directory is"
+
+
+def _repo(tmp_path: Path) -> Path:
+    """The stand-in repository `_isolated_main` gives the script."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    return repo
+
+
+@pytest.mark.xfail(strict=True, reason=INSIDE)
+@pytest.mark.parametrize("inside", [".", "out", "a/b/out", "../repo/out", "a/../out"])
+def test_script_refuses_an_output_directory_inside_the_repository(
+    dirs: DataDirs,
+    tmp_path: Path,
+    run_key: str,
+    capsys: pytest.CaptureFixture[str],
+    inside: str,
+) -> None:
+    repo = _repo(tmp_path)
+    out = repo / inside
+
+    assert _isolated_main(tmp_path, *_args(dirs, out)) == 2
+    err = capsys.readouterr().err
+    assert "repository" in err
+    assert str(tmp_path) not in err
+    assert sorted(repo.iterdir()) == []
+
+
+@pytest.mark.xfail(strict=True, reason=INSIDE)
+def test_script_resolves_a_relative_output_directory_first(
+    dirs: DataDirs, tmp_path: Path, run_key: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path)
+    monkeypatch.chdir(repo)
+
+    assert _isolated_main(tmp_path, *_args(dirs, Path("out"))) == 2
+    assert sorted(repo.iterdir()) == []
+
+
+@pytest.mark.xfail(strict=True, reason=INSIDE)
+def test_script_follows_a_link_into_the_repository(
+    dirs: DataDirs, tmp_path: Path, run_key: str
+) -> None:
+    repo = _repo(tmp_path)
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(repo, target_is_directory=True)
+    except OSError:
+        pytest.skip("this machine cannot make symbolic links")
+
+    assert _isolated_main(tmp_path, *_args(dirs, link / "out")) == 2
+    assert sorted(repo.iterdir()) == []
+
+
+@pytest.mark.xfail(strict=True, reason=INSIDE)
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows paths ignore case")
+def test_script_ignores_case_where_the_file_system_does(
+    dirs: DataDirs, tmp_path: Path, run_key: str
+) -> None:
+    repo = _repo(tmp_path)
+
+    assert _isolated_main(tmp_path, *_args(dirs, Path(str(repo).upper()) / "out")) == 2
+    assert sorted(repo.iterdir()) == []
+
+
+def test_script_allows_a_directory_beside_the_repository_with_a_similar_name(
+    dirs: DataDirs, tmp_path: Path, run_key: str
+) -> None:
+    _repo(tmp_path)
+    out = tmp_path / "repo-out"
+
+    assert _isolated_main(tmp_path, *_args(dirs, out)) == 0
+    assert (out / outputs.METADATA_FILE).is_file()
+
+
+@pytest.mark.xfail(strict=True, reason=INSIDE)
+def test_the_refusal_comes_before_the_key_and_the_data(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A run that cannot write its outputs reads nothing, so this one has no key and no data."""
+    repo = _repo(tmp_path)
+
+    assert _isolated_main(tmp_path, "--out", str(repo / "out"), "--seed", "1") == 2
+    err = capsys.readouterr().err
+    assert "repository" in err
+    assert "--jpg-dir" not in err and KEY_VARIABLE not in err
+
+
+@pytest.mark.xfail(strict=True, reason=INSIDE)
+def test_script_refuses_the_real_repository(tmp_path: Path, run_key: str) -> None:
+    """The script's own root, not a stand-in. The data directories do not exist, so this test can
+    write nothing to the repository whatever the script does."""
+    out = REPO_ROOT / "zz_m0_out"
+    none = str(tmp_path / "none")
+
+    code = _script().main(
+        ["--jpg-dir", none, "--reports-dir", none, "--out", str(out), "--seed", "1"]
+    )
+
+    assert code == 2
+    assert not out.exists()

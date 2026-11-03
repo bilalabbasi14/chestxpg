@@ -34,7 +34,11 @@ def load_hash_key(environ: Mapping[str, str], key_file: Path) -> bytes:
     whitespace. Raises `DataFileError` if neither holds a key, or for the public test key."""
     text = environ.get(HASH_KEY_VARIABLE, "").strip()
     if not text and key_file.is_file():
-        text = key_file.read_text(encoding="utf-8").strip()
+        try:
+            # A byte order mark is not part of the key: PowerShell's UTF-8 output starts with one.
+            text = key_file.read_text(encoding="utf-8-sig").strip()
+        except UnicodeDecodeError:
+            raise DataFileError(f"{key_file.name} is not UTF-8 text") from None
     if not text:
         raise DataFileError(f"no study-hash key: set {HASH_KEY_VARIABLE} or create {key_file.name}")
     key = text.encode("utf-8")

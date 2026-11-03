@@ -649,8 +649,6 @@ def test_the_single_data_directory_is_gone(tmp_path: Path, run_key: str) -> None
 # the output directory stays outside the repository
 # ---------------------------------------------------------------------------
 
-INSIDE = "the script does not check where the output directory is"
-
 
 def _repo(tmp_path: Path) -> Path:
     """The stand-in repository `_isolated_main` gives the script."""
@@ -659,7 +657,6 @@ def _repo(tmp_path: Path) -> Path:
     return repo
 
 
-@pytest.mark.xfail(strict=True, reason=INSIDE)
 @pytest.mark.parametrize("inside", [".", "out", "a/b/out", "../repo/out", "a/../out"])
 def test_script_refuses_an_output_directory_inside_the_repository(
     dirs: DataDirs,
@@ -678,7 +675,6 @@ def test_script_refuses_an_output_directory_inside_the_repository(
     assert sorted(repo.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True, reason=INSIDE)
 def test_script_resolves_a_relative_output_directory_first(
     dirs: DataDirs, tmp_path: Path, run_key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -689,7 +685,6 @@ def test_script_resolves_a_relative_output_directory_first(
     assert sorted(repo.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True, reason=INSIDE)
 def test_script_follows_a_link_into_the_repository(
     dirs: DataDirs, tmp_path: Path, run_key: str
 ) -> None:
@@ -704,7 +699,6 @@ def test_script_follows_a_link_into_the_repository(
     assert sorted(repo.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True, reason=INSIDE)
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows paths ignore case")
 def test_script_ignores_case_where_the_file_system_does(
     dirs: DataDirs, tmp_path: Path, run_key: str
@@ -725,7 +719,6 @@ def test_script_allows_a_directory_beside_the_repository_with_a_similar_name(
     assert (out / outputs.METADATA_FILE).is_file()
 
 
-@pytest.mark.xfail(strict=True, reason=INSIDE)
 def test_the_refusal_comes_before_the_key_and_the_data(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -738,7 +731,6 @@ def test_the_refusal_comes_before_the_key_and_the_data(
     assert "--jpg-dir" not in err and KEY_VARIABLE not in err
 
 
-@pytest.mark.xfail(strict=True, reason=INSIDE)
 def test_script_refuses_the_real_repository(tmp_path: Path, run_key: str) -> None:
     """The script's own root, not a stand-in. The data directories do not exist, so this test can
     write nothing to the repository whatever the script does."""

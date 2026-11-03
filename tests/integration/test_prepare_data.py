@@ -1,0 +1,433 @@
+"""The M0 pipeline end to end on synthetic data (spec v0.7 §8, §12.3, §12.4; decision 0014):
+scripts/prepare_data.py and `chestxpg.data.prepare`. Every data directory is generated under
+pytest's temporary directory; the data-directory variable is cleared for every test."""
+
+import csv
+import importlib.util
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from chestxpg.vocab import Vocabulary, load_vocabulary
+from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
+from tests.fakes.mimic import (
+    CHEXPERT_FILE,
+    METADATA_FILE,
+    SENTINEL,
+    SPLIT_FILE,
+    STUDY_LIST_FILE,
+    install_fixture,
+    write_cohort,
+    write_gz,
+)
+
+pipeline = pytest.importorskip("chestxpg.data.pipeline")
+outputs = pytest.importorskip("chestxpg.data.outputs")
+hashing = pytest.importorskip("chestxpg.data.hashing")
+strata = pytest.importorskip("chestxpg.data.strata")
+errors = pytest.importorskip("chestxpg.data.errors")
+
+pytestmark = pytest.mark.integrity
+
+SEED = 20261104
+ENV = "CHESTXPG_DATA_DIR"
+VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
+RAW_IDS = ("90000001", "70000001", "042c1d81")  # a subject, a study, a dicom_id's start
+
+
+@pytest.fixture(autouse=True)
+def _no_data_dir_in_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(ENV, raising=False)
+
+
+def _script() -> Any:
+    spec = importlib.util.spec_from_file_location(
+        "prepare_data", REPO_ROOT / "scripts" / "prepare_data.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _prepare(data_dir: Path, out: Path, vocabulary: Vocabulary = VOCAB, **kw: Any) -> Any:
+    options: dict[str, Any] = {"seed": SEED, "pilot_size": 2, "confirm_size": 2, **kw}
+    return pipeline.prepare(data_dir, out, vocabulary, **options)
+
+
+def _rows(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+@pytest.fixture
+def fixture_dir(tmp_path: Path) -> Path:
+    return install_fixture(tmp_path / "data")
+
+
+@pytest.fixture
+def prepared(fixture_dir: Path, tmp_path: Path) -> Path:
+    out = tmp_path / "out"
+    _prepare(fixture_dir, out)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# the inclusion flow
+# ---------------------------------------------------------------------------
+
+
+def _flow(out: Path) -> dict[str, dict[str, str]]:
+    return {row["step"]: row for row in _rows(out / outputs.FLOW_FILE)}
+
+
+def test_flow_counts_every_reason_once(prepared: Path) -> None:
+    """Each synthetic study in `tests/fixtures/mimic/build_fixtures.py` removed at one step."""
+    flow = _flow(prepared)
+
+    assert flow["start"]["remaining"] == "25"
+    for step in (
+        "no_frontal_image",
+        "no_official_split",
+        "not_in_study_list",
+        "report_missing",
+        "no_findings_section",
+        "combined_findings_header",
+        "findings_only_placeholders",
+        "findings_too_short",
+        "no_strata_label",
+        "subject_also_in_official_test",
+        "extra_study_test_patient",
+    ):
+        assert flow[step]["removed"] == "1", step
+
+
+def test_flow_arithmetic_matches_the_manifests(prepared: Path) -> None:
+    rows = _rows(prepared / outputs.FLOW_FILE)
+    start = int(rows[0]["remaining"])
+    removed = sum(int(r["removed"]) for r in rows)
+    in_manifests = sum(len(_rows(prepared / name)) for name in outputs.MANIFEST_FILES.values())
+
+    assert start - removed == int(rows[-1]["remaining"]) == in_manifests
+
+
+def test_flow_rows_give_a_reason_and_no_ids(prepared: Path) -> None:
+    text = (prepared / outputs.FLOW_FILE).read_text(encoding="utf-8")
+
+    assert all(row["reason"] for row in _rows(prepared / outputs.FLOW_FILE))
+    assert not any(raw in text for raw in RAW_IDS)
+
+
+# ---------------------------------------------------------------------------
+# manifests
+# ---------------------------------------------------------------------------
+
+
+def _manifest(out: Path, split: str) -> list[dict[str, str]]:
+    return _rows(out / outputs.MANIFEST_FILES[split])
+
+
+def _all_rows(out: Path) -> list[dict[str, str]]:
+    return [row for split in outputs.MANIFEST_FILES for row in _manifest(out, split)]
+
+
+def test_manifests_hold_the_hash_the_ids_the_path_and_the_stratum(prepared: Path) -> None:
+    for row in _all_rows(prepared):
+        assert row["study_hash"] == hashing.study_hash(row["study_id"])
+        assert row["image_path"] == (
+            f"files/p{row['subject_id'][:2]}/p{row['subject_id']}/"
+            f"s{row['study_id']}/{row['dicom_id']}.jpg"
+        )
+        assert row["stratum"] in {"normal", "abnormal"}
+
+
+def test_manifests_choose_the_frontal_image_of_the_fixture(prepared: Path) -> None:
+    """70000001 has a lateral, an AP and a PA image: the PA, its third. 70000002 has two AP
+    images: the first. One of the two may be dropped as the patient's extra study."""
+    chosen = {r["study_id"]: r["dicom_id"].split("-")[1] for r in _all_rows(prepared)}
+
+    assert {"70000001", "70000002"} & set(chosen)
+    assert chosen.get("70000001", "00000003") == "00000003"
+    assert chosen.get("70000002", "00000001") == "00000001"
+
+
+def test_no_subject_is_in_two_manifests(prepared: Path) -> None:
+    seen: dict[str, str] = {}
+    for split in outputs.MANIFEST_FILES:
+        for row in _manifest(prepared, split):
+            assert seen.setdefault(row["subject_id"], split) == split
+
+
+def test_the_overlapping_subject_stays_only_in_test(prepared: Path) -> None:
+    by_subject = {
+        split: {r["subject_id"] for r in _manifest(prepared, split)}
+        for split in outputs.MANIFEST_FILES
+    }
+
+    assert "90000022" in by_subject["test"]
+    assert not any("90000022" in by_subject[s] for s in ("pilot", "confirm", "pool"))
+
+
+def test_strata_in_the_manifests_follow_the_label_file(prepared: Path) -> None:
+    stratum = {r["study_id"]: r["stratum"] for r in _all_rows(prepared)}
+
+    assert stratum["70000003"] == "normal"  # all blank
+    assert stratum["70000004"] == "normal"  # Support Devices only
+    assert stratum["70000005"] == "abnormal"  # uncertain Pneumonia
+    assert stratum["70000006"] == "normal"  # negative
+
+
+def test_the_strata_source_can_be_replaced(fixture_dir: Path, tmp_path: Path) -> None:
+    class AllAbnormal:
+        name = "all-abnormal"
+
+        def stratum(self, study_id: str) -> Any:
+            return strata.Stratum.ABNORMAL
+
+    out = tmp_path / "out"
+    _prepare(fixture_dir, out, strata=AllAbnormal())
+
+    assert {r["stratum"] for r in _all_rows(out)} == {"abnormal"}
+    metadata = json.loads((out / outputs.METADATA_FILE).read_text(encoding="utf-8"))
+    assert metadata["strata_source"] == "all-abnormal"
+    assert _flow(out)["no_strata_label"]["removed"] == "0"
+
+
+# ---------------------------------------------------------------------------
+# metadata and download lists
+# ---------------------------------------------------------------------------
+
+
+def _metadata(out: Path) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((out / outputs.METADATA_FILE).read_text(encoding="utf-8"))
+    return data
+
+
+def test_metadata_records_seed_inputs_counts_and_output_hashes(
+    prepared: Path, fixture_dir: Path
+) -> None:
+    metadata = _metadata(prepared)
+
+    assert metadata["seed"] == SEED
+    assert metadata["strata_source"] == "chexpert-file"
+    assert metadata["vocabulary_sha256"] == VOCAB.sha256
+    assert metadata["input_files"] == {
+        name: hashing.file_sha256(fixture_dir / name)
+        for name in (METADATA_FILE, SPLIT_FILE, CHEXPERT_FILE, STUDY_LIST_FILE)
+    }
+    for name, digest in metadata["outputs"].items():
+        assert hashing.file_sha256(prepared / name) == digest
+    assert set(outputs.MANIFEST_FILES.values()) <= set(metadata["outputs"])
+    for split, name in outputs.MANIFEST_FILES.items():
+        rows = _rows(prepared / name)
+        counts = metadata["counts"][split]
+        assert counts["studies"] == len(rows)
+        assert counts["patients"] == len({r["subject_id"] for r in rows})
+        assert counts["normal"] + counts["abnormal"] == len(rows)
+
+
+def test_metadata_reports_the_official_split_overlap(prepared: Path) -> None:
+    assert _metadata(prepared)["official_test_overlap_subjects"] == 1
+
+
+def test_metadata_pins_the_reports_read(prepared: Path, fixture_dir: Path, tmp_path: Path) -> None:
+    before = _metadata(prepared)["reports"]
+    assert before["read"] == 21 and len(before["digest"]) == 64
+
+    report = fixture_dir / "files" / "p90" / "p90000002" / "s70000003.txt"
+    report.write_bytes(report.read_bytes() + b" An edit.\n")
+    other = tmp_path / "other"
+    _prepare(fixture_dir, other)
+
+    assert _metadata(other)["reports"]["digest"] != before["digest"]
+
+
+def test_download_lists_hold_the_relative_image_paths(prepared: Path) -> None:
+    selected = (prepared / outputs.IMAGE_LIST_FILE).read_bytes().decode("utf-8")
+    pool = (prepared / outputs.POOL_IMAGE_LIST_FILE).read_bytes().decode("utf-8")
+
+    assert "\r" not in selected and selected.endswith("\n")
+    assert selected.splitlines() == [
+        r["image_path"]
+        for split in ("pilot", "confirm", "test")
+        for r in _manifest(prepared, split)
+    ]
+    assert pool.splitlines() == [r["image_path"] for r in _manifest(prepared, "pool")]
+    assert all(p.startswith("files/p") and p.endswith(".jpg") for p in selected.splitlines())
+
+
+def test_test_list_order_is_the_manifest_order(prepared: Path) -> None:
+    rows = _manifest(prepared, "test")
+
+    assert [int(r["position"]) for r in rows] == list(range(1, len(rows) + 1))
+
+
+# ---------------------------------------------------------------------------
+# no report text anywhere
+# ---------------------------------------------------------------------------
+
+
+def test_outputs_contain_no_report_text(prepared: Path) -> None:
+    written = [p for p in prepared.rglob("*") if p.is_file()]
+
+    assert len(written) == 8
+    for path in written:
+        data = path.read_bytes()
+        assert SENTINEL.encode() not in data, path
+        assert b"lungs are clear" not in data, path
+
+
+def test_script_prints_only_counts_and_hashes(
+    fixture_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = _script().main(
+        [
+            "--data-dir",
+            str(fixture_dir),
+            "--out",
+            str(tmp_path / "out"),
+            "--seed",
+            str(SEED),
+            "--pilot-size",
+            "2",
+            "--confirm-size",
+            "2",
+        ]
+    )
+    printed = capsys.readouterr()
+    text = printed.out + printed.err
+
+    assert code == 0
+    assert SENTINEL not in text and "lungs" not in text
+    assert not re.search(r"[79]000\d{4}", text)  # the fixture's raw subject and study IDs
+    assert hashing.file_sha256(fixture_dir / METADATA_FILE) in text
+    assert str(fixture_dir) not in text
+
+
+# ---------------------------------------------------------------------------
+# data location, seed and existing outputs
+# ---------------------------------------------------------------------------
+
+
+def _main(*args: str) -> int:
+    code: int = _script().main(list(args))
+    return code
+
+
+def test_data_dir_comes_from_the_environment(
+    fixture_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(ENV, str(fixture_dir))
+    out = tmp_path / "out"
+
+    assert _main("--out", str(out), "--seed", "1", "--pilot-size", "2", "--confirm-size", "2") == 0
+    assert (out / outputs.METADATA_FILE).is_file()
+
+
+def test_the_argument_wins_over_the_environment(
+    fixture_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(ENV, str(tmp_path / "nowhere"))
+    args = ("--pilot-size", "2", "--confirm-size", "2", "--seed", "1")
+
+    assert _main("--data-dir", str(fixture_dir), "--out", str(tmp_path / "out"), *args) == 0
+
+
+def test_without_a_data_dir_the_script_stops(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _main("--out", str(tmp_path / "out"), "--seed", "1") == 2
+    assert ENV in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_seed_is_required(fixture_dir: Path, tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        _main("--data-dir", str(fixture_dir), "--out", str(tmp_path / "out"))
+
+
+def test_a_data_file_error_is_reported_without_a_value(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = tmp_path / "data"
+    write_gz(
+        data / METADATA_FILE,
+        "dicom_id,subject_id,study_id,ViewPosition\nabc-1,p7654321,70000001,PA\n",
+    )
+
+    assert _main("--data-dir", str(data), "--out", str(tmp_path / "o"), "--seed", "1") == 1
+    err = capsys.readouterr().err
+    assert METADATA_FILE in err and "line 2" in err and "7654321" not in err
+
+
+def test_existing_outputs_are_never_overwritten(fixture_dir: Path, prepared: Path) -> None:
+    """A second run could silently replace the split behind a hashed manifest (§12.4)."""
+    before = (prepared / outputs.METADATA_FILE).read_bytes()
+
+    with pytest.raises(errors.DataFileError, match="already"):
+        _prepare(fixture_dir, prepared, seed=SEED + 1)
+    assert (prepared / outputs.METADATA_FILE).read_bytes() == before
+
+
+def test_the_same_seed_gives_identical_files(fixture_dir: Path, tmp_path: Path) -> None:
+    first, second = tmp_path / "first", tmp_path / "second"
+    _prepare(fixture_dir, first)
+    _prepare(fixture_dir, second)
+
+    names = sorted(p.name for p in first.iterdir())
+    assert names == sorted(p.name for p in second.iterdir())
+    for name in names:
+        assert (first / name).read_bytes() == (second / name).read_bytes(), name
+
+
+def test_another_seed_changes_the_manifests(tmp_path: Path) -> None:
+    data = write_cohort(tmp_path / "data", dev_patients=60, test_patients=20)
+    first, second = tmp_path / "first", tmp_path / "second"
+    _prepare(data, first, pilot_size=10, confirm_size=10, seed=1)
+    _prepare(data, second, pilot_size=10, confirm_size=10, seed=2)
+
+    assert (first / outputs.MANIFEST_FILES["pilot"]).read_bytes() != (
+        second / outputs.MANIFEST_FILES["pilot"]
+    ).read_bytes()
+
+
+# ---------------------------------------------------------------------------
+# consistency across files, and the default sizes
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        (SPLIT_FILE, "dicom_id,study_id,subject_id,split\nabc-1,70000001,90000099,train\n"),
+        (
+            STUDY_LIST_FILE,
+            "subject_id,study_id,path\n90000099,70000001,files/p90/p90000099/s70000001.txt\n",
+        ),
+    ],
+)
+def test_a_subject_that_disagrees_across_files_is_an_error(
+    tmp_path: Path, name: str, text: str
+) -> None:
+    data = write_cohort(tmp_path / "data", dev_patients=10, test_patients=4)
+    write_gz(data / name, text)
+
+    with pytest.raises(errors.DataFileError, match="subject"):
+        _prepare(data, tmp_path / "out")
+
+
+def test_default_sizes_on_a_generated_cohort(tmp_path: Path) -> None:
+    data = write_cohort(tmp_path / "data", dev_patients=420, test_patients=30)
+    out = tmp_path / "out"
+
+    prepared = pipeline.prepare(data, out, VOCAB, seed=SEED)
+
+    assert prepared.counts["pilot"]["studies"] == 150
+    assert prepared.counts["confirm"]["studies"] == 200
+    assert prepared.counts["test"]["patients"] == 30
+    assert prepared.counts["pool"]["patients"] == 420 - 350

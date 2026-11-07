@@ -1,0 +1,193 @@
+"""The reference Findings export (decision 0015; decision 0014 amendment): for the studies of one
+split manifest, each report's Findings section, read and extracted through the data module, in
+a report file keyed by study hash. The M0 pipeline itself still writes no text."""
+
+import csv
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from chestxpg.data import DataFileError, hashing, pipeline
+from chestxpg.data.findings import extract_findings
+from chestxpg.data.outputs import MANIFEST_COLUMNS
+from chestxpg.data.readers import read_report
+from chestxpg.data.references import export_references, read_manifest
+from chestxpg.data.report_files import REFERENCE_LABEL, ReportKind, read_report_file
+from chestxpg.vocab import load_vocabulary
+from tests.conftest import SPEC_VOCAB_PATH
+from tests.fakes.mimic import DataDirs, install_fixture
+
+KEY = hashing.TEST_HASH_KEY
+VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
+
+
+@pytest.fixture(scope="module")
+def prepared(tmp_path_factory: pytest.TempPathFactory) -> tuple[DataDirs, Path]:
+    root = tmp_path_factory.mktemp("references")
+    dirs = install_fixture(root / "data")
+    out = root / "manifests"
+    pipeline.prepare(
+        dirs.jpg, dirs.reports, out, VOCAB, seed=7, hash_key=KEY, pilot_size=2, confirm_size=2
+    )
+    return dirs, out
+
+
+def _rows(manifest: Path) -> list[dict[str, str]]:
+    with manifest.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def test_the_manifest_is_read_with_its_hashes_and_ids(prepared: tuple[DataDirs, Path]) -> None:
+    _, out = prepared
+    manifest = out / "manifest_test.csv"
+
+    rows = read_manifest(manifest)
+
+    assert [(r.study_hash, r.subject_id, r.study_id) for r in rows] == [
+        (r["study_hash"], r["subject_id"], r["study_id"]) for r in _rows(manifest)
+    ]
+
+
+def test_each_study_s_findings_are_exported_by_hash(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    manifest = out / "manifest_test.csv"
+    target = tmp_path / "reference.jsonl"
+
+    exported = export_references(manifest, dirs.reports, target, KEY)
+
+    read = read_report_file(target, "reference")
+    rows = read_manifest(manifest)
+    assert exported.studies == len(rows) == read.header.studies
+    for row in rows:
+        report = read_report(dirs.reports, row.subject_id, row.study_id, KEY)
+        assert report is not None
+        assert read.texts[row.study_hash] == extract_findings(report.text).text
+    assert exported.output_sha256 == hashlib.sha256(target.read_bytes()).hexdigest()
+
+
+def test_the_header_names_the_manifest_and_is_not_machine_generated(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    manifest = out / "manifest_pilot.csv"
+    target = tmp_path / "reference.jsonl"
+    export_references(manifest, dirs.reports, target, KEY)
+
+    header = read_report_file(target, "reference").header
+
+    assert (header.kind, header.label, header.machine_generated) == (
+        ReportKind.REFERENCE,
+        REFERENCE_LABEL,
+        False,
+    )
+    assert header.source["manifest"] == "manifest_pilot.csv"
+    assert header.source["manifest_sha256"] == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert header.source["study_hash"] == "hmac-sha256"
+
+
+def test_the_file_holds_no_dataset_ids(prepared: tuple[DataDirs, Path], tmp_path: Path) -> None:
+    dirs, out = prepared
+    manifest = out / "manifest_test.csv"
+    target = tmp_path / "reference.jsonl"
+    export_references(manifest, dirs.reports, target, KEY)
+
+    text = target.read_text(encoding="utf-8")
+
+    for row in read_manifest(manifest):
+        assert row.study_id not in text and row.subject_id not in text
+
+
+def test_another_key_is_refused_before_any_report_is_read(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    target = tmp_path / "reference.jsonl"
+
+    with pytest.raises(DataFileError, match="does not match the key"):
+        export_references(out / "manifest_test.csv", dirs.reports, target, b"another-key")
+    assert not target.exists()
+
+
+def test_a_missing_report_is_named_by_its_study_hash(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    manifest = out / "manifest_test.csv"
+    (row, *_) = read_manifest(manifest)
+    reports = tmp_path / "reports"
+    shutil.copytree(dirs.reports, reports)
+    (reports / _rows(manifest)[0]["report_path"]).unlink()
+
+    with pytest.raises(DataFileError, match=row.study_hash) as caught:
+        export_references(manifest, reports, tmp_path / "reference.jsonl", KEY)
+
+    assert row.study_id not in str(caught.value)
+
+
+def test_an_existing_output_is_never_overwritten(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    target = tmp_path / "reference.jsonl"
+    target.write_text("earlier", encoding="utf-8")
+
+    with pytest.raises(DataFileError, match="already exists"):
+        export_references(out / "manifest_test.csv", dirs.reports, target, KEY)
+    assert target.read_text(encoding="utf-8") == "earlier"
+
+
+def _write_manifest(path: Path, header: tuple[str, ...], rows: list[list[str]]) -> Path:
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(header)
+        writer.writerows(rows)
+    return path
+
+
+GOOD = [
+    "1",
+    hashing.study_hash("70000001", KEY),
+    "90000001",
+    "70000001",
+    "d1",
+    "files/p90/p90000001/s70000001/d1.jpg",
+    "files/p90/p90000001/s70000001.txt",
+    "normal",
+    "test",
+]
+
+
+@pytest.mark.parametrize(
+    ("header", "rows", "message"),
+    [
+        (MANIFEST_COLUMNS[:-1], [GOOD[:-1]], "columns"),
+        (MANIFEST_COLUMNS, [], "no studies"),
+        (MANIFEST_COLUMNS, [GOOD, GOOD], "line 3"),
+        (MANIFEST_COLUMNS, [[*GOOD[:1], "ab", *GOOD[2:]]], "study_hash"),
+        (MANIFEST_COLUMNS, [[*GOOD[:2], "9x", *GOOD[3:]]], "subject_id"),
+        (MANIFEST_COLUMNS, [[*GOOD[:6], "files/elsewhere.txt", *GOOD[7:]]], "report_path"),
+    ],
+)
+def test_a_malformed_manifest_is_refused_by_line(
+    tmp_path: Path, header: tuple[str, ...], rows: list[list[str]], message: str
+) -> None:
+    manifest = _write_manifest(tmp_path / "manifest_test.csv", header, rows)
+
+    with pytest.raises(DataFileError, match=message) as caught:
+        read_manifest(manifest)
+
+    assert "70000001" not in str(caught.value)
+
+
+def test_the_export_metadata_is_json_serialisable(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    exported = export_references(out / "manifest_test.csv", dirs.reports, tmp_path / "r.jsonl", KEY)
+
+    assert json.loads(json.dumps(exported.__dict__))["studies"] == exported.studies

@@ -10,9 +10,10 @@ import pytest
 from pydantic import ValidationError
 
 from chestxpg.evaluation import (
+    BERT_BASE_UNCASED_SOURCE,
     CHEXBERT_SOURCE,
     GREEN_SOURCE,
-    RADGRAPH_SOURCES,
+    RADGRAPH_SOURCE,
     CheckpointPin,
     EvaluationError,
     checkpoint_sha256,
@@ -106,8 +107,12 @@ def test_the_sources_to_pin_are_recorded() -> None:
         "chexbert.pth",
     )
     assert CHEXBERT_SOURCE.licence == "MIT"
-    assert set(RADGRAPH_SOURCES) == {"physionet", "rrg-scorers"}
-    assert RADGRAPH_SOURCES["physionet"].repository == "radgraph/1.0.0"
-    assert RADGRAPH_SOURCES["rrg-scorers"].path == "radgraph.tar.gz"
+    # the original release only (researcher decision 2026-11-07): credentialed, local only
+    assert (RADGRAPH_SOURCE.host, RADGRAPH_SOURCE.repository) == ("physionet", "radgraph/1.0.0")
+    assert RADGRAPH_SOURCE.path == "models/model_checkpoint"
+    assert "Credentialed" in RADGRAPH_SOURCE.licence
+    # CheXbert's tokenizer and BERT configuration, which its checkpoint does not hold
+    assert BERT_BASE_UNCASED_SOURCE.repository == "google-bert/bert-base-uncased"
+    assert BERT_BASE_UNCASED_SOURCE.licence == "Apache-2.0"
     assert GREEN_SOURCE.repository == "StanfordAIMI/GREEN-RadLlama2-7b"
     assert GREEN_SOURCE.path is None  # a model directory

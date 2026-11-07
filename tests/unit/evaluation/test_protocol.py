@@ -2,6 +2,7 @@
 order, each score carrying the evaluator's name, version and checkpoint hash; and the model
 adapters, which load nothing until the optional model dependencies are approved."""
 
+import importlib.util
 from pathlib import Path
 
 import pytest
@@ -70,9 +71,32 @@ def test_evaluator_names_are_distinct(tables: LabelTables, vocab: Vocabulary) ->
     assert names == ["chexbert", "radgraph", "green"]
 
 
-@pytest.mark.parametrize("loader", [load_chexbert_model, load_radgraph_model, load_green_model])
-def test_no_model_adapter_loads_weights_yet(loader: object, tmp_file: Path) -> None:
-    """The real models need dependencies that are not approved (decision 0015, open question
-    1): an adapter says so instead of loading anything."""
-    with pytest.raises(AdapterUnavailable, match="optional"):
-        loader(tmp_file)  # type: ignore[operator]
+def _installed(*modules: str) -> bool:
+    return all(importlib.util.find_spec(m) is not None for m in modules)
+
+
+@pytest.mark.skipif(_installed("torch", "transformers"), reason="the evaluators extra is installed")
+def test_without_the_extra_the_chexbert_adapter_says_how_to_install_it(
+    tmp_file: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(AdapterUnavailable, match="--extra evaluators"):
+        load_chexbert_model(tmp_file, bert_dir=tmp_path, heads=None)  # type: ignore[arg-type]
+
+
+@pytest.mark.skipif(_installed("torch", "green_score"), reason="the evaluators extra is installed")
+def test_without_the_extra_the_green_adapter_says_how_to_install_it(tmp_path: Path) -> None:
+    with pytest.raises(AdapterUnavailable, match="--extra evaluators"):
+        load_green_model(tmp_path)
+
+
+def test_no_radgraph_inference_is_decided_yet(tmp_file: Path) -> None:
+    """The radgraph package could not be verified on the original checkpoint (decision 0015,
+    open question 1): the adapter loads nothing."""
+    with pytest.raises(AdapterUnavailable, match="radgraph"):
+        load_radgraph_model(tmp_file)
+
+
+def test_stub_models_describe_themselves_as_simulated() -> None:
+    for model in (StubCheXbertModel({}, []), StubRadGraphModel({}), StubGreenModel({})):
+        assert model.description.simulated
+        assert model.description.implementation == "stub"

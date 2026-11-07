@@ -1,0 +1,195 @@
+# Fixture vocabulary for evaluation tests: valid. Synthetic names, not the real draft.
+# The validator fixture (validator.yaml) with the evaluator tables the evaluation module reads
+# (spec v0.7 §7.5, §8.3, §10.1): two assertion rules, one label family, the strata labels and
+# GREEN's error categories. Labels: A-E are gate labels; F (an excluded concept, like
+# Pneumonia) and G (a derived concept, like No Finding) are not. A and B form the family.
+# Strata use A-F: F is in, as Pneumonia is in the real file; G is out.
+
+metadata:
+  vocabulary_id: fixture-evaluation-vocab
+  version: 0.0.1-fixture
+  frozen: false
+
+enums:
+  side: [right, left, bilateral, midline, n/a]
+  zone: [upper, middle, lower, diffuse, n/a]
+  assertion: [present_definite, present_probable, indeterminate, absent]
+  region_status: [pending, assessed, not_assessed]
+  concept_query_status: [queried, not_queried, not_assessed]
+  report_state: [stated_present, stated_probable, stated_indeterminate, stated_absent, not_mentioned]
+  concept_status: [active, mapping_only, excluded, derived, candidate, other]
+  concept_kind: [finding, device, derived, other]
+
+hard_rules:
+  - id: R1_rule_one
+    rule: "Rule one."
+  - id: R2_rule_two
+    rule: "Rule two."
+  - id: R3_rule_three
+    rule: "Rule three."
+  - id: R4_rule_four
+    rule: "Rule four."
+  - id: R5_rule_five
+    rule: "Rule five."
+  - id: R6_rule_six
+    rule: "Rule six."
+  - id: R7_rule_seven
+    rule: "Rule seven."
+
+regions:
+  lung_right:
+    display: "right lung"
+    sides_allowed: [right]
+    asks: [LUNG_SPOT, AIR_LEAK]
+    limitation_sentence: "The right lung is not adequately assessed."
+  lung_left:
+    display: "left lung"
+    sides_allowed: [left]
+    asks: [LUNG_SPOT, AIR_LEAK]
+    limitation_sentence: "The left lung is not adequately assessed."
+  pleura:
+    display: "pleura"
+    sides_allowed: [right, left, bilateral, n/a]
+    asks: [PLEURAL_FLUID, AIR_LEAK]
+    limitation_sentence: "The pleural spaces are not adequately assessed."
+  heart:
+    display: "heart"
+    sides_allowed: [n/a]
+    asks: [BIG_HEART]
+    limitation_sentence: "The heart is not adequately assessed."
+
+concepts:
+  - id: LUNG_SPOT
+    status: active
+    kind: finding
+    display: "lung spot"
+    synonyms: ["spot", "lung nodule"]
+    owner_region: lung_right
+    secondary_regions: [lung_left]
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral, n/a]}
+    zone: {applicable: true, values: [upper, middle, lower, n/a]}
+    pertinent_negative: {value: false}
+    chexpert_label: "Label A"
+
+  - id: AIR_LEAK
+    status: active
+    kind: finding
+    display: "air leak"
+    synonyms: ["free air"]
+    owner_region: pleura
+    secondary_regions: [lung_right, lung_left]
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral, n/a]}
+    zone: {applicable: true, values: [upper, lower, n/a]}
+    pertinent_negative: {value: true}
+    chexpert_label: "Label B"
+
+  - id: PLEURAL_FLUID
+    status: active
+    kind: finding
+    display: "pleural fluid"
+    synonyms: ["fluid"]
+    owner_region: pleura
+    secondary_regions: []
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: true, values: [right, left, bilateral, n/a]}
+    zone: {applicable: false}
+    pertinent_negative: {value: true}
+    chexpert_label: "Label C"
+
+  - id: BIG_HEART
+    status: active
+    kind: finding
+    display: "big heart"
+    synonyms: ["enlarged heart"]
+    owner_region: heart
+    secondary_regions: []
+    assertions: [present_definite, present_probable, indeterminate, absent]
+    side: {applicable: false}
+    zone: {applicable: false}
+    pertinent_negative: {value: true}
+    chexpert_label: "Label D"
+
+  - id: FLUID_OTHER
+    status: mapping_only
+    kind: finding
+    display: null
+    owner_region: pleura
+    chexpert_label: "Label E"
+
+  - id: CHEST_INFECTION
+    status: excluded
+    kind: finding
+    display: null
+    blockable_terms: ["chest infection", "infection"]
+    owner_region: null
+    chexpert_label: "Label F"
+
+  - id: NOTHING_FOUND
+    status: derived
+    kind: derived
+    display: null
+    blockable_terms: ["nothing found", "no finding", "unremarkable"]
+    owner_region: null
+    chexpert_label: "Label G"
+
+  - id: OLD_SCAR
+    status: candidate
+    kind: finding
+    display: "old scar"
+    synonyms: ["scarring"]
+    owner_region: lung_right
+    secondary_regions: [lung_left]
+    side: {applicable: true, values: [right, left, bilateral]}
+    chexpert_label: null
+
+  - id: OTHER
+    status: other
+    kind: other
+    constraints:
+      max_tokens: 8
+      region_required: true
+      side_optional: true
+      assertions: [present_definite, present_probable, indeterminate]
+    chexpert_label: null
+
+evaluator_mappings:
+  chexbert:
+    role: gate_evaluator
+    all_labels: ["Label A", "Label B", "Label C", "Label D", "Label E", "Label F", "Label G"]
+    gate_labels: ["Label A", "Label B", "Label C", "Label D", "Label E"]
+    assertion_rule:
+      primary: {asserted: [positive, uncertain], not_asserted: [negative, blank]}
+      sensitivity: {asserted: [positive], not_asserted: [uncertain, negative, blank]}
+    family_collapse_sensitivity:
+      ab_family: ["Label A", "Label B"]
+    inverse_map:
+      "Label A": [LUNG_SPOT]
+      "Label B": [AIR_LEAK]
+      "Label C": [PLEURAL_FLUID]
+      "Label D": [BIG_HEART]
+      "Label E": []
+    strata:
+      abnormal_if_any_asserted_in_reference: ["Label A", "Label B", "Label C", "Label D", "Label E", "Label F"]
+      asserted_means: [positive, uncertain]
+
+  green:
+    role: primary_test_outcome
+    mapping: none_required
+    categories_used: {a: false_finding, b: missed_finding, c: location_laterality, d: severity}
+    categories_excluded: {e: "comparison not in reference", f: "omitted comparison"}
+
+# Report-writer lexicon (as in vocab_v0.1.yaml; decision 0010).
+lexicon:
+  assertion_phrases:
+    present_definite: "There is {side_adj} {display}{zone_phr}."
+    present_probable: "Probable {side_adj} {display}{zone_phr}."
+    indeterminate: "Possible {side_adj} {display}{zone_phr}."
+    absent: "No {display}."
+  zone_phrase: " in the {zone} zone"
+  device_present: "{subtype_display} is present."
+  other_present: "There is {side_adj} {other_text}."
+
+# OTHER text starting with one of these is a disguised negative and is dropped (V7-9).
+negation_cues: ["no", "without", "absent", "negative for"]

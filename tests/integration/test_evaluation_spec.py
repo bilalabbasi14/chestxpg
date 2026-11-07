@@ -10,7 +10,7 @@ import chestxpg.evaluation
 from chestxpg.data.strata import pathology_labels
 from chestxpg.evaluation import GATE_RULE, GreenCategories, LabelTables, LabelValue
 from chestxpg.vocab import load_vocabulary
-from tests.conftest import SPEC_VOCAB_PATH
+from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
 
 pytestmark = pytest.mark.integrity
 
@@ -95,3 +95,35 @@ def test_no_label_is_hard_coded_in_the_evaluation_module() -> None:
     for path in sorted(source.glob("*.py")):
         text = path.read_text(encoding="utf-8")
         assert not [name for name in names if f'"{name}"' in text or f"'{name}'" in text], path
+
+
+# CheXbert's head order as its authors' code gives it (stanfordmlgroup/CheXbert,
+# src/constants.py CONDITIONS): 13 heads of 4 classes, then No Finding with 2.
+CHEXBERT_CONDITIONS = [
+    "Enlarged Cardiomediastinum",
+    "Cardiomegaly",
+    "Lung Opacity",
+    "Lung Lesion",
+    "Edema",
+    "Consolidation",
+    "Pneumonia",
+    "Atelectasis",
+    "Pneumothorax",
+    "Pleural Effusion",
+    "Pleural Other",
+    "Fracture",
+    "Support Devices",
+    "No Finding",
+]
+
+
+def test_the_chexbert_heads_file_follows_chexbert_s_own_order_and_encoding() -> None:
+    from chestxpg.evaluation import CheXbertHeads
+
+    heads = CheXbertHeads.from_file(REPO_ROOT / "config" / "chexbert.yaml", TABLES)
+
+    assert [h.label for h in heads.heads] == CHEXBERT_CONDITIONS
+    assert [h.classes for h in heads.heads] == [4] * 13 + [2]
+    # CLASS_MAPPING: 0 blank, 1 positive, 2 negative, 3 uncertain
+    assert [c.value for c in heads.classes] == ["blank", "positive", "negative", "uncertain"]
+    assert (heads.max_tokens, heads.batch_size) == (512, 18)

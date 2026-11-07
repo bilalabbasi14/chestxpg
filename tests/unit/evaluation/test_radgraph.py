@@ -151,8 +151,9 @@ def test_repeated_entities_count_once() -> None:
 
 @pytest.mark.integrity
 def test_matching_entities_without_relations_on_either_side_score_one_half() -> None:
-    """Relation F1 over two empty sets is 0, as in P04's reference implementation; a short
-    normal report scores 0.5 against an identical one (DRAFT, decision 0015)."""
+    """Relation F1 over two empty sets is 0, as in P04's reference implementation: a short
+    normal report scores 0.5 against an identical one. Kept on purpose, for comparability with
+    P04 (researcher decision 2026-11-07; decision 0015)."""
     normal = annotation(("1", "pneumothorax", "OBS-DA", []))
 
     assert f1(normal, normal) == (1.0, 0.0, 0.5)

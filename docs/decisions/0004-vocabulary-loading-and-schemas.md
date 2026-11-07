@@ -233,3 +233,18 @@ the same way. The "Tracing (later)" item (an `n/a` rate per concept) stays open.
 zone is not fixed; the OTHER checks with the real lists); `tests/unit/vocab/
 test_output_schema.py` (no `n/a` the vocabulary does not list); `tests/unit/vocab/
 test_other_checks.py` (v0.1 still loads, with no terms).
+
+### 2026-11-07 — `Vocabulary.evaluator_mapping`
+**Additive** (no existing signature or check changes): `Vocabulary.evaluator_mapping(evaluator)
+-> dict[str, Any]` returns the file's `evaluator_mappings.<evaluator>` block as written, as a
+deep copy, and raises `KeyError` for an evaluator the file does not list. The evaluation module
+reads the tables the loader does not use through it: the assertion rules, the label families,
+the strata lists and GREEN's categories (decision 0015).
+
+**Why the block as written, not typed tables.** The loader checks the label evaluator's
+`all_labels`, `gate_labels` and `inverse_map`, which the concepts' `chexpert_label` refers to.
+The other tables have meaning only for the evaluators: the four label values are the labeler's
+output classes. The evaluation module therefore parses and checks them itself, with its own
+errors. Loading is unchanged: a file without those tables (v0.1, the fixtures) still loads.
+
+**Tests:** `tests/unit/vocab/test_evaluator_mapping.py`.

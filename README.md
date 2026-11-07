@@ -32,12 +32,14 @@ src/chestxpg/
                 node runners
   data/         M0 pipeline for MIMIC-CXR: readers, frontal choice, Findings, strata, splits,
                 inclusion flow, manifests
+  evaluation/   M1 evaluators: CheXbert gate scoring and paired vectors, RadGraph F1, GREEN
+                significant-error counts, CheXbert strata, checkpoint pins (stub models only)
   viz/          graph -> Markdown/Mermaid, trace overlay, structural diff
   webapi/       read-only reviewer API (FastAPI) over the registry, validator and run logs
 graphs/         graph registry (`_index.json`, one canonical JSON per graph) and the
                 template manifest (`templates.txt`)
 config/         draft classifier label -> concept table
-scripts/        seed-graph builder, demo run, data preparation, spec checksums
+scripts/        seed-graph builder, demo run, data preparation, report scoring, spec checksums
 webapp/         reviewer web app (React, TypeScript, Vite) over the reviewer API
 ```
 
@@ -46,6 +48,7 @@ Modules import in one direction only (decision 0002):
 ```
 enums ← state ← backends ← tracing ← executor
 enums ← vocab ← conditions, data
+vocab, data ← evaluation
 graph ← validation, viz
 executor ← graph, vocab, state, backends, tracing
 webapi ← every module above (nothing imports webapi)
@@ -153,6 +156,31 @@ relative to the JPG directory, for `wget -i <list> --base=<MIMIC-CXR-JPG root UR
 file with the seed and all hashes. It prints only counts and file hashes, and it never overwrites
 existing outputs.
 
+## Score reports (M1)
+
+`scripts/score_reports.py` scores generated Findings against reference Findings with the CheXbert
+gate counts, RadGraph F1 and GREEN significant-error counts (decision 0015). It has run only on
+synthetic pairs with stub models: **no model adapter can load weights yet**, because the model
+dependencies are not approved, so a real run stops after checking the checkpoints.
+
+```sh
+uv run python scripts/score_reports.py --generated <file> --reference <file> --out <dir> \
+    --chexbert-checkpoint <chexbert.pth> --chexbert-revision <rev> --chexbert-sha256 <hex> \
+    --radgraph-checkpoint <path> --radgraph-source physionet|rrg-scorers \
+    --radgraph-revision <rev> --radgraph-sha256 <hex> \
+    --green-model <dir> --green-revision <rev> --green-sha256 <hex>
+```
+
+Each input is a JSON Lines file with one `{"study_hash": ..., "text": ...}` per study, and both
+must hold the same studies. `--evaluators` picks a subset (default `chexbert,radgraph,green`),
+and each evaluator then needs only its own arguments. Every checkpoint is checked against its
+revision and SHA-256 before its model loads. A model directory is hashed over its files.
+
+The gate's labels, assertion rules, label family and strata labels are read from the vocabulary,
+never from code. The script writes `scores.jsonl` (per-study scores, each with the evaluator's
+name, version and checkpoint hash) and `summary.json` (counts, pins and file hashes) to a
+directory outside the repository. It never overwrites them and prints counts only.
+
 ## Reviewer API
 
 A read-only JSON API for the reviewer web app (decision 0013), under `/api/v1`: the graph
@@ -237,6 +265,8 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
   dataset-derived text (decision 0011), and demo runs are kept out too.
 - Logs carry hashed study IDs only.
 - **The M0 manifests are never committed**: they hold dataset IDs (decision 0014).
+- **Scores are never committed**: they are keyed by study hash and derived from dataset text
+  (decision 0015).
 - `docs/spec/` is read-only; CI checks it against `docs/spec/SHA256SUMS`.
 
 ## Decision records
@@ -257,3 +287,4 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
 | [0012](docs/decisions/0012-seed-graph.md) | Seed graph `seed-v0-draft`: design decisions D1–D13, template manifest, classifier table |
 | [0013](docs/decisions/0013-reviewer-web-app.md) | Reviewer web app design (Stage 1) and per-step trace records |
 | [0014](docs/decisions/0014-m0-data-pipeline.md) | M0 data pipeline for MIMIC-CXR: inclusion flow, strata, splits, format assumptions |
+| [0015](docs/decisions/0015-evaluators-m1.md) | M1 evaluators: gate scoring, RadGraph F1, GREEN counts, CheXbert strata, checkpoint pins |

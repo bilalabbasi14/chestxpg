@@ -45,23 +45,23 @@ CHEXBERT_SOURCE = CheckpointSource(
     path="chexbert.pth",
     licence="MIT",
 )
-RADGRAPH_SOURCES = {
-    # The original release (S03 §4.4; spec §12.1, §13 item 3).
-    "physionet": CheckpointSource(
-        name="radgraph",
-        host="physionet",
-        repository="radgraph/1.0.0",
-        path=None,
-        licence="PhysioNet Credentialed Health Data License 1.5.0",
-    ),
-    "rrg-scorers": CheckpointSource(
-        name="radgraph",
-        host="huggingface",
-        repository="StanfordAIMI/RRG_scorers",
-        path="radgraph.tar.gz",
-        licence="to confirm at M1 (decision 0015)",
-    ),
-}
+# CheXbert's tokenizer and BERT configuration: its checkpoint holds the weights only.
+BERT_BASE_UNCASED_SOURCE = CheckpointSource(
+    name="chexbert-bert",
+    host="huggingface",
+    repository="google-bert/bert-base-uncased",
+    path=None,
+    licence="Apache-2.0",
+)
+# The original release only, local only (S03 §4.4; spec §12.1, §13 item 3; researcher decision
+# 2026-11-07).
+RADGRAPH_SOURCE = CheckpointSource(
+    name="radgraph",
+    host="physionet",
+    repository="radgraph/1.0.0",
+    path="models/model_checkpoint",
+    licence="PhysioNet Credentialed Health Data License 1.5.0",
+)
 GREEN_SOURCE = CheckpointSource(
     name="green",
     host="huggingface",

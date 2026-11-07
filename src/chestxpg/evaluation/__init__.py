@@ -2,7 +2,8 @@
 
 One Evaluator protocol over generated and reference Findings text, per study: the CheXbert
 gate counts, RadGraph F1 and GREEN significant-error counts; CheXbert strata for the M0
-pipeline; checkpoint pins. Models are stubs: none is loaded here.
+pipeline; checkpoint pins; stub models; and the model adapters, whose dependencies (the
+`evaluators` extra) are imported only when a real model is loaded.
 """
 
 from chestxpg.evaluation.adapters import (
@@ -11,15 +12,22 @@ from chestxpg.evaluation.adapters import (
     load_radgraph_model,
 )
 from chestxpg.evaluation.checkpoints import (
+    BERT_BASE_UNCASED_SOURCE,
     CHEXBERT_SOURCE,
     GREEN_SOURCE,
-    RADGRAPH_SOURCES,
+    RADGRAPH_SOURCE,
     CheckpointPin,
     CheckpointSource,
     checkpoint_sha256,
     verify_checkpoint,
 )
-from chestxpg.evaluation.chexbert import CheXbertEvaluator, CheXbertLabeler, CheXbertModel
+from chestxpg.evaluation.chexbert import (
+    CheXbertEvaluator,
+    CheXbertHead,
+    CheXbertHeads,
+    CheXbertLabeler,
+    CheXbertModel,
+)
 from chestxpg.evaluation.errors import AdapterUnavailable, EvaluationError
 from chestxpg.evaluation.gate import (
     GateErrorKind,
@@ -38,7 +46,13 @@ from chestxpg.evaluation.green import (
     parse_green_output,
 )
 from chestxpg.evaluation.labels import GATE_RULE, LabelTables, LabelValue
-from chestxpg.evaluation.protocol import Evaluator, EvaluatorInfo, ReportPair, StudyScore
+from chestxpg.evaluation.protocol import (
+    Evaluator,
+    EvaluatorInfo,
+    ModelDescription,
+    ReportPair,
+    StudyScore,
+)
 from chestxpg.evaluation.radgraph import (
     Annotation,
     Entity,
@@ -54,13 +68,16 @@ from chestxpg.evaluation.strata import CheXbertStrata, chexbert_strata
 from chestxpg.evaluation.stubs import StubCheXbertModel, StubGreenModel, StubRadGraphModel
 
 __all__ = [
+    "BERT_BASE_UNCASED_SOURCE",
     "CHEXBERT_SOURCE",
     "GATE_RULE",
     "GREEN_SOURCE",
-    "RADGRAPH_SOURCES",
+    "RADGRAPH_SOURCE",
     "AdapterUnavailable",
     "Annotation",
     "CheXbertEvaluator",
+    "CheXbertHead",
+    "CheXbertHeads",
     "CheXbertLabeler",
     "CheXbertModel",
     "CheXbertStrata",
@@ -80,6 +97,7 @@ __all__ = [
     "LabelOutcome",
     "LabelTables",
     "LabelValue",
+    "ModelDescription",
     "PairedVector",
     "RadGraphEvaluator",
     "RadGraphF1",

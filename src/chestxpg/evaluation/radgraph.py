@@ -18,7 +18,13 @@ from pydantic import BaseModel, ConfigDict
 
 from chestxpg.evaluation.checkpoints import CheckpointPin
 from chestxpg.evaluation.errors import EvaluationError
-from chestxpg.evaluation.protocol import EvaluatorInfo, ReportPair, StudyScore, distinct
+from chestxpg.evaluation.protocol import (
+    EvaluatorInfo,
+    ModelDescription,
+    ReportPair,
+    StudyScore,
+    distinct,
+)
 
 RADGRAPH_NAME = "radgraph"
 RADGRAPH_VERSION = "0.1.0"
@@ -85,11 +91,11 @@ def parse_annotation(data: Mapping[str, Any]) -> Annotation:
 
 
 def set_f1(reference: AbstractSet[Any], generated: AbstractSet[Any]) -> float:
-    """F1 of two sets; 0 wherever a denominator is 0 (P04's reference implementation).
+    """F1 of two sets; 0 wherever a denominator is 0, as P04's reference implementation gives.
 
-    DRAFT(spec§10.2): two empty sets score 0, as those guards give; whether such a pair should
-    score 1, or be left out, is open (decision 0015). It matters for relations: a short normal
-    report often has entities and no relations.
+    So two empty sets score 0. This is deliberate, for comparability with P04 (researcher
+    decision 2026-11-07; decision 0015): a short normal report often has entities and no
+    relations, and then scores 0.5 against an identical one.
     """
     true_positives = len(reference & generated)
     precision = true_positives / len(generated) if generated else 0.0
@@ -109,7 +115,7 @@ def radgraph_f1(generated: Annotation, reference: Annotation) -> RadGraphF1:
 
 class RadGraphModel(Protocol):
     @property
-    def simulated(self) -> bool: ...
+    def description(self) -> ModelDescription: ...
 
     def annotate(self, texts: Sequence[str]) -> Sequence[Mapping[str, Any]]:
         """One annotation per text, in order, in RadGraph's JSON form."""
@@ -119,9 +125,16 @@ class RadGraphModel(Protocol):
 class RadGraphEvaluator:
     """Measures: `entity_f1`, `relation_f1`, `radgraph_f1` (their mean)."""
 
-    def __init__(self, model: RadGraphModel, *, checkpoint: CheckpointPin | None = None) -> None:
+    def __init__(
+        self,
+        model: RadGraphModel,
+        *,
+        checkpoint: CheckpointPin | None = None,
+        auxiliary: tuple[CheckpointPin, ...] = (),
+    ) -> None:
         self._model = model
         self._checkpoint = checkpoint
+        self._auxiliary = auxiliary
 
     @property
     def info(self) -> EvaluatorInfo:
@@ -129,7 +142,9 @@ class RadGraphEvaluator:
             name=RADGRAPH_NAME,
             version=RADGRAPH_VERSION,
             checkpoint=self._checkpoint,
-            simulated=self._model.simulated,
+            simulated=self._model.description.simulated,
+            model=self._model.description,
+            auxiliary=self._auxiliary,
         )
 
     def score(self, pairs: Sequence[ReportPair]) -> list[StudyScore]:

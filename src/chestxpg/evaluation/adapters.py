@@ -1,29 +1,63 @@
-"""Model adapters: load an evaluator's model from a local path given at run time (decision 0015).
+"""Model adapters: load an evaluator's model from local paths given at run time (decision 0015).
 
-None loads anything yet. CheXbert, RadGraph and GREEN need model dependencies (PyTorch,
-`transformers` and, for RadGraph, its own inference code) that this repository does not
-declare. They are to come as an optional extra once approved (decision 0015, open question
-1). Until then each adapter raises `AdapterUnavailable`. Callers check the checkpoint against
-its pin first (`checkpoints.verify_checkpoint`), so a wrong file is refused before any load.
+The real models need the optional `evaluators` extra (`uv sync --extra evaluators`: PyTorch,
+transformers and GREEN's own package, pinned in pyproject.toml); CI never installs it. Their
+modules are imported here only, inside the loaders, after the Hugging Face libraries are set
+offline: nothing is ever downloaded. Without the extra a loader raises `AdapterUnavailable`
+saying how to install it. Callers check each path against its pin first
+(`checkpoints.verify_checkpoint`), so a wrong file is refused before any load.
+
+RadGraph has no adapter yet: no RadGraph inference is approved (decision 0015, open question 1).
 """
 
+import importlib.util
+import os
+import sys
 from pathlib import Path
 
-from chestxpg.evaluation.chexbert import CheXbertModel
+from chestxpg.evaluation.chexbert import CheXbertHeads, CheXbertModel
 from chestxpg.evaluation.errors import AdapterUnavailable
 from chestxpg.evaluation.green import GreenModel
 from chestxpg.evaluation.radgraph import RadGraphModel
 
-_NOT_YET = "needs the optional model dependencies, which are not approved yet (decision 0015)"
+EXTRA = "evaluators"
+_OFFLINE = ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE")
 
 
-def load_chexbert_model(path: Path) -> CheXbertModel:
-    raise AdapterUnavailable(f"chexbert: loading the model {_NOT_YET}")
+def _available(module: str) -> bool:
+    return module in sys.modules or importlib.util.find_spec(module) is not None
 
 
-def load_radgraph_model(path: Path) -> RadGraphModel:
-    raise AdapterUnavailable(f"radgraph: loading the model {_NOT_YET}")
+def _require(evaluator: str, *modules: str) -> None:
+    missing = [m for m in modules if not _available(m)]
+    if missing:
+        raise AdapterUnavailable(
+            f"{evaluator}: the model needs the optional dependencies, missing "
+            f"{', '.join(missing)}: install them with `uv sync --extra {EXTRA}`"
+        )
+    for variable in _OFFLINE:  # read when the libraries are imported, so set before
+        os.environ[variable] = "1"
 
 
-def load_green_model(path: Path) -> GreenModel:
-    raise AdapterUnavailable(f"green: loading the model {_NOT_YET}")
+def load_chexbert_model(checkpoint: Path, *, bert_dir: Path, heads: CheXbertHeads) -> CheXbertModel:
+    """CheXbert from `chexbert.pth` and a local copy of bert-base-uncased (its configuration
+    and tokenizer, which the checkpoint does not hold)."""
+    _require("chexbert", "torch", "transformers")
+    from chestxpg.evaluation._chexbert_torch import TorchCheXbertModel
+
+    return TorchCheXbertModel(checkpoint, bert_dir, heads)
+
+
+def load_green_model(model_dir: Path) -> GreenModel:
+    """GREEN from a local copy of its model directory, run by GREEN's own package."""
+    _require("green", "torch", "green_score")
+    from chestxpg.evaluation._green_package import GreenPackageModel
+
+    return GreenPackageModel(model_dir)
+
+
+def load_radgraph_model(checkpoint: Path) -> RadGraphModel:
+    raise AdapterUnavailable(
+        "radgraph: no RadGraph inference is approved yet: the radgraph package could not be "
+        "verified on the original RadGraph 1.0.0 checkpoint (decision 0015, open question 1)"
+    )

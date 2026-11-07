@@ -27,11 +27,26 @@ class ReportPair(_ProtocolModel):
     reference: str
 
 
+class ModelDescription(_ProtocolModel):
+    """What ran a model: recorded with every evaluator, since evaluator versions are held
+    constant across arms (spec §9.2, §12.4)."""
+
+    simulated: bool  # a stub: its scores are not results
+    implementation: str  # e.g. the packages and versions that ran it; "stub"
+    device: str | None  # e.g. "cpu", "cuda:0"; None for a stub
+
+
+STUB = ModelDescription(simulated=True, implementation="stub", device=None)
+
+
 class EvaluatorInfo(_ProtocolModel):
     name: str
     version: str  # of the scoring code here; changes when a score's definition changes
     checkpoint: CheckpointPin | None  # None for a stub model
     simulated: bool  # a stub model: the scores are not results
+    model: ModelDescription = STUB
+    auxiliary: tuple[CheckpointPin, ...] = ()  # other pinned files the model needs
+    config_sha256: str | None = None  # of a configuration file the model reads
 
 
 class StudyScore(_ProtocolModel):

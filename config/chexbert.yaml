@@ -1,0 +1,28 @@
+# CheXbert's output heads and class encoding, read by the CheXbert model adapter (decision 0015).
+# Labels live here, not in code (hard rule 1). A check refuses any set of labels other than the
+# vocabulary's evaluator_mappings.chexbert.all_labels, and an integrity test checks this order.
+#
+# Source: stanfordmlgroup/CheXbert, commit 6d22a96d73f18d0a7cf5b0dbebdac50cf8e4c1aa:
+#   src/constants.py           CONDITIONS (head order), CLASS_MAPPING (0 blank, 1 positive,
+#                              2 negative, 3 uncertain), BATCH_SIZE 18, PAD_IDX 0
+#   src/models/bert_labeler.py 13 heads of 4 classes, then No Finding with 2 (blank, positive)
+#   src/bert_tokenizer.py      reports cut to 512 token IDs
+source: "stanfordmlgroup/CheXbert@6d22a96d73f18d0a7cf5b0dbebdac50cf8e4c1aa"
+classes: [blank, positive, negative, uncertain]   # class index -> value
+heads:
+  - {label: "Enlarged Cardiomediastinum", classes: 4}
+  - {label: "Cardiomegaly", classes: 4}
+  - {label: "Lung Opacity", classes: 4}
+  - {label: "Lung Lesion", classes: 4}
+  - {label: "Edema", classes: 4}
+  - {label: "Consolidation", classes: 4}
+  - {label: "Pneumonia", classes: 4}
+  - {label: "Atelectasis", classes: 4}
+  - {label: "Pneumothorax", classes: 4}
+  - {label: "Pleural Effusion", classes: 4}
+  - {label: "Pleural Other", classes: 4}
+  - {label: "Fracture", classes: 4}
+  - {label: "Support Devices", classes: 4}
+  - {label: "No Finding", classes: 2}
+max_tokens: 512
+batch_size: 18

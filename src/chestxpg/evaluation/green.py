@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict
 
 from chestxpg.evaluation.checkpoints import CheckpointPin
 from chestxpg.evaluation.errors import EvaluationError
-from chestxpg.evaluation.protocol import EvaluatorInfo, ReportPair, StudyScore
+from chestxpg.evaluation.protocol import EvaluatorInfo, ModelDescription, ReportPair, StudyScore
 from chestxpg.vocab.vocabulary import Vocabulary
 
 GREEN_NAME = "green"
@@ -121,7 +121,7 @@ class GreenCategories(_GreenModel):
 
 class GreenModel(Protocol):
     @property
-    def simulated(self) -> bool: ...
+    def description(self) -> ModelDescription: ...
 
     def judge(self, pairs: Sequence[tuple[str, str]]) -> Sequence[str]:
         """One raw output per (reference, candidate) pair, in order."""
@@ -150,7 +150,8 @@ class GreenEvaluator:
             name=GREEN_NAME,
             version=GREEN_VERSION,
             checkpoint=self._checkpoint,
-            simulated=self._model.simulated,
+            simulated=self._model.description.simulated,
+            model=self._model.description,
         )
 
     def score(self, pairs: Sequence[ReportPair]) -> list[StudyScore]:

@@ -7,6 +7,7 @@ from typing import Any
 
 from chestxpg.evaluation.green import SIGNIFICANT_SECTION
 from chestxpg.evaluation.labels import LabelValue
+from chestxpg.evaluation.protocol import STUB
 
 # A GREEN output with no errors, in its authors' documented format.
 GREEN_NO_ERRORS = (
@@ -23,7 +24,7 @@ GREEN_NO_ERRORS = (
 class StubCheXbertModel:
     """Labels a listed text as listed and any other text blank on every label."""
 
-    simulated = True
+    description = STUB
 
     def __init__(self, table: Mapping[str, Mapping[str, Any]], labels: Sequence[str]) -> None:
         self._table = {text: dict(values) for text, values in table.items()}
@@ -41,7 +42,7 @@ class StubCheXbertModel:
 class StubRadGraphModel:
     """Annotates a listed text as listed and any other text with no entities."""
 
-    simulated = True
+    description = STUB
 
     def __init__(self, table: Mapping[str, Mapping[str, Any]]) -> None:
         self._table = copy.deepcopy(dict(table))
@@ -53,7 +54,7 @@ class StubRadGraphModel:
 class StubGreenModel:
     """Returns the listed output for a (reference, candidate) pair, else `default`."""
 
-    simulated = True
+    description = STUB
 
     def __init__(
         self, table: Mapping[tuple[str, str], str], default: str = GREEN_NO_ERRORS

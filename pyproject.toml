@@ -16,6 +16,16 @@ dependencies = [
     "uvicorn>=0.54.0",
 ]
 
+[project.optional-dependencies]
+# The real evaluator models (decision 0015): `uv sync --extra evaluators`. Imported only inside
+# the model adapters; CI never installs them. GREEN's own package pins transformers 4.40.0 and
+# torch < 2.6; it is pinned to a commit of its repository.
+evaluators = [
+    "torch==2.5.1",
+    "transformers==4.40.0",
+    "green-score @ git+https://github.com/Stanford-AIMI/GREEN@29567040fba813e1d62503954ec234e056807d05",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8",
@@ -31,10 +41,19 @@ dev = [
 [tool.uv]
 # Starlette comes in through FastAPI; pinned to the release FastAPI is tested with here
 # (both at least two weeks old when chosen).
-constraint-dependencies = ["starlette==1.7.0"]
+constraint-dependencies = [
+    "starlette==1.7.0",
+    # The `evaluators` extra only: GREEN's package needs numpy < 2, and pyarrow after 18 (through
+    # `datasets`) needs numpy 2 without declaring it; `datasets` as in GREEN's requirements.txt.
+    "datasets==3.2.0",
+    "pyarrow==18.1.0",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/chestxpg"]
+
+[tool.hatch.metadata]
+allow-direct-references = true  # the GREEN package, pinned to a commit
 
 [tool.ruff]
 line-length = 100
@@ -53,12 +72,21 @@ strict = true
 files = ["src"]
 plugins = ["pydantic.mypy"]
 
+# The `evaluators` extra: imported only inside the model adapters, never installed by CI. Its
+# modules count as untyped whether or not they are installed, so that mypy says the same here
+# and in CI.
+[[tool.mypy.overrides]]
+module = ["torch", "torch.*", "transformers", "transformers.*", "green_score", "green_score.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
     "integrity: research-integrity checks (vocab validity, invariant fixtures, hard rules R1-R7, seed graph); separate CI job",
     "integration: end-to-end runs of the executor on stub models",
+    "gpu: real evaluator models on synthetic text; skipped unless pytest runs with --gpu (needs the evaluators extra and local checkpoints)",
 ]
 filterwarnings = [
     # Starlette's test client (used through FastAPI's) asks for httpx2 instead of httpx.

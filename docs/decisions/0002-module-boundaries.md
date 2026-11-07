@@ -94,3 +94,9 @@ only `enums`. The other `state` modules still import only `enums`:
 `src/chestxpg/data/` owns the M0 pipeline for MIMIC-CXR (decision 0014): `prepare`, the strata
 source, the splits. It imports `enums` and `vocab`, and nothing imports it yet:
 `enums ← vocab ← data`.
+
+### 2026-11-07 — The `evaluation` module
+`src/chestxpg/evaluation/` owns the evaluators (decision 0015): the `Evaluator` protocol, the
+gate scoring and paired vectors, RadGraph F1, the GREEN parser, the CheXbert strata source,
+checkpoint pins and the stub models. It imports `vocab` and `data` (`Stratum`, `file_sha256`),
+and nothing imports it yet: `enums ← vocab ← data ← evaluation`, `vocab ← evaluation`.

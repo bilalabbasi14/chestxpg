@@ -189,3 +189,18 @@ licence record (§14 M0): they need the real data. The vocabulary frequency audi
   manifests must be regenerated before any experiment.
 - **PILOT reports:** review the header lists, and how many reports fall in the combined-header
   and no-section rows, before the markers are resolved.
+
+## Amendments
+
+### 2026-11-07 — A CheXbert strata source exists
+`chestxpg.evaluation.CheXbertStrata` (decision 0015) has the `StrataSource` shape: abnormal if any
+of the vocabulary's `strata` labels is positive or uncertain in CheXbert's labels of the
+reference. `chexbert_strata(labeler, references)` builds it from study ID → Findings text, and
+`tests/integration/test_chexbert_strata_pipeline.py` runs `prepare` with it on the synthetic
+fixture. Its name in the metadata's `strata_source` carries the checkpoint's SHA-256.
+
+No behaviour of this pipeline changes. The CheXpert-file source stays the default, and its
+`DRAFT(spec§8.3)` marker stays until real CheXbert labels exist: the model adapter cannot load
+weights yet (decision 0015, open question 1). `prepare_data.py` takes no CheXbert option yet.
+The vocabulary's `strata` list and this record's derivation of the 12 labels agree on v0.2,
+which an integrity test checks.

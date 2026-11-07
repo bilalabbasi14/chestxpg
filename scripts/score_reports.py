@@ -1,23 +1,28 @@
-"""Score generated Findings against reference Findings (spec v0.7 §7.5, §10.1-10.3; decision 0015).
+"""Score generated Findings against reference Findings, arm by arm (spec v0.7 §7.5, §10.1-10.3;
+decision 0015).
 
-    uv run python scripts/score_reports.py --generated <file> --reference <file> --out <dir> \\
-        [--evaluators chexbert,radgraph,green] \\
+    uv run python scripts/score_reports.py --generated <file> [--generated <file> ...] \\
+        --reference <file> --out <dir> [--evaluators chexbert,radgraph,green] \\
         --chexbert-checkpoint <chexbert.pth> --chexbert-revision <rev> --chexbert-sha256 <hex> \\
-        --radgraph-checkpoint <path> --radgraph-source {physionet,rrg-scorers} \\
-            --radgraph-revision <rev> --radgraph-sha256 <hex> \\
+        --chexbert-bert-dir <dir> --chexbert-bert-revision <rev> --chexbert-bert-sha256 <hex> \\
+        --radgraph-checkpoint <dir> --radgraph-revision <rev> --radgraph-sha256 <hex> \\
         --green-model <dir> --green-revision <rev> --green-sha256 <hex>
 
-Each input is a JSON Lines file, one study per line: {"study_hash": "<64 hex>", "text": "..."}.
-Both must hold the same studies. Each selected evaluator's checkpoint is checked against its
-revision and SHA-256 before its model is loaded; a directory is hashed over its files.
+The inputs are report files: one per arm from scripts/export_reports.py (each names its arm in
+its header) and one from scripts/export_references.py. Every arm must hold the reference's
+studies. Each selected evaluator's files are checked against their revision and SHA-256 before
+its model loads; a directory is hashed over its files. CheXbert also needs a local copy of
+bert-base-uncased (its tokenizer and configuration) and reads its heads from
+config/chexbert.yaml.
 
-Outputs (`scores.jsonl`, per-study scores; `summary.json`, counts, pins and hashes) go to a
-directory outside the repository, because they are keyed by study hash and derived from
-dataset text. Existing outputs are never overwritten. The script prints counts only: never
-report text, study hashes, paths or checkpoint hashes.
+Outputs (`scores.jsonl`, per study, arm and evaluator; `summary.json`, counts per arm, GREEN's
+unparsed rate per arm and complete-case count, pins and hashes) go to a directory outside the
+repository, because they are keyed by study hash and derived from dataset text. Existing
+outputs are never overwritten. The script prints counts only: never report text, study
+hashes, paths or checkpoint hashes.
 
-No model adapter can load weights yet: they need optional dependencies that are not approved
-(decision 0015). Until then the script stops after checking the checkpoints.
+The real models need `uv sync --extra evaluators`. RadGraph has no approved inference yet, so
+select `--evaluators chexbert,green` until it has (decision 0015).
 """
 
 import argparse
@@ -28,14 +33,17 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from chestxpg.data.report_files import ReportFile, ReportKind
 from chestxpg.evaluation import (
+    BERT_BASE_UNCASED_SOURCE,
     CHEXBERT_SOURCE,
     GREEN_SOURCE,
-    RADGRAPH_SOURCES,
+    RADGRAPH_SOURCE,
     AdapterUnavailable,
     CheckpointPin,
     CheckpointSource,
     CheXbertEvaluator,
+    CheXbertHeads,
     CheXbertLabeler,
     EvaluationError,
     Evaluator,
@@ -49,10 +57,10 @@ from chestxpg.evaluation import (
     verify_checkpoint,
 )
 from chestxpg.evaluation.run import (
-    pair_reports,
-    read_reports,
+    pair_arms,
+    read_input,
     refuse_existing,
-    score_pairs,
+    score_arms,
     summarize,
     write_outputs,
 )
@@ -60,19 +68,30 @@ from chestxpg.vocab import VocabularyError, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.2.yaml"
+DEFAULT_CHEXBERT_CONFIG = REPO_ROOT / "config" / "chexbert.yaml"
 EVALUATORS = ("chexbert", "radgraph", "green")
 # Each evaluator's model loader; replaced by stubs in tests.
-LOADERS: dict[str, Callable[[Path], Any]] = {
+LOADERS: dict[str, Callable[..., Any]] = {
     "chexbert": load_chexbert_model,
     "radgraph": load_radgraph_model,
     "green": load_green_model,
 }
-# Each evaluator's arguments: (checkpoint path, revision, SHA-256), plus RadGraph's source.
-CHECKPOINT_FLAGS = {
-    "chexbert": ("--chexbert-checkpoint", "--chexbert-revision", "--chexbert-sha256"),
-    "radgraph": ("--radgraph-checkpoint", "--radgraph-revision", "--radgraph-sha256"),
-    "green": ("--green-model", "--green-revision", "--green-sha256"),
-}
+# Each evaluator's pinned files: (role, path flag, revision flag, SHA-256 flag, source).
+PINNED: dict[str, tuple[tuple[str, str, str, str, CheckpointSource], ...]] = {
+    "chexbert": (
+        ("checkpoint", "--chexbert-checkpoint", "--chexbert-revision", "--chexbert-sha256",
+         CHEXBERT_SOURCE),
+        ("bert", "--chexbert-bert-dir", "--chexbert-bert-revision", "--chexbert-bert-sha256",
+         BERT_BASE_UNCASED_SOURCE),
+    ),
+    "radgraph": (
+        ("checkpoint", "--radgraph-checkpoint", "--radgraph-revision", "--radgraph-sha256",
+         RADGRAPH_SOURCE),
+    ),
+    "green": (
+        ("checkpoint", "--green-model", "--green-revision", "--green-sha256", GREEN_SOURCE),
+    ),
+}  # fmt: skip
 
 
 def _evaluator_list(value: str) -> tuple[str, ...]:
@@ -85,21 +104,28 @@ def _evaluator_list(value: str) -> tuple[str, ...]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Score generated Findings against references.")
-    parser.add_argument("--generated", type=Path, required=True, help="generated reports (JSONL)")
-    parser.add_argument("--reference", type=Path, required=True, help="reference reports (JSONL)")
+    parser.add_argument(
+        "--generated",
+        type=Path,
+        action="append",
+        required=True,
+        help="one arm's generated report file; repeat for each arm",
+    )
+    parser.add_argument("--reference", type=Path, required=True, help="the reference report file")
     parser.add_argument("--out", type=Path, required=True, help="output directory")
     parser.add_argument("--vocab", type=Path, default=DEFAULT_VOCABULARY)
+    parser.add_argument("--chexbert-config", type=Path, default=DEFAULT_CHEXBERT_CONFIG)
     parser.add_argument(
         "--evaluators",
         type=_evaluator_list,
         default=EVALUATORS,
         help=f"comma-separated subset of {','.join(EVALUATORS)} (default: all)",
     )
-    for name, (path_flag, revision_flag, sha_flag) in CHECKPOINT_FLAGS.items():
-        parser.add_argument(path_flag, type=Path, help=f"local {name} checkpoint")
-        parser.add_argument(revision_flag, help=f"pinned {name} revision")
-        parser.add_argument(sha_flag, help=f"pinned {name} SHA-256")
-    parser.add_argument("--radgraph-source", choices=sorted(RADGRAPH_SOURCES))
+    for name, pins in PINNED.items():
+        for role, path_flag, revision_flag, sha_flag, _ in pins:
+            parser.add_argument(path_flag, type=Path, help=f"local {name} {role}")
+            parser.add_argument(revision_flag, help=f"pinned {name} {role} revision")
+            parser.add_argument(sha_flag, help=f"pinned {name} {role} SHA-256")
     return parser
 
 
@@ -108,67 +134,93 @@ def _value(args: argparse.Namespace, flag: str) -> Any:
 
 
 def _missing_arguments(args: argparse.Namespace) -> list[str]:
-    flags = [f for name in args.evaluators for f in CHECKPOINT_FLAGS[name]]
-    if "radgraph" in args.evaluators:
-        flags.append("--radgraph-source")
+    flags = [f for name in args.evaluators for pin in PINNED[name] for f in pin[1:4]]
     return [flag for flag in flags if _value(args, flag) is None]
 
 
-def _source(args: argparse.Namespace, name: str) -> CheckpointSource:
-    if name == "chexbert":
-        return CHEXBERT_SOURCE
-    if name == "radgraph":
-        return RADGRAPH_SOURCES[args.radgraph_source]
-    return GREEN_SOURCE
+def _pins(args: argparse.Namespace) -> dict[str, dict[str, tuple[Path, CheckpointPin]]]:
+    """Every selected evaluator's files with their pins, all checked before any model loads."""
+    pins: dict[str, dict[str, tuple[Path, CheckpointPin]]] = {}
+    for name in args.evaluators:
+        pins[name] = {}
+        for role, path_flag, revision_flag, sha_flag, source in PINNED[name]:
+            try:
+                pin = CheckpointPin(
+                    source=source,
+                    revision=_value(args, revision_flag),
+                    sha256=_value(args, sha_flag),
+                )
+            except ValidationError:
+                raise EvaluationError(
+                    f"{sha_flag} must be 64 lowercase hex digits and {revision_flag} non-empty"
+                ) from None
+            pins[name][role] = (_value(args, path_flag), pin)
+    for files in pins.values():
+        for path, pin in files.values():
+            verify_checkpoint(path, pin)
+    return pins
 
 
 def _evaluators(
-    args: argparse.Namespace, tables: LabelTables, categories: GreenCategories
+    args: argparse.Namespace,
+    tables: LabelTables,
+    categories: GreenCategories,
+    heads: CheXbertHeads | None,
 ) -> list[Evaluator]:
-    """Check every selected checkpoint against its pin, then load the models."""
-    checkpoints: dict[str, tuple[Path, CheckpointPin]] = {}
-    for name in args.evaluators:
-        path_flag, revision_flag, sha_flag = CHECKPOINT_FLAGS[name]
-        try:
-            pin = CheckpointPin(
-                source=_source(args, name),
-                revision=_value(args, revision_flag),
-                sha256=_value(args, sha_flag),
-            )
-        except ValidationError:
-            raise EvaluationError(
-                f"{name}: {sha_flag} must be 64 lowercase hex digits and {revision_flag} non-empty"
-            ) from None
-        checkpoints[name] = (_value(args, path_flag), pin)
-    for path, pin in checkpoints.values():
-        verify_checkpoint(path, pin)
     evaluators: list[Evaluator] = []
-    for name, (path, pin) in checkpoints.items():
-        model = LOADERS[name](path)
+    for name, files in _pins(args).items():
+        path, pin = files["checkpoint"]
         if name == "chexbert":
-            evaluators.append(CheXbertEvaluator(CheXbertLabeler(model, tables, checkpoint=pin)))
+            assert heads is not None
+            bert_dir, bert_pin = files["bert"]
+            model = LOADERS[name](path, bert_dir=bert_dir, heads=heads)
+            labeler = CheXbertLabeler(
+                model,
+                tables,
+                checkpoint=pin,
+                auxiliary=(bert_pin,),
+                config_sha256=heads.sha256,
+            )
+            evaluators.append(CheXbertEvaluator(labeler))
         elif name == "radgraph":
-            evaluators.append(RadGraphEvaluator(model, checkpoint=pin))
+            evaluators.append(RadGraphEvaluator(LOADERS[name](path), checkpoint=pin))
         else:
-            evaluators.append(GreenEvaluator(model, categories, checkpoint=pin))
+            evaluators.append(GreenEvaluator(LOADERS[name](path), categories, checkpoint=pin))
     return evaluators
+
+
+def _input(file: ReportFile) -> dict[str, Any]:
+    return {
+        "sha256": file.sha256,
+        "studies": len(file.texts),
+        "header": file.header.model_dump(mode="json"),
+    }
 
 
 def _report(summary: dict[str, Any]) -> None:
     if summary["simulated"]:
-        print("SIMULATED: stub models; these scores are not results")
-    print(f"studies scored: {summary['studies']}")
-    for name, counts in summary["counts"].items():
-        groups: dict[str, list[str]] = {}
-        for key, total in counts.items():
-            if key.count(".") > 1:  # per-label counts: in summary.json only
-                continue
-            group, _, kind = key.rpartition(".")
-            groups.setdefault(group, []).append(f"{kind.replace('_', ' ')} {total}")
-        if not groups:
-            print(f"{name}: studies scored {summary['studies']}")
-        for group, parts in groups.items():
-            print(f"{name}{' ' + group if group else ''}: {', '.join(parts)}")
+        print("SIMULATED: stub models or scripted outputs; these scores are not results")
+    arms, studies = summary["arms"], summary["studies"]
+    print(f"studies scored: {studies} per arm ({', '.join(arms)})")
+    for arm in arms:
+        for name, counts in summary["counts"][arm].items():
+            groups: dict[str, list[str]] = {}
+            for key, total in counts.items():
+                if key.count(".") > 1:  # per-label counts: in summary.json only
+                    continue
+                group, _, kind = key.rpartition(".")
+                groups.setdefault(group, []).append(f"{kind.replace('_', ' ')} {total}")
+            if not groups:
+                print(f"{arm} {name}: studies scored {studies}")
+            for group, parts in groups.items():
+                print(f"{arm} {name}{' ' + group if group else ''}: {', '.join(parts)}")
+    green = summary["green"]
+    if green is not None:
+        unparsed = ", ".join(f"{arm} {n} of {studies}" for arm, n in green["unparsed"].items())
+        print(
+            f"green unparsed: {unparsed}; "
+            f"complete-case studies: {green['complete_case_studies']} of {studies}"
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -193,16 +245,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise EvaluationError("--vocab: cannot be read") from None
         tables = LabelTables.from_vocabulary(vocabulary)
         categories = GreenCategories.from_vocabulary(vocabulary)
-        generated = read_reports(args.generated, "generated")
-        reference = read_reports(args.reference, "reference")
-        pairs = pair_reports(generated.texts, reference.texts)
-        evaluators = _evaluators(args, tables, categories)
-        scores = score_pairs(pairs, evaluators)
-        summary = summarize(scores, [e.info for e in evaluators])
+        heads = (
+            CheXbertHeads.from_file(args.chexbert_config, tables)
+            if "chexbert" in args.evaluators
+            else None
+        )
+        generated = [read_input(path, ReportKind.GENERATED) for path in args.generated]
+        reference = read_input(args.reference, ReportKind.REFERENCE)
+        pairs = pair_arms(generated, reference)
+        evaluators = _evaluators(args, tables, categories, heads)
+        scores = score_arms(pairs, evaluators)
+        summary = summarize(scores, [e.info for e in evaluators], list(pairs))
+        # scores of scripted outputs are not results, whatever scored them
+        summary["simulated"] = summary["simulated"] or any(
+            file.header.simulated is True for file in generated
+        )
         summary["vocabulary"] = {"version": vocabulary.version, "sha256": vocabulary.sha256}
         summary["inputs"] = {
-            side: {"sha256": reports.sha256, "studies": len(reports.texts)}
-            for side, reports in (("generated", generated), ("reference", reference))
+            "reference": _input(reference),
+            "generated": {file.header.label: _input(file) for file in generated},
         }
         written = write_outputs(args.out, scores, summary)
     except AdapterUnavailable as error:

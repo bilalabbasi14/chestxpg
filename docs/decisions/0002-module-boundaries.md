@@ -98,5 +98,12 @@ source, the splits. It imports `enums` and `vocab`, and nothing imports it yet:
 ### 2026-11-07 — The `evaluation` module
 `src/chestxpg/evaluation/` owns the evaluators (decision 0015): the `Evaluator` protocol, the
 gate scoring and paired vectors, RadGraph F1, the GREEN parser, the CheXbert strata source,
-checkpoint pins and the stub models. It imports `vocab` and `data` (`Stratum`, `file_sha256`),
-and nothing imports it yet: `enums ← vocab ← data ← evaluation`, `vocab ← evaluation`.
+checkpoint pins, the stub models, the model adapters and the report export from run logs. It
+imports `vocab`, `data` (`Stratum`, `file_sha256`, the report files) and `tracing` (the run
+logs), and nothing imports it yet: `vocab, data, tracing ← evaluation`. The modules of the
+optional `evaluators` extra (PyTorch, transformers, GREEN's package) are imported only inside
+its model adapters, never at package import.
+
+`data` also owns the report-file format (`data/report_files.py`) and the reference export
+(`data/references.py`), so that both exports and the scoring script share one format without
+`data` importing `evaluation`.

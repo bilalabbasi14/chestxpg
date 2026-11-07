@@ -1,204 +1,319 @@
-# 0015 — M1 evaluators: gate scoring, RadGraph F1, GREEN counts, CheXbert strata
+# 0015 — M1 evaluators: gate scoring, RadGraph F1, GREEN counts, CheXbert strata, exports
 
 - **Date:** 2026-11-07
 - **Status:** draft
-- **Spec:** v0.7 §7.5 (D5–D8), §7.2, §8.3 (D11), §10.1–10.3, §11.6 item 10, §12.1, §12.4,
-  §14 M1, §15; vocabulary v0.2 `evaluator_mappings`. MIMIC-CXR as the primary dataset
-  (decision 0014).
+- **Spec:** v0.7 §6 step 5, §7.5 (D5–D8), §7.2, §8.3 (D11), §10.1–10.3, §11.1, §11.6 item 10,
+  §12.1, §12.4, §13 item 1, §14 M1, §15, B2.16; vocabulary v0.2 `evaluator_mappings`.
+  MIMIC-CXR as the primary dataset (decision 0014).
 
 ## Context
-M1 needs the three evaluators of §10 (GREEN as the test outcome, CheXbert labels for the
-gate, RadGraph F1 as the secondary measure), the CheXbert strata of §8.3, and pinned
+M1 needs the three evaluators of §10: GREEN as the test outcome, CheXbert labels for the gate
+and RadGraph F1 as the secondary measure. It also needs the CheXbert strata of §8.3 and pinned
 checkpoints (§12.1, §12.4). None existed. The spec leaves the CheXbert checkpoint source
-[UNKNOWN] and asks for access and licences to be confirmed at M1.
+[UNKNOWN] and asks for access and licences to be confirmed at M1. Scoring also needs its inputs:
+the generated reports from run logs (B2.16) and the reference Findings.
 
-The constraints of this task: no real data, no model weights and no network in code or tests;
-models load from a local path given at run time; no new dependency without approval.
-**Everything below has run only on synthetic report pairs and stub models.**
+The constraints: no real data, no model weights and no network in code or tests; models load
+from local paths given at run time. **Everything below has run only on synthetic text, with stub
+models or tiny random models built in tests.** No real checkpoint has been loaded.
 
-Published sources used besides the spec, read on 2026-11-07 on their default branches (not
-pinned to a commit):
-- GREEN's code, https://github.com/Stanford-AIMI/GREEN: `green_score/green.py`
-  (`parse_error_counts`, sub-category names, greedy decoding) and `green_score/utils.py`
-  (`make_prompt`, the output format). The README shows no raw example output.
-- P04's reference implementation of RadGraph F1, https://github.com/rajpurkarlab/CXR-Report-Metric:
-  `CXRMetric/radgraph_evaluate_model.py` (`compute_f1`, the entity and relation sets).
+**Decided by the researcher, 2026-11-07** (after the first version of this record):
+1. An optional extra, `evaluators`, with pinned versions. Its modules are imported only inside the
+   adapters; tests skip without it; CI does not install it. Real-model tests are marked `gpu` and
+   skipped by default. RadGraph through the `radgraph` package only if that package can load the
+   original RadGraph 1.0.0 checkpoint from a local path; otherwise stop and report the options.
+2. The RadGraph source is the PhysioNet release only (credentialed licence, local only); the
+   RRG_scorers copy is not an option.
+3. RadGraph F1 keeps P04's behaviour for empty sets (0), as a deliberate choice.
+4. Unparsed GREEN outputs have missing counts, never zero. The summary reports the unparsed rate
+   per arm and the complete-case studies; the primary analysis uses complete-case pairs.
+5. `Vocabulary.evaluator_mapping` stays.
+6. Two exports in JSON Lines keyed by study hash, refusing outputs inside the repository and
+   printing counts only: the reports of a run (B2.16, labelled machine-generated) and the
+   reference Findings of a manifest, a separate command, so that `prepare_data.py` still writes no
+   text.
+
+Published sources used besides the spec, read on 2026-11-07:
+- GREEN: https://github.com/Stanford-AIMI/GREEN at `29567040fba813e1d62503954ec234e056807d05`:
+  `green_score/green.py` (`GREEN`, `parse_error_counts`, decoding), `green_score/utils.py`
+  (`make_prompt`, `clean_responses`), `setup.py` and `requirements.txt`. The README shows no raw
+  example output.
+- CheXbert: https://github.com/stanfordmlgroup/CheXbert at
+  `6d22a96d73f18d0a7cf5b0dbebdac50cf8e4c1aa`: `src/constants.py`, `src/models/bert_labeler.py`,
+  `src/bert_tokenizer.py`, `src/label.py`.
+- P04's RadGraph F1: https://github.com/rajpurkarlab/CXR-Report-Metric,
+  `CXRMetric/radgraph_evaluate_model.py` (`compute_f1`, the entity and relation sets), default
+  branch.
+- The `radgraph` package 0.1.18 (PyPI sdist; https://github.com/Stanford-AIMI/radgraph): its
+  `RadGraph` loader, `utils.py` and vendored AllenNLP code. The PhysioNet page of RadGraph 1.0.0.
 
 ## Decision
-**Module.** `src/chestxpg/evaluation/`, run by `scripts/score_reports.py`. It imports `vocab` and
-`data` (`Stratum`, `file_sha256`); nothing imports it (decision 0002 amendment). No new
-dependency.
+**Module.** `src/chestxpg/evaluation/`. It imports `vocab`, `data` (`Stratum`, `file_sha256`, the
+report files) and `tracing` (the run logs, for the report export). Nothing imports it (decision
+0002 amendment). The scripts are `score_reports.py`, `export_reports.py` and
+`export_references.py`.
 
 **Tables come from the vocabulary** (hard rule 1). `LabelTables.from_vocabulary` reads
-`evaluator_mappings.chexbert` through the new `Vocabulary.evaluator_mapping` (decision 0004
-amendment): `all_labels`, `gate_labels`, `assertion_rule`, `family_collapse_sensitivity`,
-`inverse_map` and `strata`. It refuses (`EvaluationError`): a missing block; a rule whose
-`asserted` and `not_asserted` do not hold each of the four values exactly once; no `primary`
-rule; a family that is empty, has a member outside the gate labels, shares a member with
-another family or is named like a label; strata labels the labeler does not have.
-`GreenCategories.from_vocabulary` reads `evaluator_mappings.green` (`categories_used`,
-`categories_excluded`): together they must list (a)–(f) once each. An integrity test checks
-that no label or family name appears in the module's code.
+`evaluator_mappings.chexbert` through `Vocabulary.evaluator_mapping` (decision 0004 amendment):
+`all_labels`, `gate_labels`, `assertion_rule`, `family_collapse_sensitivity`, `inverse_map` and
+`strata`. It refuses (`EvaluationError`):
+- a missing block;
+- a rule whose `asserted` and `not_asserted` do not hold each of the four values exactly once;
+- no `primary` rule;
+- a family that is empty, has a member outside the gate labels, shares a member with another
+  family or is named like a label;
+- strata labels the labeler does not have.
 
-**One Evaluator protocol** (`protocol.py`): `info` (name, version, checkpoint pin, simulated)
-and `score(pairs) -> list[StudyScore]`. A `ReportPair` holds a study hash (64 lowercase hex
-digits, the tracer's form) and the two texts. Scores come back one per pair, in input order.
-Each `StudyScore` carries the evaluator's name, version, checkpoint SHA-256 and `simulated`
-flag, with `measures`: integers are counts, floats are scores, None is a measure the
-evaluator could not produce. Each model sees each distinct text (or text pair) once per
-batch, so batching never changes a score (tested). `version` (0.1.0 for each) is the
-version of the scoring code here.
+`GreenCategories.from_vocabulary` reads `evaluator_mappings.green`: its used and excluded
+categories must list (a)–(f) once each. CheXbert's head order is a model fact, not a vocabulary
+table, so it lives in `config/chexbert.yaml` (below). An integrity test checks that no label or
+family name appears in the module's code.
 
-**Gate scoring** (`gate.py`, spec §7.5). `score_gate(generated_labels, reference_labels,
-tables, rule=, collapse_families=)` gives one `LabelOutcome` per gate label (both sides'
-assertion, the error kind, and the inverse map's concepts for the §7.2 attribution) and the
-counts: a false finding is generated asserted and reference not; a missed finding is the
-reverse; errors are their sum. Labels outside the gate set (No Finding, Pneumonia) never count.
-`paired_vector(candidate, incumbent, measure=)` pairs two graphs' scores by study hash for the
-errors or one guard category, giving d_i = candidate_i − incumbent_i.
+**One Evaluator protocol** (`protocol.py`): `info` and `score(pairs) -> list[StudyScore]`.
+- A `ReportPair` holds a study hash (64 lowercase hex digits, the tracer's form) and the two
+  texts. Scores come back one per pair, in input order.
+- Each `StudyScore` carries the evaluator's name, version (0.1.0, the scoring code's) and
+  checkpoint SHA-256, the `simulated` flag, and `measures`. Integers are counts, floats are
+  scores, None is a measure the evaluator could not produce.
+- `EvaluatorInfo` also records the model's `ModelDescription` (implementation with package
+  versions, device), the other pinned files (`auxiliary`), and the SHA-256 of a configuration file
+  the model reads.
+- Each model sees each distinct text, or text pair, once per batch.
 
-**CheXbert** (`chexbert.py`). `CheXbertModel.label(texts)` returns, per text, the labeler's
-labels with one of the four values. `CheXbertLabeler` wraps a model with the tables and the
-pin and checks every output. `CheXbertEvaluator` scores every rule in the vocabulary
-(`primary`, `sensitivity`) and the gate rule with the families collapsed
-(`primary_families`), as §11.6 item 10 asks. Per variant its measures are `.false_findings`,
-`.missed_findings` and `.errors`, and per scored label `.false_findings.<label>` and
-`.missed_findings.<label>` (0 or 1).
+**Gate scoring** (`gate.py`, spec §7.5).
+- `score_gate` gives one `LabelOutcome` per gate label: both sides' assertion, the error kind, and
+  the inverse map's concepts for the §7.2 attribution.
+- A false finding is generated asserted and reference not; a missed finding is the reverse; errors
+  are their sum. Labels outside the gate set (No Finding, Pneumonia) never count.
+- `paired_vector` pairs two graphs' scores by study hash, for the errors or one guard category.
+- The acceptance decision is not built: it needs m and τ_c (§20 #11).
+
+**CheXbert** (`chexbert.py`, `_chexbert_torch.py`).
+- `CheXbertEvaluator` scores every rule in the vocabulary (`primary`, `sensitivity`) and the gate
+  rule with the families collapsed (`primary_families`). Its measures are per variant and per
+  scored label.
+- The model follows CheXbert's own code: a BERT encoder, one linear head per label on the [CLS]
+  state, and each head's argmax. Reports are stripped, newlines become spaces and runs of
+  whitespace one space. They are tokenized, and over 512 IDs cut to the first 511 plus [SEP]; an
+  empty report is [CLS][SEP]. Padding is 0 with an attention mask, in batches of 18.
+- The architecture comes from the configuration of a local copy of `bert-base-uncased`, which
+  also gives the tokenizer: the checkpoint holds the weights only. Every weight comes from
+  `chexbert.pth`, under `model_state_dict`, with DataParallel's `module.` prefix removed, loaded
+  strictly. The one exception: a stored `position_ids` buffer that current `transformers` no
+  longer keeps is dropped.
+- `config/chexbert.yaml` holds the head order, the class encoding (0 blank, 1 positive,
+  2 negative, 3 uncertain; No Finding has 2 classes), the token limit and the batch size, from
+  CheXbert's `constants.py`. Its SHA-256 is recorded with the evaluator. A check refuses a heads
+  set other than the vocabulary's labels; an integrity test checks the order against CheXbert's.
+- It runs on `cuda:0` if available, else the CPU. CheXbert's code is reimplemented, not imported:
+  it has no package and its loader downloads `bert-base-uncased`.
 
 **RadGraph F1** (`radgraph.py`, P04 p. 9). Entities match on exact tokens and entity label;
 relations match on both endpoint entities and the relation type; the score is the mean of the
-entity and relation F1. `set_f1` and `radgraph_f1` work on given sets; the extraction model is a
-stub whose output is read in RadGraph's JSON form (`parse_annotation`).
+two F1s. As in P04's reference implementation:
+- sets, so a repeated entity counts once;
+- tokens compared as written;
+- 0 wherever a denominator is 0.
 
-**GREEN** (`green.py`, spec §10.1). `parse_green_output` reads the "Clinically Significant
-Errors" section by the authors' rules (assumption A9). `GreenEvaluator` gives each used
-category's count under its vocabulary name (`false_finding`, `missed_finding`,
-`location_laterality`, `severity`), `significant_errors` = their sum ((e) and (f) left out;
-never the GREEN ratio), `unparsed` and `missing_categories`. The model is given
-(reference, candidate) pairs, the order of GREEN's own interface.
+So two empty sets score 0, and a short normal report with entities and no relations scores 0.5
+against an identical one. **This is deliberate, for comparability with P04** (researcher
+decision 3).
 
-**Strata** (`strata.py`, spec §8.3). `CheXbertStrata` has the M0 `StrataSource` shape:
-abnormal if any of the vocabulary's `strata.abnormal_if_any_asserted_in_reference` labels has a
-value in `strata.asserted_means` (positive or uncertain) on the reference; otherwise normal.
-`chexbert_strata(labeler, references)` labels references (study ID → Findings text) in one
-batch. A test runs the M0 `prepare` with it on the synthetic MIMIC fixture. Its `name`, which
-the manifest metadata records, is `chexbert-references@<checkpoint SHA-256>`, with
-`-simulated` appended when the labels come from a stub or without a pin.
+**RadGraph inference is not built**: see open question 1. `load_radgraph_model` raises
+`AdapterUnavailable`, so the scoring script stops when RadGraph is selected.
 
-**Checkpoint pinning** (`checkpoints.py`). A `CheckpointPin` is a source plus a revision and a
-SHA-256 given at run time. `verify_checkpoint` hashes the local checkpoint and refuses a
-mismatch, naming the source only, before any model would load it. A directory checkpoint is
-hashed as the SHA-256 of its sorted lines `<relative POSIX path>\0<file SHA-256>\n`.
+**GREEN** (`green.py`, `_green_package.py`, spec §10.1).
+- `parse_green_output` reads the "Clinically Significant Errors" section by the authors' rules
+  (A9). An output without that section is **unparsed**: every count is None, never zero
+  (researcher decision 4).
+- `GreenEvaluator` gives each used category's count under its vocabulary name,
+  `significant_errors` (their sum, (e) and (f) left out, never the GREEN ratio), `unparsed` and
+  `missing_categories`.
+- The model is GREEN's own package, `green_score.GREEN`, loaded from a local copy of the model
+  directory. The package does the prompt (`make_prompt`, which keeps the first 300 words of each
+  report), the chat template, greedy decoding (batches of 8, at most 2048 tokens, float16) and the
+  output clean-up. No prompt text is in this repository (hard rule 3).
+- Summary statistics are off, because they would download a sentence encoder. Its progress goes to
+  stderr.
+- More than one visible GPU is refused, because GREEN's class would then start distributed
+  inference, which needs a launcher.
 
-| Evaluator | Source recorded | File | Licence recorded |
+**Unparsed GREEN outputs and complete cases** (researcher decision 4). The scoring summary gives,
+per arm, the number and rate of unparsed GREEN outputs. It also gives the number of
+**complete-case studies**: those GREEN parsed in every arm scored together.
+- **The primary analysis (§11.1) uses complete-case pairs.**
+- **A PILOT unparsed rate above 5% must be fixed before pre-registration.**
+
+**Strata** (`strata.py`, spec §8.3). `CheXbertStrata` has the M0 `StrataSource` shape.
+- A study is abnormal if any of the vocabulary's `strata` labels is in its `asserted_means`
+  (positive or uncertain) on the reference.
+- `chexbert_strata(labeler, references)` labels study ID → Findings text in one batch, and is tested
+  inside `prepare`.
+- Its `name`, which the manifest metadata records, is `chexbert-references@<checkpoint SHA-256>`,
+  with `-simulated` appended when the labels come from a stub.
+
+**Checkpoint pinning** (`checkpoints.py`). A `CheckpointPin` is a source, a revision and a SHA-256
+given at run time. Every pinned file of every selected evaluator is hashed and compared before
+any model loads, and a mismatch is refused naming the source only. A directory is hashed as the
+SHA-256 of its sorted lines `<relative POSIX path>\0<file SHA-256>\n`.
+
+| Evaluator | Source recorded | Path | Licence recorded |
 |---|---|---|---|
 | CheXbert | Hugging Face `StanfordAIMI/RRG_scorers` | `chexbert.pth` | MIT (as the researcher gives it) |
-| RadGraph, `--radgraph-source physionet` | PhysioNet `radgraph/1.0.0` (the original release) | given at run time | PhysioNet Credentialed Health Data License 1.5.0 (S03 §4.4; spec §12.1) |
-| RadGraph, `--radgraph-source rrg-scorers` | Hugging Face `StanfordAIMI/RRG_scorers` | `radgraph.tar.gz` | to confirm (open question 2) |
+| CheXbert's BERT | Hugging Face `google-bert/bert-base-uncased` | the tokenizer and configuration files | Apache-2.0 |
+| RadGraph | PhysioNet `radgraph/1.0.0` | `models/model_checkpoint` | PhysioNet Credentialed Health Data License 1.5.0; local only |
 | GREEN | Hugging Face `StanfordAIMI/GREEN-RadLlama2-7b` | the model directory | Llama 2 Community License |
 
-**Model adapters** (`adapters.py`). `load_chexbert_model`, `load_radgraph_model` and
-`load_green_model` take the local path and raise `AdapterUnavailable`: the real models need
-PyTorch, `transformers` and RadGraph's inference code, which are not declared (open question
-1). Stub models (`stubs.py`) are deterministic table lookups with `simulated = True`.
+**The extra `evaluators`** (pyproject.toml; `uv sync --extra evaluators`).
 
-**The script** (`scripts/score_reports.py`; `evaluation/run.py`).
-- **Inputs:** two JSON Lines files, one study per line: `{"study_hash": ..., "text": ...}`.
-  Readers are strict: other keys, a bad hash, a repeated hash, a non-string text and an empty
-  file are errors naming the side and the line, never a value. A byte order mark is ignored.
-  Both files must hold the same studies; a mismatch is reported in counts only.
-- **Evaluators:** `--evaluators` picks a subset (default all three). Each needs its checkpoint
-  path, revision and SHA-256, and RadGraph its source. All checkpoints are checked before any
-  model loads.
-- **Outputs**, in a directory given on the command line, never overwritten: `scores.jsonl` has
-  one `StudyScore` per study and evaluator, in study-hash order. `summary.json` has the
-  integer measures summed per evaluator, the number of studies each measure is None for, the
-  evaluators with their pins, the vocabulary version and hash, the input file hashes and the
-  scores file's hash. Float measures (RadGraph F1) are scores and are not summarised. The bytes
-  depend only on the inputs.
-- **Refusals:** an output directory inside the repository, on the resolved path (links,
-  junctions and case as the file system treats them), before anything is read (exit 2). Missing
-  evaluator arguments (exit 2). Existing outputs, a malformed input, a checkpoint that does not
-  match its pin, or unusable vocabulary tables (exit 1). A model that cannot load (exit 2).
-  Nothing is written unless scoring succeeds.
-- **Printing:** counts only (studies scored; per CheXbert variant false findings, missed
-  findings, errors; GREEN's counts). Never report text, study hashes, paths or checkpoint
-  hashes. A run with stub models prints and records `SIMULATED`.
-
-**DRAFT markers introduced.**
-
-| Marker | Location | Assumption |
+| Package | Pin | Why |
 |---|---|---|
-| `spec§10.2` | `evaluation/radgraph.py` `set_f1` | two empty sets score 0, as P04's reference implementation gives (A7) |
+| `torch` | 2.5.1 | GREEN's package requires torch ≥ 2.4, < 2.6 |
+| `transformers` | 4.40.0 | GREEN's package pins it exactly |
+| `green-score` | git, commit `29567040fba8…` (version 0.0.13) | GREEN's own inference |
+| `datasets` | 3.2.0 (uv constraint) | GREEN's `requirements.txt`; newer versions bring pyarrow > 18 |
+| `pyarrow` | 18.1.0 (uv constraint) | GREEN pins numpy < 2, and pyarrow after 18 needs numpy 2 without declaring it |
+
+The lock resolves the rest, including numpy 1.26.4, torchvision 0.20.1, tokenizers 0.19.1 and
+sentence-transformers 3.1.1. The adapters set `HF_HUB_OFFLINE`, `TRANSFORMERS_OFFLINE` and
+`HF_DATASETS_OFFLINE` before importing anything, and load with `local_files_only`. mypy treats
+the extra's modules as untyped whether or not they are installed.
+
+**Tests.**
+- Torch-free parts run in CI: the heads file, decoding, the input rules, and GREEN's adapter
+  against a fake package.
+- `test_chexbert_torch.py` builds a tiny random BERT and checkpoint and runs only with the extra.
+  It passed locally with torch 2.5.1 and transformers 4.40.0 on the CPU.
+- `test_real_evaluators.py` is marked `gpu`. It runs only with `--gpu`, the extra, and local paths
+  in `CHESTXPG_CHEXBERT_CHECKPOINT`, `CHESTXPG_CHEXBERT_BERT_DIR` and `CHESTXPG_GREEN_MODEL`.
+
+**Report files** (`data/report_files.py`): the format the exports write and the scoring script
+reads.
+- Line 1 is a header: format, version, kind (generated or reference) and label (the arm, e.g. `D`
+  or `F1`, or `reference`). It also holds `machine_generated` with a fixed notice, which generated
+  text must carry (§13 item 1), `simulated`, the number of studies, and the provenance.
+- Every other line is `{"study_hash", "text"}`, in study-hash order. Files are never overwritten.
+- Readers are strict, and errors name the side and the line, never a value.
+
+**Report export** (`evaluation/exports.py`, `scripts/export_reports.py`; B2.16).
+- Each study's final report text from a run directory. An empty report after a second
+  `system_fail` (§5.2) is exported as empty and counted.
+- The header names the run ID, arm (with the evolution run number for F: `F2`), split, graph and
+  its hash, vocabulary hash and code version. `simulated` comes from the manifest's backend kind.
+- A log with problems, a repeated study, a study without a final report, or an arm-F log mixing
+  run numbers is refused. The run logs are read, never changed.
+
+**Reference export** (`data/references.py`, `scripts/export_references.py`).
+- The Findings of every study of one split manifest, read and extracted as the pipeline does. The
+  key comes from the same place as for `prepare_data.py`.
+- Every manifest row's hash is checked against the key before any report is read. A missing report,
+  or one that no longer gives Findings, is an error naming the study hash.
+- The header names the manifest and its SHA-256. `prepare_data.py` is unchanged and writes no text.
+
+**The scoring script** (`scripts/score_reports.py`; `evaluation/run.py`).
+- **Inputs:** `--generated` once per arm (the label comes from each header) and one `--reference`.
+  A header of the wrong kind is refused, and so are two files of one arm. Every arm must hold the
+  reference's studies; a mismatch is reported in counts only.
+- **Evaluators:** `--evaluators` picks a subset. CheXbert needs its checkpoint and BERT directory
+  with their pins, and reads `--chexbert-config` (default `config/chexbert.yaml`). RadGraph needs
+  its checkpoint; GREEN needs its model directory. All pins are checked before any model loads.
+- **Outputs**, in a directory given on the command line, never overwritten.
+  - `scores.jsonl`: one record per study, arm and evaluator.
+  - `summary.json`: per arm the integer measures summed and the None counts, plus GREEN's unparsed
+    count and rate per arm and the complete-case count. It also holds the evaluators with their
+    pins, models and configuration hash, the inputs with their headers and hashes, the vocabulary
+    and the scores file's hash.
+  - The bytes depend only on the inputs. The run is `simulated` if any model is a stub or any input
+    comes from scripted backends.
+- **Refusals:**
+  - exit 2: an output directory inside the repository (checked on the resolved path, before
+    anything is read); missing evaluator arguments; a model that cannot load (no extra; RadGraph);
+  - exit 1: existing outputs, a malformed or mismatched input, a pin mismatch, or unusable
+    vocabulary or heads tables.
+
+  Nothing is written unless scoring succeeds.
+- **Printing:** counts only, per arm: never report text, study hashes, paths or checkpoint hashes.
+
+**End to end** (`tests/integration/test_scoring_e2e.py`): the synthetic MIMIC fixture's manifests,
+a SIMULATED run of the seed graph on the TEST manifest's hashes, both exports, then the scoring
+script with stub models.
+
+**DRAFT markers.** None introduced. The marker on RadGraph F1's empty sets is removed (researcher
+decision 3).
 
 **Assumptions.** Each is tested where it is code.
 
 | # | Assumption | Basis |
 |---|---|---|
-| A1 | A labeler output holds exactly the vocabulary's 14 labels, each blank, positive, negative or uncertain; a missing or unknown label is an error, never a blank. That No Finding takes only blank or positive is not checked: it is outside the gate and the strata | S02 §3.1; spec §7.5 |
+| A1 | A labeler output holds exactly the vocabulary's 14 labels, each blank, positive, negative or uncertain; a missing or unknown label is an error, never a blank | S02 §3.1; spec §7.5 |
 | A2 | The rule named `primary` decides the gate; every other rule in the file is a sensitivity analysis | Spec §7.5 |
-| A3 | A collapsed family is one label, asserted if any member is asserted under the same rule. It gives at most one false or missed finding, takes the place of its first member, and maps to its members' concepts | Spec §7.5 D8 ("collapsed to one label"); the "any member" reading is ours |
-| A4 | The family variant is scored under the primary rule only; family collapse under the sensitivity rule is not reported | §11.6 item 10 names the two as separate diagnostics |
-| A5 | A paired vector needs the same studies on both sides, one rule and one family setting, and is ordered by study hash, so that a seeded bootstrap over it does not depend on input order | Spec §7.5; ordering ours |
-| A6 | RadGraph entities and relations are sets, tokens are compared as written (case-sensitive), and every denominator of 0 gives 0 | P04's reference implementation (`compute_f1`) |
-| A7 | Consequently two empty sets score 0. A short normal report with entities and no relations scores 0.5 against an identical one. DRAFT, open question 3 | Follows from A6 |
-| A8 | The extractor's output for one report is RadGraph's JSON form: `entities` keyed by ID, each with `tokens`, `label` and `relations` as `[type, target ID]` pairs; other keys are ignored | The form P04's code reads; RadGraph 1.0.0 release |
-| A9 | GREEN's significant-error section runs from `[Clinically Significant Errors]:` to the first blank line or the end. A section starting with "No" has no errors. Lines are `(a)`–`(f)`, or `(1)`–`(6)` when no lettered line exists. A count is the number after ": " and before ".". For a category given on two lines, the last readable one wins | The authors' parser, kept as written |
-| A10 | Two departures from the authors' parser, both visible in the measures. Without the section the output is **unparsed** (all counts None, `unparsed` 1), not zero errors; this matches their `for_reward` mode. A used category without a readable count counts 0 as theirs does, and is counted in `missing_categories` | Ours: a silent 0 would bias the outcome towards fewer errors |
-| A11 | The test examples of GREEN output are synthetic, written to the format of the authors' prompt template; the authors publish no raw example output | GREEN README and `make_prompt` |
-| A12 | GREEN is given (reference, candidate), its own argument order; its prompt text stays in GREEN's package, none is in this repository | GREEN's interface; hard rule 3 |
-| A13 | The strata labels are the vocabulary's `strata` list. An integrity test checks they equal the 12 labels the M0 pipeline derives from the concepts (`data.strata.pathology_labels`), and that `asserted_means` equals the primary rule | Spec §8.3; decision 0014 |
-| A14 | A directory checkpoint is hashed by our own scheme (above), not by any hub's | Ours |
-| A15 | The input format (JSON Lines keyed by study hash) is ours; a generated text may be empty | Ours; no export exists yet (open question 9) |
-| A16 | Real adapters must be deterministic (GREEN's code decodes greedily, `do_sample=False`); only the stubs' determinism is tested here | §12.4; GREEN's `get_response` |
+| A3 | A collapsed family is one label, asserted if any member is asserted under the same rule. It gives at most one false or missed finding, takes its first member's place, and maps to its members' concepts | Spec §7.5 D8; the "any member" reading is ours |
+| A4 | The family variant is scored under the primary rule only | §11.6 item 10 names the two as separate diagnostics |
+| A5 | A paired vector needs the same studies, one rule and one family setting, and is ordered by study hash | Spec §7.5; ordering ours |
+| A6 | RadGraph sets, case-sensitive tokens, 0 for every zero denominator, so two empty sets score 0 | P04's reference implementation; researcher decision 3 |
+| A7 | The RadGraph output for one report is RadGraph's JSON form: `entities` keyed by ID, each with `tokens`, `label` and `relations` as `[type, target ID]` pairs | The form P04's code and the `radgraph` package use |
+| A8 | GREEN's section, its "No" rule, numbered lines, counts after ": " and before ".", and the last readable line per category, as in the authors' parser | GREEN's `parse_error_counts` |
+| A9 | Departures from the authors' parser, both visible: no section → unparsed (counts None, never zero); a used category without a readable count counts 0 and is counted in `missing_categories` | Ours; researcher decision 4 |
+| A10 | The test examples of GREEN output are synthetic, written to the authors' template format | GREEN README and `make_prompt` |
+| A11 | The strata labels are the vocabulary's `strata` list; an integrity test checks they equal the M0 pipeline's 12 labels | Spec §8.3; decision 0014 |
+| A12 | A directory is hashed by our own scheme, not by any hub's | Ours |
+| A13 | CheXbert as reimplemented gives CheXbert's labels: the architecture and steps above, with `bert-base-uncased`'s configuration and tokenizer. Not verified on the real checkpoint | CheXbert's code; open question 3 |
+| A14 | GREEN as its package runs it is GREEN: we change nothing in it but where its prints go. Its outputs can depend on how pairs are batched (float16, left padding), so they are reproducible for the same input files, in which pairs come in study-hash order | GREEN's code |
+| A15 | GREEN loads the model directory with `trust_remote_code=True`, as its code does: code in that directory would run. The directory is pinned by its hash | GREEN's code |
+| A16 | The report file format (header and lines) is ours; a generated text may be empty | Ours |
+| A17 | A run's `simulated` flag comes from `backend_kind` in its manifest: `scripted` true, `model` false, anything else unknown (None) | Decision 0011 |
 
 ## Alternatives considered
-- **Labels, rules or the family written in code**: against hard rule 1, and they would drift from
-  the vocabulary.
-- **A typed vocabulary accessor per table**, with the checks in the vocabulary loader: it would
-  move the labeler's value set and the evaluators' semantics into `vocab`. A file missing a block
-  the loader never needed would then also stop loading for every module (decision 0004
-  amendment).
-- **A second YAML reader in the evaluation module**: a duplicate parser of the same file.
+- **Labels, rules, the family or CheXbert's head order in code**: against hard rule 1.
+- **A typed vocabulary accessor per table**: it would move the evaluators' semantics into `vocab`
+  (decision 0004 amendment).
 - **The authors' GREEN parser unchanged**: an output without its section would count as zero
-  errors (A10).
-- **Model adapters importing PyTorch lazily** without declaring it: an undeclared dependency,
-  and code no test can reach. The task says to ask first.
-- **The gate's acceptance decision** (bootstrap bound, margin m, tolerances τ_c, ties rejected):
-  not built. m and τ_c are open (§20 #11), and M1 asks only for the scores and paired vectors.
+  errors (A9).
+- **GREEN's prompt copied into this repository**: a second copy to drift, and prompt text the
+  project keeps out of the code (hard rule 3).
+- **`f1chexbert` for CheXbert**: it downloads `chexbert.pth` and `bert-base-uncased` from the hub.
+- **The `radgraph` package with the RRG_scorers checkpoint**: excluded by researcher decision 2.
+- **The newest torch and transformers**: GREEN's package pins transformers 4.40.0 and torch < 2.6.
+- **The gate's acceptance decision**: needs m and τ_c (§20 #11).
 
 ## Consequences
-- **No real model runs yet.** The script stops at `AdapterUnavailable` after checking the
-  checkpoints. M1's smoke test on 20 reports (§14) needs open question 1.
-- **Before the first real run:** confirm the licences in the table above (§12.1), and check the
-  CheXbert label order and class encoding in its source code when writing the adapter. Check
-  GREEN's output on real pairs against A9–A10.
-- **Strata:** when real CheXbert labels exist, pass `chexbert_strata(...)` to `prepare`. The
-  strata change, so the splits and manifests must be regenerated (decision 0014).
-  `prepare_data.py` is not wired to it yet. The `DRAFT(spec§8.3)` marker on `CheXpertFileStrata`
-  stays until then.
-- **The aggregator** (§7.2) can attribute errors through `LabelOutcome.concepts`; it is not
-  built.
+- **No real model has run.** Before M1's smoke test on 20 reports (§14), run
+  `pytest --gpu tests/integration/test_real_evaluators.py` with the local copies, on the machine
+  that will score.
+- **GPU wheels.** PyPI's torch 2.5.1 is CUDA 12.4 on Linux and CPU-only on Windows. A GPU on
+  Windows needs PyTorch's own index, which the lock does not use.
+- **Strata:** when real CheXbert labels exist, pass `chexbert_strata(...)` to `prepare` and
+  regenerate the splits (decision 0014). `prepare_data.py` is not wired to it yet; the
+  `DRAFT(spec§8.3)` marker on `CheXpertFileStrata` stays.
+- **The aggregator** (§7.2) can attribute errors through `LabelOutcome.concepts`; it is not built.
 
 **Open questions.**
-1. **Optional model dependencies.** The real adapters need PyTorch and `transformers` (CheXbert:
-   a BERT model; GREEN: a 7B Llama 2 model, GPU), and RadGraph's inference code (the original
-   DyGIE++ / AllenNLP stack, or the `radgraph` package that reads `radgraph.tar.gz`). Proposal:
-   one optional extra, `evaluators`, with pinned versions, imported only inside the adapters, and
-   tests that skip without it. **Needs approval.**
-2. **RadGraph source.** PhysioNet 1.0.0 falls under the credentialed licence (§13 item 3). Whether
-   the `radgraph.tar.gz` copy on RRG_scorers falls under it too is not established.
-3. **Two empty sets in RadGraph F1:** 0 (P04's implementation, current), 1, or left out of the
-   mean.
-4. **Unparsed GREEN outputs:** how the primary analysis treats them (left out, rerun, or counted
-   as missing). They are counted now, not imputed.
-5. **Family collapse under the sensitivity rule:** reported or not (A4).
-6. **CheXbert's 512-token limit** (S02 §6): the adapter's truncation, to be stated and logged.
-7. **GREEN model name.** The task gives `StanfordAIMI/GREEN-RadLlama2-7b`; GREEN's README writes
-   `StanfordAIMI/GREEN-radllama2-7b`. The revision pin is what matters.
-8. **CheXbert checkpoint licence.** The spec has it [UNKNOWN] (§12.1). MIT is recorded as given;
-   it is to be confirmed on the hub page.
-9. **Inputs.** No tool writes the input files yet. Generated texts would come from run logs (the
-   report export of B2.16). Reference Findings come from the data module, which writes no text by
-   design (decision 0014). Both exports need a decision on where dataset-derived text may be
-   written.
+1. **RadGraph inference: stopped (researcher decision 1).** What the `radgraph` package 0.1.18
+   does:
+   - `RadGraph(model_type="radgraph", model_cache_dir=<dir>)` loads from `<dir>/radgraph/`
+     without downloading when that directory is not empty.
+   - It needs exactly `config.json`, `vocabulary/` and `weights.th` there, loaded strictly into
+     its own DyGIE++ reimplementation.
+   - Its tokenizer and embedder are built from the transformer named in `config.json`
+     (PubMedBERT, per the PhysioNet page) through `from_pretrained`. That is a hub download
+     unless a local copy is given.
+   - Its preprocessing for `radgraph` is the original inference regular expression.
+
+   What PhysioNet's `models/model_checkpoint` holds is not on its public page. So whether it has
+   that layout, and whether its state dict fits strictly, can only be checked with the
+   credentialed files, which this machine does not have. **Options:**
+   - (a) the researcher runs a verification on the local checkpoint and synthetic text: the
+     package in a scratch environment, a local PubMedBERT copy, strict load, the JSON form; if it
+     passes, the adapter uses the package;
+   - (b) the original DyGIE++/AllenNLP stack of PhysioNet's `inference.py`, in a separate older
+     environment, writing RadGraph JSON that an adapter reads;
+   - (c) the §15 fallback: no RadGraph F1; the robustness rule uses CheXbert only.
+2. **Family collapse under the sensitivity rule:** reported or not (A4).
+3. **CheXbert's checkpoint:** confirm the MIT licence on the hub page (§12.1 has it [UNKNOWN]). On
+   the first real load, confirm that the strict load passes and that the `gpu` tests' expected
+   labels hold.
+4. **GREEN's model name:** the README writes `StanfordAIMI/GREEN-radllama2-7b`; the revision pin
+   is what matters.
+5. **GREEN's dependency set:** its package brings opencv-python, sentence-transformers, datasets,
+   scikit-learn, matplotlib and others, used or not, and pins old torch and transformers. A later
+   RadGraph or VLM stack may need newer versions, and then GREEN would need its own environment.

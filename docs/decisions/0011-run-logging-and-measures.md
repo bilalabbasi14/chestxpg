@@ -309,3 +309,11 @@ per-region counts, no vocabulary, the Markdown rows); `webapp/src/run/measures.t
 digits. The tracer's check is unchanged: it accepts that form and hashes nothing, so it cannot tell
 a keyed hash from a plain SHA-256 digest. The demo run and the tests use the fixed test key of
 decision 0014.
+
+### 2026-11-07 — Report export from run logs (B2.16)
+`chestxpg.evaluation.exports` (decision 0015) reads a run directory with `load_run` and writes
+each study's final report text, keyed by study hash, to a report file labelled machine-generated
+(spec v0.7 §13 item 1). It is run by `scripts/export_reports.py`. The header names the run ID,
+arm, split, graph, vocabulary hash and code version; `simulated` follows the manifest's
+`backend_kind`. The logs and their schema are unchanged: the export only reads them. It refuses
+a log with problems, a repeated study or a study without a final report.

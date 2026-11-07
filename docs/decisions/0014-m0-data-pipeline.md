@@ -199,7 +199,15 @@ reference. `chexbert_strata(labeler, references)` builds it from study ID → Fi
 `tests/integration/test_chexbert_strata_pipeline.py` runs `prepare` with it on the synthetic
 fixture. Its name in the metadata's `strata_source` carries the checkpoint's SHA-256.
 
-No behaviour of this pipeline changes. The CheXpert-file source stays the default, and its
+No behaviour of this pipeline changes.
+
+**The reference export** (same date; decision 0015). `chestxpg.data.references` reads a split
+manifest strictly and writes each study's Findings, read and extracted as `prepare` does, to a
+report file keyed by study hash. The command is `scripts/export_references.py`, separate from
+`prepare_data.py`, which still writes no text. It uses the same key as `prepare` and checks
+every manifest hash against it before reading any report. It refuses an output inside the
+repository and prints counts only. The file holds dataset text: it stays outside the repository
+under the access control of §13 item 4. The CheXpert-file source stays the default, and its
 `DRAFT(spec§8.3)` marker stays until real CheXbert labels exist: the model adapter cannot load
 weights yet (decision 0015, open question 1). `prepare_data.py` takes no CheXbert option yet.
 The vocabulary's `strata` list and this record's derivation of the 12 labels agree on v0.2,

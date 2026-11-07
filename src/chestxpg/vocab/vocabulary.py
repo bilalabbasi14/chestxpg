@@ -1,5 +1,6 @@
 """Vocabulary interface (spec §4.5, §3.2 question sets, §12.3 vocabulary tooling)."""
 
+import copy
 import hashlib
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -199,6 +200,17 @@ class Vocabulary:
         if inverse is None:
             raise KeyError(f"evaluator {evaluator!r} has no inverse_map")
         return {label: list(concept_ids) for label, concept_ids in inverse.items()}
+
+    def evaluator_mapping(self, evaluator: str) -> dict[str, Any]:
+        """The file's `evaluator_mappings.<evaluator>` block as written, as a deep copy.
+
+        The loader checks only the label evaluator's `all_labels`, `gate_labels` and
+        `inverse_map`; the evaluation module reads and checks the rest (assertion rules,
+        label families, strata, GREEN categories; decision 0004 amendment 2026-11-07).
+        Raises `KeyError` for an evaluator the file does not list.
+        """
+        mappings = self._data["evaluator_mappings"]  # a mapping: checked on load
+        return copy.deepcopy(dict(mappings[evaluator]))
 
 
 def _to_concept(c: FileConcept) -> Concept:

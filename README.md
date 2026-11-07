@@ -38,8 +38,9 @@ src/chestxpg/
   webapi/       read-only reviewer API (FastAPI) over the registry, validator and run logs
 graphs/         graph registry (`_index.json`, one canonical JSON per graph) and the
                 template manifest (`templates.txt`)
-config/         draft classifier label -> concept table
-scripts/        seed-graph builder, demo run, data preparation, report scoring, spec checksums
+config/         draft classifier label -> concept table; CheXbert's output heads
+scripts/        seed-graph builder, demo run, data preparation, report exports and scoring,
+                spec checksums
 webapp/         reviewer web app (React, TypeScript, Vite) over the reviewer API
 ```
 
@@ -48,7 +49,7 @@ Modules import in one direction only (decision 0002):
 ```
 enums ← state ← backends ← tracing ← executor
 enums ← vocab ← conditions, data
-vocab, data ← evaluation
+vocab, data, tracing ← evaluation
 graph ← validation, viz
 executor ← graph, vocab, state, backends, tracing
 webapi ← every module above (nothing imports webapi)
@@ -158,28 +159,50 @@ existing outputs.
 
 ## Score reports (M1)
 
-`scripts/score_reports.py` scores generated Findings against reference Findings with the CheXbert
+Scoring compares each arm's generated Findings with the reference Findings, using the CheXbert
 gate counts, RadGraph F1 and GREEN significant-error counts (decision 0015). It has run only on
-synthetic pairs with stub models: **no model adapter can load weights yet**, because the model
-dependencies are not approved, so a real run stops after checking the checkpoints.
+synthetic text, with stub models or tiny random models: no real checkpoint has been loaded yet.
+
+**1. Export the inputs.** Both commands write report files (JSON Lines keyed by study hash,
+with a header line), refuse a path inside the repository, never overwrite and print counts only.
 
 ```sh
-uv run python scripts/score_reports.py --generated <file> --reference <file> --out <dir> \
-    --chexbert-checkpoint <chexbert.pth> --chexbert-revision <rev> --chexbert-sha256 <hex> \
-    --radgraph-checkpoint <path> --radgraph-source physionet|rrg-scorers \
-    --radgraph-revision <rev> --radgraph-sha256 <hex> \
-    --green-model <dir> --green-revision <rev> --green-sha256 <hex>
+# one run's final reports, labelled machine-generated (B2.16); the header names the arm
+uv run python scripts/export_reports.py --run runs/<run id> --out <dir>/generated_D.jsonl
+# the reference Findings of one split manifest (same key as prepare_data.py)
+uv run python scripts/export_references.py --manifest <dir>/manifest_test.csv \
+    --reports-dir <dir> --out <dir>/reference.jsonl
 ```
 
-Each input is a JSON Lines file with one `{"study_hash": ..., "text": ...}` per study, and both
-must hold the same studies. `--evaluators` picks a subset (default `chexbert,radgraph,green`),
-and each evaluator then needs only its own arguments. Every checkpoint is checked against its
-revision and SHA-256 before its model loads. A model directory is hashed over its files.
+**2. Install the models' dependencies** (an optional extra, never installed by CI):
+`uv sync --extra evaluators` (torch 2.5.1, transformers 4.40.0 and GREEN's own package at a
+pinned commit). The models load from local copies only; nothing is downloaded.
 
-The gate's labels, assertion rules, label family and strata labels are read from the vocabulary,
-never from code. The script writes `scores.jsonl` (per-study scores, each with the evaluator's
-name, version and checkpoint hash) and `summary.json` (counts, pins and file hashes) to a
-directory outside the repository. It never overwrites them and prints counts only.
+**3. Score**, once for all arms:
+
+```sh
+uv run python scripts/score_reports.py \
+    --generated <dir>/generated_D.jsonl --generated <dir>/generated_F1.jsonl \
+    --reference <dir>/reference.jsonl --out <dir>/scores --evaluators chexbert,green \
+    --chexbert-checkpoint <chexbert.pth> --chexbert-revision <rev> --chexbert-sha256 <hex> \
+    --chexbert-bert-dir <bert-base-uncased> --chexbert-bert-revision <rev> \
+    --chexbert-bert-sha256 <hex> \
+    --green-model <GREEN-RadLlama2-7b> --green-revision <rev> --green-sha256 <hex>
+```
+
+Every model file is checked against its revision and SHA-256 before anything loads; a model
+directory is hashed over its files. CheXbert reads its output heads from `config/chexbert.yaml`.
+The gate's labels, assertion rules, label family and strata labels come from the vocabulary.
+RadGraph's source is the PhysioNet RadGraph 1.0.0 release (credentialed, local only); its
+inference is not decided yet, so leave `radgraph` out of `--evaluators` for now.
+
+The script writes `scores.jsonl` (per study, arm and evaluator, with the evaluator's name,
+version and checkpoint hash) and `summary.json` (counts per arm; GREEN's unparsed rate per arm
+and the number of complete-case studies, parsed in every arm, which the primary analysis uses;
+pins and hashes) to a directory outside the repository, and prints counts only.
+
+Real-model tests are marked `gpu` and skipped unless pytest runs with `--gpu` (see
+`tests/integration/test_real_evaluators.py` for the local paths they need).
 
 ## Reviewer API
 
@@ -265,8 +288,8 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
   dataset-derived text (decision 0011), and demo runs are kept out too.
 - Logs carry hashed study IDs only.
 - **The M0 manifests are never committed**: they hold dataset IDs (decision 0014).
-- **Scores are never committed**: they are keyed by study hash and derived from dataset text
-  (decision 0015).
+- **Exports and scores are never committed**: the exports hold report text, and the scores are
+  keyed by study hash and derived from it (decision 0015).
 - `docs/spec/` is read-only; CI checks it against `docs/spec/SHA256SUMS`.
 
 ## Decision records
@@ -287,4 +310,4 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
 | [0012](docs/decisions/0012-seed-graph.md) | Seed graph `seed-v0-draft`: design decisions D1–D13, template manifest, classifier table |
 | [0013](docs/decisions/0013-reviewer-web-app.md) | Reviewer web app design (Stage 1) and per-step trace records |
 | [0014](docs/decisions/0014-m0-data-pipeline.md) | M0 data pipeline for MIMIC-CXR: inclusion flow, strata, splits, format assumptions |
-| [0015](docs/decisions/0015-evaluators-m1.md) | M1 evaluators: gate scoring, RadGraph F1, GREEN counts, CheXbert strata, checkpoint pins |
+| [0015](docs/decisions/0015-evaluators-m1.md) | M1 evaluators, model adapters and pins, report and reference exports, per-arm scoring |

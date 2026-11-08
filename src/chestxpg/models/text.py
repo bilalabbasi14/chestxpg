@@ -1,0 +1,99 @@
+"""The text-model backends (spec v0.7 §2, §4.3, §5.4, §5.5; decision 0016) behind the existing
+protocols: guidance, controller, and the text LLM of the report writer and the verifier and
+final-check reviews. Each is given the engine of its role's model; several roles may share one
+engine. Text models never see an image (I3).
+"""
+
+from collections.abc import Mapping, Sequence
+
+from chestxpg.backends.types import (
+    ControllerContext,
+    ControllerResponse,
+    GuidanceContext,
+    GuidanceResponse,
+    TextLLMRequest,
+    TextLLMResponse,
+    TextLLMRole,
+)
+from chestxpg.models.calls import run_call
+from chestxpg.models.engine import Engine
+from chestxpg.models.fields import controller_fields, guidance_fields, text_fields
+from chestxpg.models.parsing import parse_controller, parse_json_object
+from chestxpg.models.templates import TemplateSet
+
+NO_IMAGES: tuple[()] = ()
+
+
+class ModelTextLLM:
+    """One role's text LLM: the raw reply and the first JSON object in it."""
+
+    def __init__(self, engine: Engine, templates: TemplateSet) -> None:
+        self.engine = engine
+        self.templates = templates
+
+    def generate(self, request: TextLLMRequest) -> TextLLMResponse:
+        generation, meta = run_call(
+            self.engine,
+            self.templates,
+            request.template_id,
+            text_fields(request),
+            NO_IMAGES,
+            request.decoding,
+        )
+        return TextLLMResponse(
+            raw_output=generation.text, parsed=parse_json_object(generation.text), meta=meta
+        )
+
+
+class RoleTextLLM:
+    """The `TextLLM` the executor is given: each request goes to its role's model."""
+
+    def __init__(self, by_role: Mapping[TextLLMRole, ModelTextLLM]) -> None:
+        missing = [role.value for role in TextLLMRole if role not in by_role]
+        if missing:
+            raise ValueError(f"no text model for roles {missing}")
+        self.by_role = dict(by_role)
+
+    def generate(self, request: TextLLMRequest) -> TextLLMResponse:
+        return self.by_role[request.role].generate(request)
+
+
+class ModelGuidance:
+    """Free-text advice, as written; the executor reads its "Suggested action" line (§4.3)."""
+
+    def __init__(self, engine: Engine, templates: TemplateSet) -> None:
+        self.engine = engine
+        self.templates = templates
+
+    def generate(self, context: GuidanceContext) -> GuidanceResponse:
+        generation, meta = run_call(
+            self.engine,
+            self.templates,
+            context.template_id,
+            guidance_fields(context),
+            NO_IMAGES,
+            context.decoding,
+        )
+        return GuidanceResponse(advice_text=generation.text, meta=meta)
+
+
+class ModelController:
+    """The action and reason read from the reply, and the reply itself for the log (§12.3)."""
+
+    def __init__(self, engine: Engine, templates: TemplateSet) -> None:
+        self.engine = engine
+        self.templates = templates
+
+    def choose(self, context: ControllerContext, admissible: Sequence[str]) -> ControllerResponse:
+        generation, meta = run_call(
+            self.engine,
+            self.templates,
+            context.template_id,
+            controller_fields(context, admissible),
+            NO_IMAGES,
+            context.decoding,
+        )
+        action, reason = parse_controller(generation.text)
+        return ControllerResponse(
+            action=action, reason=reason, meta=meta, raw_output=generation.text
+        )

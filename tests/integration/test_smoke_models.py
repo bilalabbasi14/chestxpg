@@ -1,0 +1,240 @@
+"""scripts/smoke_test_models.py on scripted backends (decision 0016): the seed graph (arm D) and
+arm A on a folder of public images, then per-node parse-failure counts, calls per study,
+seconds per call and peak GPU memory. It prints counts and timings, and report text only with
+--show-output. It refuses an output directory in the repository outside runs/, and a folder
+that looks like MIMIC-CXR."""
+
+import importlib.util
+import sys
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from chestxpg.arms import load_single_pass_run
+from chestxpg.models import TextRole
+from chestxpg.tracing import load_run
+from chestxpg.vocab import load_vocabulary
+from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
+from tests.fakes.smoke import FINDINGS, ScriptedSmokeBackends
+
+pytestmark = pytest.mark.integrity
+
+VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
+REVISION = "f" * 40
+
+
+def _script() -> Any:
+    spec = importlib.util.spec_from_file_location(
+        "smoke_test_models", REPO_ROOT / "scripts" / "smoke_test_models.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class Setup:
+    def __init__(self, tmp_path: Path) -> None:
+        self.tmp = tmp_path
+        self.repo = tmp_path / "repo"
+        (self.repo / "runs").mkdir(parents=True)
+        self.images = tmp_path / "public-images"
+        self.images.mkdir()
+        for n in range(2):
+            (self.images / f"image{n}.png").write_bytes(f"synthetic image {n}".encode())
+        self.config = tmp_path / "models.yaml"
+        vlm = {
+            "family": "qwen2.5-vl",
+            "model_id": "Qwen/Qwen2.5-VL-7B-Instruct",
+            "revision": REVISION,
+        }
+        roles = {role.value: "vlm" for role in TextRole}
+        self.config.write_text(yaml.safe_dump({"vlm": vlm, "roles": roles}), encoding="utf-8")
+        self.unparsable: frozenset[str] = frozenset()
+
+    def args(self, out: Path, *extra: str) -> list[str]:
+        return [
+            "--images",
+            str(self.images),
+            "--config",
+            str(self.config),
+            "--out",
+            str(out),
+            *extra,
+        ]
+
+    def main(self, args: list[str], *, stubs: bool = True) -> int:
+        script = _script()
+        script.REPO_ROOT = self.repo
+        if stubs:
+            script.BACKEND_FACTORY = lambda config, templates, images: ScriptedSmokeBackends(
+                VOCAB, unparsable=self.unparsable
+            )
+        code: int = script.main(args)
+        return code
+
+
+@pytest.fixture
+def setup(tmp_path: Path) -> Setup:
+    return Setup(tmp_path)
+
+
+def _runs(out: Path, arm: str) -> list[Path]:
+    return sorted(p for p in out.iterdir() if p.name.startswith(f"smoke-{arm}-"))
+
+
+def test_the_seed_graph_and_arm_a_run_on_every_image(setup: Setup) -> None:
+    out = setup.tmp / "out"
+
+    assert setup.main(setup.args(out)) == 0
+
+    (graph_run,) = _runs(out, "D")
+    (single_pass,) = _runs(out, "A")
+    assert len(load_run(graph_run).studies) == 2
+    assert [s.findings for s in load_single_pass_run(single_pass).studies] == [FINDINGS] * 2
+
+
+def test_the_runs_are_marked_smoke_tests_with_their_backends(setup: Setup) -> None:
+    out = setup.tmp / "out"
+    setup.main(setup.args(out))
+
+    graph_manifest = load_run(_runs(out, "D")[0]).manifest
+    single_manifest = load_single_pass_run(_runs(out, "A")[0]).manifest
+
+    for config in (graph_manifest.config, single_manifest.config):
+        assert config["smoke_test"] is True
+        assert config["backend_kind"] == "scripted"
+        assert config["models"] == {"vlm": {"model_id": "fake-model"}}
+
+
+def test_the_script_prints_counts_and_timings_only(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    setup.main(setup.args(setup.tmp / "out"))
+
+    text = capsys.readouterr().out
+    assert "PLACEHOLDER TEMPLATES" in text and "SIMULATED" in text
+    assert "images: 2" in text
+    assert "arm D (seed graph): studies 2" in text
+    assert "parse failures per node: none" in text
+    assert "calls per study:" in text and "seconds per call:" in text
+    assert "arm A (single pass): studies 2" in text
+    assert "peak GPU memory: not available" in text
+    assert FINDINGS not in text and "No cardiomegaly" not in text
+    assert str(setup.tmp) not in text
+
+
+def test_parse_failures_are_counted_per_node(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    setup.unparsable = frozenset({"assess_region:heart"})
+    out = setup.tmp / "out"
+
+    assert setup.main(setup.args(out)) == 0
+
+    calls = load_run(_runs(out, "D")[0]).calls
+    counts = Counter(c.node_id for c in calls if c.status.value == "parse_fail")
+    assert counts == {"assess_heart": 4}  # two images, one call and one stricter retry each
+    assert "parse failures per node: assess_heart 4" in capsys.readouterr().out
+
+
+def test_show_output_prints_the_reports(setup: Setup, capsys: pytest.CaptureFixture[str]) -> None:
+    setup.main(setup.args(setup.tmp / "out", "--show-output"))
+
+    text = capsys.readouterr().out
+    assert FINDINGS in text and "No cardiomegaly" in text
+
+
+def test_shown_text_the_console_cannot_encode_is_escaped(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Windows console (cp1252) cannot print every character a model writes."""
+    import io
+
+    from chestxpg.backends.scripted import ScriptedFreeTextVLM
+
+    console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", console)
+    script = _script()
+    script.REPO_ROOT = setup.repo
+
+    def factory(config: Any, templates: Any, images: Any) -> ScriptedSmokeBackends:
+        backends = ScriptedSmokeBackends(VOCAB)
+        backends.free_text = ScriptedFreeTextVLM(["Lungs clear → 中"])
+        return backends
+
+    script.BACKEND_FACTORY = factory
+
+    assert script.main(setup.args(setup.tmp / "out", "--arms", "A", "--show-output")) == 0
+    console.flush()
+    assert b"\u2192" in console.buffer.getvalue()  # type: ignore[attr-defined]
+
+
+def test_one_arm_can_be_run_alone(setup: Setup) -> None:
+    out = setup.tmp / "out"
+
+    assert setup.main(setup.args(out, "--arms", "A")) == 0
+    assert _runs(out, "D") == [] and len(_runs(out, "A")) == 1
+
+
+def test_runs_may_go_under_the_repository_s_ignored_runs_directory(setup: Setup) -> None:
+    assert setup.main(setup.args(setup.repo / "runs" / "smoke")) == 0
+
+
+@pytest.mark.parametrize("inside", ["out", "docs/out", "."])
+def test_other_directories_in_the_repository_are_refused(
+    setup: Setup, capsys: pytest.CaptureFixture[str], inside: str
+) -> None:
+    assert setup.main(setup.args(setup.repo / inside)) == 2
+    assert "repository" in capsys.readouterr().err
+    assert sorted(p.name for p in setup.repo.iterdir()) == ["runs"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["files/p10/p10000032/s50414267/abc.jpg", "mimic-cxr-jpg/x.png", "MIMIC/a.png"],
+)
+def test_a_folder_that_looks_like_mimic_cxr_is_refused(
+    setup: Setup, capsys: pytest.CaptureFixture[str], path: str
+) -> None:
+    image = setup.images / path
+    image.parent.mkdir(parents=True)
+    image.write_bytes(b"x")
+
+    assert setup.main(setup.args(setup.tmp / "out")) == 2
+    assert "MIMIC" in capsys.readouterr().err
+    assert not (setup.tmp / "out").exists()
+
+
+def test_the_placeholder_templates_are_the_default(setup: Setup) -> None:
+    script = _script()
+
+    assert script.DEFAULT_TEMPLATES == REPO_ROOT / "config" / "templates" / "smoke_placeholder.yaml"
+
+
+def test_an_invalid_model_config_is_refused(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    setup.config.write_text(yaml.safe_dump({"vlm": {"family": "llava"}}), encoding="utf-8")
+
+    assert setup.main(setup.args(setup.tmp / "out")) == 2
+    assert "family" in capsys.readouterr().err
+
+
+def _installed() -> bool:
+    return all(importlib.util.find_spec(m) is not None for m in ("torch", "transformers", "PIL"))
+
+
+@pytest.mark.skipif(_installed(), reason="the models extra is installed")
+def test_without_the_models_extra_the_script_says_how_to_install_it(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = setup.tmp / "out"
+
+    assert setup.main(setup.args(out), stubs=False) == 2
+    assert "--extra models" in capsys.readouterr().err
+    assert not out.exists()

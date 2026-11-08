@@ -1,0 +1,109 @@
+"""The real VLM and text-LLM backends on a synthetic image (decision 0016). Marked `gpu`: skipped
+unless pytest runs with --gpu, in the models environment, with a model configuration:
+
+    CHESTXPG_MODELS_CONFIG   a models YAML (see config/models.example.yaml)
+
+    UV_PROJECT_ENVIRONMENT=.venv-models uv sync --extra models
+    UV_PROJECT_ENVIRONMENT=.venv-models uv run pytest --gpu tests/integration/test_real_models.py
+
+The image is a grey square drawn here: no dataset image is used. A configuration that names a
+hub revision without a local path downloads that revision first."""
+
+import os
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from chestxpg.backends.types import (
+    DecodingParams,
+    TextLLMRequest,
+    TextLLMRole,
+    VLMFreeTextRequest,
+    VLMRequest,
+)
+from chestxpg.models import BackendsConfig, ImageStore, build_backends, load_template_set
+from tests.conftest import REPO_ROOT
+
+pytestmark = pytest.mark.gpu
+
+ZERO = DecodingParams(temperature=0)
+
+
+@pytest.fixture(scope="module")
+def backends(tmp_path_factory: pytest.TempPathFactory) -> Any:
+    pil = pytest.importorskip("PIL.Image")
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    value = os.environ.get("CHESTXPG_MODELS_CONFIG")
+    if not value:
+        pytest.skip("set CHESTXPG_MODELS_CONFIG")
+    folder = tmp_path_factory.mktemp("synthetic-image")
+    pil.new("RGB", (448, 448), (96, 96, 96)).save(folder / "grey.png")
+    templates = load_template_set(
+        REPO_ROOT / "config" / "templates" / "smoke_placeholder.yaml", allow_placeholder=True
+    )
+    return build_backends(
+        BackendsConfig.from_file(Path(value)), templates, ImageStore.from_directory(folder)
+    )
+
+
+def _image(backends: Any) -> str:
+    (ref,) = backends.images.refs()
+    return str(ref)
+
+
+def test_free_text_findings_are_deterministic_at_temperature_zero(backends: Any) -> None:
+    request = VLMFreeTextRequest(
+        call_id="a1",
+        template_id="single_pass:findings_v1",
+        image_ref=_image(backends),
+        decoding=ZERO,
+    )
+
+    first, second = backends.vlm.describe(request), backends.vlm.describe(request)
+
+    assert first.raw_output == second.raw_output
+    assert first.meta.tokens_in > 0 and first.meta.tokens_out > 0
+    assert first.meta.model_revision == backends.config.vlm.revision
+    assert first.meta.template_hash is not None
+
+
+@pytest.mark.parametrize("crop", [None, "crop:right", "crop:left"])
+def test_a_region_read_returns_raw_text_on_the_image_and_each_crop(
+    backends: Any, crop: str | None
+) -> None:
+    request = VLMRequest(
+        call_id="r1",
+        template_id="assess_region:pleura",
+        image_ref=_image(backends),
+        crop=crop,
+        finding_concepts=["PLEURAL_EFFUSION", "OTHER"],
+        yes_no_concepts=["PLEURAL_EFFUSION"],
+        output_schema_id="region_findings_v2:pleura",
+        output_schema={"type": "object"},
+        decoding=ZERO,
+    )
+
+    response = backends.vlm.query(request)
+
+    assert isinstance(response.raw_output, str)
+    assert response.parsed is None or isinstance(response.parsed, dict)
+
+
+def test_a_text_role_answers_without_an_image(backends: Any) -> None:
+    request = TextLLMRequest(
+        call_id="t1", role=TextLLMRole.VERIFIER, template_id="verifier:V1", decoding=ZERO
+    )
+
+    response = backends.text_llm.generate(request)
+
+    assert response.meta.tokens_out > 0
+
+
+def test_peak_gpu_memory_is_reported_on_a_gpu(backends: Any) -> None:
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available():
+        pytest.skip("no GPU")
+
+    assert (backends.peak_gpu_memory_bytes() or 0) > 0

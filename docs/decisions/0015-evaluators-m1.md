@@ -317,3 +317,15 @@ decision 3).
 5. **GREEN's dependency set:** its package brings opencv-python, sentence-transformers, datasets,
    scikit-learn, matplotlib and others, used or not, and pins old torch and transformers. A later
    RadGraph or VLM stack may need newer versions, and then GREEN would need its own environment.
+
+## Amendments
+
+### 2026-11-08 — Arm A's runs are exported too; two environments
+The report export reads arm A's single-pass logs (decision 0016) as well as graph runs: each
+study's Findings text, labelled `A`, with a header naming the run ID, split and code version.
+The `evaluators` extra and the new `models` extra are declared as conflicting, so the lock
+resolves each on its own, and they install into separate environments
+(`UV_PROJECT_ENVIRONMENT=.venv-evaluators` / `.venv-models`). The evaluation module never
+imports the model backends, nor the reverse; an integrity test checks both directions.
+
+**Tests:** `tests/integration/test_export_single_pass.py`, `tests/unit/models/test_loaders.py`.

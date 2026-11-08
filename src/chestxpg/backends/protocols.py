@@ -12,6 +12,8 @@ from chestxpg.backends.types import (
     GuidanceResponse,
     TextLLMRequest,
     TextLLMResponse,
+    VLMFreeTextRequest,
+    VLMFreeTextResponse,
     VLMRequest,
     VLMResponse,
 )
@@ -21,6 +23,13 @@ class VLM(Protocol):
     """Perception: one question on the full image or a crop; never sees other answers."""
 
     def query(self, request: VLMRequest) -> VLMResponse: ...
+
+
+class FreeTextVLM(Protocol):
+    """Arm A's single pass: findings from the full image as free text (spec §9.1). A separate
+    protocol, so that the graph arms' VLM keeps its structured requests only."""
+
+    def describe(self, request: VLMFreeTextRequest) -> VLMFreeTextResponse: ...
 
 
 class GuidanceLLM(Protocol):

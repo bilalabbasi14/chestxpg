@@ -36,6 +36,9 @@ class CallMeta(_BackendModel):
     tokens_out: int = Field(ge=0)
     latency_s: float = Field(ge=0)
     gpu_seconds: float | None = Field(default=None, ge=0)
+    # SHA-256 of the template text the backend rendered; None while templates are unwritten
+    # or the backend renders none (scripted backends). Decision 0016.
+    template_hash: str | None = None
 
 
 # --- VLM (perception) ---------------------------------------------------------------
@@ -59,6 +62,22 @@ class VLMRequest(_BackendModel):
 class VLMResponse(_BackendModel):
     raw_output: str
     parsed: dict[str, Any] | None  # None = unparsable or refused; executor decides (§5.2)
+    meta: CallMeta
+
+
+class VLMFreeTextRequest(_BackendModel):
+    """Arm A (spec §9.1): findings from the full image in one call, as free text. No output
+    schema, no crop, no question set and no quality flags: the single pass sees the image and
+    the template only (decision 0016)."""
+
+    call_id: str
+    template_id: str
+    image_ref: str
+    decoding: DecodingParams
+
+
+class VLMFreeTextResponse(_BackendModel):
+    raw_output: str  # the findings text as the model wrote it; nothing is parsed
     meta: CallMeta
 
 
@@ -111,6 +130,9 @@ class ControllerResponse(_BackendModel):
     action: str  # may be inadmissible; the executor treats that as "proceed" (§5.2)
     reason: str
     meta: CallMeta
+    # The model's reply as written, logged untruncated (§12.3); None for a backend whose
+    # reply is the action itself (scripted). Decision 0016.
+    raw_output: str | None = None
 
 
 # --- Second-read classifier ---------------------------------------------------------

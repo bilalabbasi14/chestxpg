@@ -317,3 +317,14 @@ each study's final report text, keyed by study hash, to a report file labelled m
 arm, split, graph, vocabulary hash and code version; `simulated` follows the manifest's
 `backend_kind`. The logs and their schema are unchanged: the export only reads them. It refuses
 a log with problems, a repeated study or a study without a final report.
+
+### 2026-11-08 — Template hashes from the backends; arm A's logs
+`CallRecord.template_hash` now holds the hash the backend reports in `CallMeta.template_hash`
+(the rendered template's SHA-256; decision 0016), and stays None for backends that render no
+template. The record schema is unchanged.
+
+Arm A has no graph, vocabulary or evidence state, so its runs are not written by `JsonlTracer`.
+`chestxpg.arms` writes them with their own minimal records in `arm_manifest.json`,
+`arm_calls.jsonl` and `arm_studies.jsonl` (decision 0016). `load_run`, the measures and the
+reviewer app read graph runs only. A smoke-test run of the seed graph is an ordinary graph run
+whose manifest `config` carries `smoke_test: true` and the template set's status.

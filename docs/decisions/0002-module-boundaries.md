@@ -107,3 +107,18 @@ its model adapters, never at package import.
 `data` also owns the report-file format (`data/report_files.py`) and the reference export
 (`data/references.py`), so that both exports and the scoring script share one format without
 `data` importing `evaluation`.
+
+### 2026-11-08 — The `models` and `arms` modules
+`src/chestxpg/models/` owns the real model backends (decision 0016): configuration, template
+sets, images and crops, the engine and the backends behind the `backends` protocols. It
+imports `backends`, `executor` (`Backends`) and `tracing` (`BackendKind`):
+`backends, executor, tracing ← models`. It never imports `evaluation`, and `evaluation` never
+imports it, because the two run in separate environments (the `models` and `evaluators` extras
+conflict). Their extras' packages are imported only inside the loaders.
+
+`src/chestxpg/arms/` owns arm A's single pass and its graph-less records (decision 0016). It
+imports `backends`, `enums` and `tracing` (`JsonlWriter`, `StudyTotals`). `evaluation`'s report
+export imports it to read arm A's logs: `backends, tracing ← arms ← evaluation`.
+
+`backends` gains the free-text request and response types and the `FreeTextVLM` protocol, all
+additive; the `VLM` protocol is unchanged.

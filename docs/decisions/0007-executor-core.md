@@ -392,3 +392,16 @@ controller's input hash changes with the value.
 **Tests:** `tests/unit/executor/test_budget_failures.py` (`(40 − 4) − 7 − 2`, with and
 without a failed guidance call; replaces
 `test_controller_sees_only_the_non_reserved_budget`).
+
+### 2026-11-08 — The controller's raw reply and the template hash are logged
+**Problem.** The controller's call record logged the chosen action as its raw output, so a real
+model's reply (its JSON with the reason) was lost; §12.3 asks for the raw output untruncated.
+The template hash was always None.
+
+**Change** (decision 0016). `ControllerResponse` has an optional `raw_output`: when a backend
+gives it, the call record's raw output is that reply; otherwise the action, as before (the
+scripted controller). `CallMeta` has an optional `template_hash`, which the call record now
+takes from the backend; None for backends that render no template. Admission, the chosen
+action and the decision record are unchanged.
+
+**Tests:** `tests/unit/executor/test_call_log_fields.py`.

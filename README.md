@@ -34,13 +34,17 @@ src/chestxpg/
                 inclusion flow, manifests
   evaluation/   M1 evaluators: CheXbert gate scoring and paired vectors, RadGraph F1, GREEN
                 significant-error counts, CheXbert strata, checkpoint pins (stub models only)
+  models/       real VLM (Qwen2.5-VL, MedGemma) and text-model backends behind the backend
+                protocols: pinned configurations, template sets, crops, per-call metadata
+  arms/         arm A, the single pass, and its graph-less run logs
   viz/          graph -> Markdown/Mermaid, trace overlay, structural diff
   webapi/       read-only reviewer API (FastAPI) over the registry, validator and run logs
 graphs/         graph registry (`_index.json`, one canonical JSON per graph) and the
                 template manifest (`templates.txt`)
-config/         draft classifier label -> concept table; CheXbert's output heads
+config/         draft classifier label -> concept table; CheXbert's output heads; an example
+                model configuration; the smoke-test placeholder templates
 scripts/        seed-graph builder, demo run, data preparation, report exports and scoring,
-                spec checksums
+                model smoke test, spec checksums
 webapp/         reviewer web app (React, TypeScript, Vite) over the reviewer API
 ```
 
@@ -49,7 +53,9 @@ Modules import in one direction only (decision 0002):
 ```
 enums ← state ← backends ← tracing ← executor
 enums ← vocab ← conditions, data
-vocab, data, tracing ← evaluation
+vocab, data, tracing, arms ← evaluation
+backends, executor, tracing ← models          (models and evaluation never import each other)
+backends, tracing ← arms
 graph ← validation, viz
 executor ← graph, vocab, state, backends, tracing
 webapi ← every module above (nothing imports webapi)
@@ -174,9 +180,11 @@ uv run python scripts/export_references.py --manifest <dir>/manifest_test.csv \
     --reports-dir <dir> --out <dir>/reference.jsonl
 ```
 
-**2. Install the models' dependencies** (an optional extra, never installed by CI):
-`uv sync --extra evaluators` (torch 2.5.1, transformers 4.40.0 and GREEN's own package at a
-pinned commit). The models load from local copies only; nothing is downloaded.
+**2. Install the evaluators' dependencies** in their own environment (an optional extra, never
+installed by CI; it cannot share an environment with the `models` extra, see below):
+`UV_PROJECT_ENVIRONMENT=.venv-evaluators uv sync --extra evaluators` (torch 2.5.1, transformers
+4.40.0 and GREEN's own package at a pinned commit), then run the scoring commands with the same
+variable set. The models load from local copies only; nothing is downloaded.
 
 **3. Score**, once for all arms:
 
@@ -203,6 +211,39 @@ pins and hashes) to a directory outside the repository, and prints counts only.
 
 Real-model tests are marked `gpu` and skipped unless pytest runs with `--gpu` (see
 `tests/integration/test_real_evaluators.py` for the local paths they need).
+
+## Run real models (M2)
+
+The VLM and text-model backends (decision 0016) need the `models` extra, in an environment of
+their own: Qwen2.5-VL and MedGemma need a recent transformers, which GREEN's pinned one is not.
+uv refuses to install both extras together.
+
+```sh
+UV_PROJECT_ENVIRONMENT=.venv-models uv sync --extra models    # torch 2.9.1, transformers 4.57.6,
+                                                              # accelerate, Pillow, torchvision
+```
+
+(PowerShell: `$env:UV_PROJECT_ENVIRONMENT = ".venv-models"` first.) Copy
+`config/models.example.yaml`, which pins Qwen2.5-VL-7B-Instruct and MedGemma-4B by commit, and
+set the paths of your local copies; a model without a path downloads its pinned revision at run
+time. Each text role (guidance, controller, writer, verifier, final check) names its model: the
+VLM in text mode or a separate one. Each role is recorded separately in the run manifest.
+
+**Smoke test** on a folder of public, non-MIMIC images (the script refuses a folder laid out
+like MIMIC-CXR):
+
+```sh
+UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/smoke_test_models.py \
+    --images <folder> --config <models.yaml> --out runs/smoke
+```
+
+It runs the seed graph (arm D, with a smoke-only call cap) and arm A (the single pass: findings
+from the full image in one free-text call), then prints the parse failures per node, the calls
+per study, the seconds per call and the peak GPU memory. It prints report text only with
+`--show-output`. By default it uses `config/templates/smoke_placeholder.yaml`, **placeholder
+prompts for smoke tests only**: they are refused everywhere else and give no results. The real
+templates are written on PILOT. Real-model tests: `uv run pytest --gpu
+tests/integration/test_real_models.py` with `CHESTXPG_MODELS_CONFIG` set.
 
 ## Reviewer API
 
@@ -311,3 +352,4 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
 | [0013](docs/decisions/0013-reviewer-web-app.md) | Reviewer web app design (Stage 1) and per-step trace records |
 | [0014](docs/decisions/0014-m0-data-pipeline.md) | M0 data pipeline for MIMIC-CXR: inclusion flow, strata, splits, format assumptions |
 | [0015](docs/decisions/0015-evaluators-m1.md) | M1 evaluators, model adapters and pins, report and reference exports, per-arm scoring |
+| [0016](docs/decisions/0016-model-backends-and-arm-a.md) | Real VLM and text-model backends, the separate models environment, arm A and its records, the smoke test |

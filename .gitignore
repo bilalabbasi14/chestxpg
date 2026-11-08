@@ -1,4 +1,6 @@
 .venv/
+# the separate model environments (decisions 0015, 0016)
+.venv-*/
 __pycache__/
 .pytest_cache/
 .mypy_cache/

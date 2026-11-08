@@ -31,6 +31,8 @@ from chestxpg.backends.types import (
     TextLLMRequest,
     TextLLMResponse,
     TextLLMRole,
+    VLMFreeTextRequest,
+    VLMFreeTextResponse,
     VLMRequest,
     VLMResponse,
 )
@@ -85,6 +87,23 @@ class ScriptedVLM:
         self._used[key] = used + 1
         raw, parsed = _resolve(_next(self.scripts[key], used), request)
         return VLMResponse(raw_output=raw, parsed=parsed, meta=meta())
+
+
+class ScriptedFreeTextVLM:
+    """Arm A's free-text VLM: the scripted texts in call order, the last one repeating. `EMPTY`
+    is an empty reply (a refusal); an Exception is raised."""
+
+    def __init__(self, script: Sequence[str | Exception]) -> None:
+        self.script = list(script)
+        self.requests: list[VLMFreeTextRequest] = []
+
+    def describe(self, request: VLMFreeTextRequest) -> VLMFreeTextResponse:
+        self.requests.append(request)
+        item = _next(self.script, len(self.requests) - 1)
+        if isinstance(item, Exception):
+            raise item
+        text = "" if item == EMPTY else item
+        return VLMFreeTextResponse(raw_output=text, meta=meta())
 
 
 class ScriptedTextLLM:

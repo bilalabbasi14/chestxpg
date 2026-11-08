@@ -492,7 +492,8 @@ class Attempt:
                     c_ctx.call_id,
                     d.CONTROLLER_TEMPLATE_ID,
                     c_hash,
-                    c_resp.action,
+                    # the model's raw reply when the backend gives it (§12.3), else the action
+                    c_resp.raw_output if c_resp.raw_output is not None else c_resp.action,
                     {"action": c_resp.action, "reason": c_resp.reason},
                     c_resp.meta,
                 )

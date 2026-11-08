@@ -66,7 +66,7 @@ class TraceContext:
                 attempt=attempt,
                 call_id=call.call_id,
                 template_id=call.template_id,
-                template_hash=None,  # template text is unwritten (spec §3.2, §9.4)
+                template_hash=meta.template_hash,  # None while template text is unwritten
                 input_hash=call.input_hash,
                 model_id=meta.model_id,
                 model_revision=meta.model_revision,

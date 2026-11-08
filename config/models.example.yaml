@@ -1,0 +1,46 @@
+# Example model configuration for the real backends (decision 0016). Copy it, set the paths of
+# your local copies (or drop `path` to download the pinned revision at run time), and pass it
+# with --config. A revision is a commit hash, never a branch.
+#
+# The revisions below were the hub's current commits on 2026-11-08 (read from the model pages):
+#   Qwen/Qwen2.5-VL-7B-Instruct  cc594898137f460bfe9f0759e9844b3ce807cfb5  Apache-2.0
+#   google/medgemma-4b-it        290cda5eeccbee130f987c4ad74a59ae6f196408  gated; Health AI
+#                                                                           Developer Foundations terms
+# Qwen2.5-VL-7B in bfloat16 needs roughly 16-17 GB of GPU memory.
+
+vlm:
+  family: qwen2.5-vl
+  model_id: Qwen/Qwen2.5-VL-7B-Instruct
+  revision: cc594898137f460bfe9f0759e9844b3ce807cfb5
+  # path: /models/Qwen2.5-VL-7B-Instruct      # a local copy made from that revision
+  dtype: bfloat16
+  quantisation: none
+  max_new_tokens: 1024
+  device: cuda:0
+
+# The alternative VLM:
+# vlm:
+#   family: medgemma
+#   model_id: google/medgemma-4b-it
+#   revision: 290cda5eeccbee130f987c4ad74a59ae6f196408
+#   dtype: bfloat16
+#   quantisation: none
+#   max_new_tokens: 1024
+#   device: cuda:0
+
+# Separate text models, if a role should not use the VLM's language model:
+# text_models:
+#   writer:
+#     family: causal-lm
+#     model_id: Qwen/Qwen2.5-7B-Instruct
+#     revision: <40-hex commit>
+#     device: cuda:0
+
+# Every text role names its model: `vlm` (the VLM in text mode, spec §12.1) or a key of
+# text_models. Each role is recorded separately in the run manifest.
+roles:
+  guidance: vlm
+  controller: vlm
+  report_writer: vlm
+  verifier: vlm
+  final_check: vlm

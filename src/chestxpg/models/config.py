@@ -1,0 +1,160 @@
+"""Model configuration (spec v0.7 §12.1, §12.4; decision 0016).
+
+A model is pinned by a Hugging Face revision: a commit hash, never a branch or tag, since those
+move. It loads from a local copy (`path`, recorded as made from that revision) or from the hub
+at that revision, downloaded at run time. dtype, quantisation, the token cap and the device are
+part of the pin. Decoding is not: it comes with each request (temperature 0 except PROBE, §9.2).
+
+The VLM is Qwen2.5-VL (primary) or MedGemma (alternative). The text roles (guidance,
+controller, report writer, verifier and final-check reviews) each name a model: the VLM's
+language model in text mode (`vlm`) or one of `text_models`. One model may serve every role;
+each role is recorded separately for the run manifest (§12.1, §12.3).
+"""
+
+import re
+from collections.abc import Mapping
+from enum import StrEnum
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from chestxpg.models.errors import ModelConfigError
+
+REVISION_PATTERN = r"^[0-9a-f]{40}$"
+DEVICE_PATTERN = r"^(auto|cpu|cuda(:[0-9]+)?)$"
+VLM_ROLE_MODEL = "vlm"  # a role served by the VLM's language model in text mode
+
+
+class ModelFamily(StrEnum):
+    QWEN2_5_VL = "qwen2.5-vl"  # e.g. Qwen/Qwen2.5-VL-7B-Instruct
+    MEDGEMMA = "medgemma"  # e.g. google/medgemma-4b-it
+    CAUSAL_LM = "causal-lm"  # a text-only chat model
+
+
+VISION_FAMILIES = frozenset({ModelFamily.QWEN2_5_VL, ModelFamily.MEDGEMMA})
+
+
+class TextRole(StrEnum):
+    """The text-model roles (spec §2); the refiner comes with evolution (M7)."""
+
+    GUIDANCE = "guidance"
+    CONTROLLER = "controller"
+    REPORT_WRITER = "report_writer"
+    VERIFIER = "verifier"
+    FINAL_CHECK = "final_check"
+
+
+class ModelConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    family: ModelFamily
+    model_id: str = Field(min_length=1)
+    revision: str = Field(pattern=REVISION_PATTERN)
+    path: Path | None = None  # a local copy made from `revision`; None: download it
+    dtype: Literal["bfloat16", "float16", "float32"] = "bfloat16"
+    quantisation: Literal["none"] = "none"
+    max_new_tokens: int = Field(default=1024, ge=1)
+    device: str = Field(default="auto", pattern=DEVICE_PATTERN)
+
+    @field_validator("quantisation", mode="before")
+    @classmethod
+    def _quantisation(cls, value: Any) -> Any:
+        if value != "none":
+            raise ValueError(
+                f"quantisation {value!r} needs bitsandbytes or similar, which is not approved "
+                "(decision 0016); use 'none' with a dtype"
+            )
+        return value
+
+    @classmethod
+    def from_mapping(cls, data: Mapping[str, Any]) -> "ModelConfig":
+        try:
+            return cls.model_validate(dict(data))
+        except ValidationError as error:
+            raise ModelConfigError(_message(error)) from None
+
+    @property
+    def is_vision(self) -> bool:
+        return self.family in VISION_FAMILIES
+
+    @property
+    def precision(self) -> str:
+        """What the call log records as quantisation: the quantisation and the dtype."""
+        return f"{self.quantisation}/{self.dtype}"
+
+    def describe(self) -> dict[str, Any]:
+        """For the run manifest: everything but the local path."""
+        return {
+            "family": self.family.value,
+            "model_id": self.model_id,
+            "revision": self.revision,
+            "source": "local" if self.path is not None else "huggingface",
+            "dtype": self.dtype,
+            "quantisation": self.quantisation,
+            "max_new_tokens": self.max_new_tokens,
+            "device": self.device,
+        }
+
+
+class BackendsConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    vlm: ModelConfig
+    text_models: dict[str, ModelConfig] = Field(default_factory=dict)
+    roles: dict[TextRole, str]
+
+    @classmethod
+    def from_mapping(cls, data: Mapping[str, Any]) -> "BackendsConfig":
+        try:
+            config = cls.model_validate(dict(data))
+        except ValidationError as error:
+            raise ModelConfigError(_message(error)) from None
+        if not config.vlm.is_vision:
+            raise ModelConfigError(f"vlm: family {config.vlm.family.value!r} is not a vision model")
+        if VLM_ROLE_MODEL in config.text_models:
+            raise ModelConfigError(f"text_models: {VLM_ROLE_MODEL!r} names the VLM itself")
+        missing = [role.value for role in TextRole if role not in config.roles]
+        if missing:
+            raise ModelConfigError(f"roles: no model for {missing}")
+        known = {VLM_ROLE_MODEL, *config.text_models}
+        unknown = sorted({name for name in config.roles.values() if name not in known})
+        if unknown:
+            raise ModelConfigError(f"roles: unknown models {unknown}")
+        return config
+
+    @classmethod
+    def from_file(cls, path: Path) -> "BackendsConfig":
+        try:
+            data = yaml.safe_load(path.read_bytes())
+        except OSError:
+            raise ModelConfigError("the model configuration cannot be read") from None
+        except yaml.YAMLError:
+            raise ModelConfigError("the model configuration is not YAML") from None
+        if not isinstance(data, dict):
+            raise ModelConfigError("the model configuration is not a mapping")
+        return cls.from_mapping(data)
+
+    def model_name(self, role: TextRole) -> str:
+        return self.roles[role]
+
+    def model_for(self, role: TextRole) -> ModelConfig:
+        name = self.roles[role]
+        return self.vlm if name == VLM_ROLE_MODEL else self.text_models[name]
+
+    def manifest(self) -> dict[str, Any]:
+        """The VLM and every text role, each with its model, for the run manifest."""
+        out: dict[str, Any] = {VLM_ROLE_MODEL: self.vlm.describe()}
+        for role in TextRole:
+            out[role.value] = {"model": self.roles[role], **self.model_for(role).describe()}
+        return out
+
+
+def _message(error: ValidationError) -> str:
+    parts = []
+    for problem in error.errors():
+        where = ".".join(str(p) for p in problem["loc"]) or "config"
+        text = re.sub(r"^Value error, ", "", problem["msg"])
+        parts.append(f"{where}: {text}")
+    return "; ".join(parts)

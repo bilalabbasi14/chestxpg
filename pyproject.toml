@@ -25,6 +25,18 @@ evaluators = [
     "transformers==4.40.0",
     "green-score @ git+https://github.com/Stanford-AIMI/GREEN@29567040fba813e1d62503954ec234e056807d05",
 ]
+# The real VLM and text-LLM backends (decision 0016): `uv sync --extra models`, in its own
+# environment. Imported only inside the model loaders; CI never installs them. Qwen2.5-VL and
+# MedGemma need a recent transformers, so this extra cannot share an environment with
+# `evaluators` (declared as conflicting below).
+models = [
+    "torch==2.9.1",
+    "transformers==4.57.6",
+    "accelerate==1.12.0",
+    "pillow==12.1.1",
+    # Qwen2.5-VL's processor always builds a video processor, which needs torchvision.
+    "torchvision==0.24.1",
+]
 
 [dependency-groups]
 dev = [
@@ -48,6 +60,9 @@ constraint-dependencies = [
     "datasets==3.2.0",
     "pyarrow==18.1.0",
 ]
+# The two model stacks pin incompatible torch and transformers versions: the lock resolves each
+# extra on its own, and uv refuses to install both into one environment.
+conflicts = [[{ extra = "evaluators" }, { extra = "models" }]]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/chestxpg"]
@@ -72,11 +87,14 @@ strict = true
 files = ["src"]
 plugins = ["pydantic.mypy"]
 
-# The `evaluators` extra: imported only inside the model adapters, never installed by CI. Its
-# modules count as untyped whether or not they are installed, so that mypy says the same here
-# and in CI.
+# The `evaluators` and `models` extras: imported only inside the model adapters and loaders,
+# never installed by CI. Their modules count as untyped whether or not they are installed, so
+# that mypy says the same in every environment.
 [[tool.mypy.overrides]]
-module = ["torch", "torch.*", "transformers", "transformers.*", "green_score", "green_score.*"]
+module = [
+    "torch", "torch.*", "transformers", "transformers.*", "green_score", "green_score.*",
+    "accelerate", "accelerate.*", "PIL", "PIL.*",
+]
 ignore_missing_imports = true
 follow_imports = "skip"
 

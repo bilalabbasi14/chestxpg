@@ -18,7 +18,12 @@ from chestxpg.backends.types import (
 )
 from chestxpg.models.calls import run_call
 from chestxpg.models.engine import Engine
-from chestxpg.models.fields import controller_fields, guidance_fields, text_fields
+from chestxpg.models.fields import (
+    EntryAliases,
+    controller_fields,
+    guidance_fields,
+    text_fields,
+)
 from chestxpg.models.parsing import parse_controller, parse_json_object
 from chestxpg.models.templates import TemplateSet
 from chestxpg.vocab.vocabulary import Vocabulary
@@ -27,7 +32,9 @@ NO_IMAGES: tuple[()] = ()
 
 
 class ModelTextLLM:
-    """One role's text LLM: the raw reply and the first JSON object in it."""
+    """One role's text LLM: the raw reply as written, and the first JSON object in it with
+    the prompt's entry aliases read back to the real IDs (decision 0017 amendment
+    2026-11-10)."""
 
     def __init__(self, engine: Engine, templates: TemplateSet, vocabulary: Vocabulary) -> None:
         self.engine = engine
@@ -35,17 +42,17 @@ class ModelTextLLM:
         self.vocabulary = vocabulary
 
     def generate(self, request: TextLLMRequest) -> TextLLMResponse:
+        aliases = EntryAliases()
         generation, meta = run_call(
             self.engine,
             self.templates,
             request.template_id,
-            text_fields(request, self.vocabulary, self.templates),
+            text_fields(request, self.vocabulary, self.templates, aliases),
             NO_IMAGES,
             request.decoding,
         )
-        return TextLLMResponse(
-            raw_output=generation.text, parsed=parse_json_object(generation.text), meta=meta
-        )
+        parsed = aliases.restore(parse_json_object(generation.text))
+        return TextLLMResponse(raw_output=generation.text, parsed=parsed, meta=meta)
 
 
 class RoleTextLLM:

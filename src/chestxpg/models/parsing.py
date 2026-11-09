@@ -9,7 +9,27 @@ top-level value that is not an object, is unparsed (None).
 
 import json
 import re
+from collections.abc import Sequence
 from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+
+
+# The controller's reply, whose schema is injected into its template with the admissible
+# actions as the action's values (decision 0017 item 9). No docstring: pydantic would copy it
+# into the schema, and so into the prompt.
+class ControllerReply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: str
+    reason: str
+
+
+def controller_schema(admissible: Sequence[str]) -> dict[str, Any]:
+    schema = ControllerReply.model_json_schema()
+    schema["properties"]["action"]["enum"] = list(admissible)
+    return schema
+
 
 _FENCE = re.compile(r"^```[A-Za-z]*\s*\n(.*?)\n?```\s*$", re.DOTALL)
 _DECODER = json.JSONDecoder()

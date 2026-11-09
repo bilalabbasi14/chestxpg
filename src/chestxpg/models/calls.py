@@ -3,6 +3,7 @@ backends, so that every call reports the same §12.3 fields the same way.
 
 Decoding is the request's (temperature 0 except PROBE, §9.2), with its seed. The token cap is
 the model's `max_new_tokens`, or the request's when that is lower (the advice cap, §4.3). The
+template's system part goes to the engine as the system message (decision 0017). The
 metadata records what was applied: the model ID and pinned revision, the quantisation and
 dtype, the decoding with the cap used, tokens in and out, latency, GPU-seconds when the engine
 has them, and the rendered template's hash.
@@ -38,8 +39,9 @@ def run_call(
     decoding = applied_decoding(requested, engine.model.max_new_tokens)
     assert decoding.max_new_tokens is not None
     generation = engine.generate(
-        prompt.text,
+        prompt.user,
         images,
+        system=prompt.system,
         max_new_tokens=decoding.max_new_tokens,
         temperature=decoding.temperature,
         seed=decoding.seed,

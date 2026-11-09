@@ -6,8 +6,9 @@ processor, with the PIL image processor (`use_fast=False`, so that every image t
 path) and the fast tokenizer; a text model with `AutoModelForCausalLM` and its tokenizer. Both
 load from the local copy, offline, or from the hub at the pinned revision. Qwen2.5-VL's
 processor also builds a video processor, which needs torchvision (in the extra; no video is
-ever given). One user turn holds the images, then the prompt, through the model's own chat
-template. The pad token is the tokenizer's (its end-of-sequence token if it has none).
+ever given). The template's system part, when it has one, is the system turn; one user turn
+holds the images, then the prompt, through the model's own chat template (decision 0017). The
+pad token is the tokenizer's (its end-of-sequence token if it has none).
 
 Temperature 0 is greedy decoding (`do_sample=False`, the model's sampling defaults cleared); a
 temperature above 0 samples after seeding torch with the request's seed. Only the new tokens
@@ -68,18 +69,24 @@ class TransformersEngine:
         prompt: str,
         images: Sequence[Any],
         *,
+        system: str | None = None,
         max_new_tokens: int,
         temperature: float,
         seed: int | None,
     ) -> Generation:
+        messages: list[dict[str, Any]] = []
         if self.model.is_vision:
+            if system:  # a processor's chat template reads content parts
+                messages.append({"role": "system", "content": [{"type": "text", "text": system}]})
             content = [{"type": "image", "image": image} for image in images]
             content.append({"type": "text", "text": prompt})
-            messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
+            messages.append({"role": "user", "content": content})
         else:
             if images:
                 raise ValueError("a text model takes no images")
-            messages = [{"role": "user", "content": prompt}]
+            if system:
+                messages.append({"role": "system", "content": system})
+            messages.append({"role": "user", "content": prompt})
         inputs = self._processor.apply_chat_template(
             messages,
             add_generation_prompt=True,

@@ -1,7 +1,8 @@
 """The run's backends from one configuration (decision 0016).
 
 One engine per distinct model: a model serving several roles is loaded once. The VLM serves
-the graph arms' structured reads and arm A's single pass. Each text role gets its model's
+the graph arms' structured reads and arm A's single pass. The VLM and the text LLM render
+with the run's vocabulary (decision 0017). Each text role gets its model's
 engine; the text LLM sends each request to its role's model. The second-read classifier is
 not built yet (§12.1, §20 #39): a placeholder gives no probabilities, so a SECOND_READ adds no
 support, and the manifest says so.
@@ -27,6 +28,7 @@ from chestxpg.models.templates import TemplateSet
 from chestxpg.models.text import ModelController, ModelGuidance, ModelTextLLM, RoleTextLLM
 from chestxpg.models.vlm import ModelVLM
 from chestxpg.tracing import BackendKind
+from chestxpg.vocab.vocabulary import Vocabulary
 
 CLASSIFIER_NOTE = "none (placeholder: no second-read classifier is built)"
 _TEXT_ROLES = {
@@ -58,6 +60,7 @@ class ModelBackends:
     config: BackendsConfig
     templates: TemplateSet
     images: ImageStore
+    vocabulary: Vocabulary
     vlm: ModelVLM
     guidance: ModelGuidance
     controller: ModelController
@@ -109,6 +112,7 @@ def build_backends(
     config: BackendsConfig,
     templates: TemplateSet,
     images: ImageStore,
+    vocabulary: Vocabulary,
     *,
     load_engine: Callable[[ModelConfig], Engine] = load_real_engine,
 ) -> ModelBackends:
@@ -119,15 +123,16 @@ def build_backends(
             engines[model] = load_engine(model)
         return engines[model]
 
-    vlm = ModelVLM(engine(config.vlm), templates, images.load)
+    vlm = ModelVLM(engine(config.vlm), templates, images.load, vocabulary)
     text = {
-        llm_role: ModelTextLLM(engine(config.model_for(role)), templates)
+        llm_role: ModelTextLLM(engine(config.model_for(role)), templates, vocabulary)
         for llm_role, role in _TEXT_ROLES.items()
     }
     return ModelBackends(
         config=config,
         templates=templates,
         images=images,
+        vocabulary=vocabulary,
         vlm=vlm,
         guidance=ModelGuidance(engine(config.model_for(TextRole.GUIDANCE)), templates),
         controller=ModelController(engine(config.model_for(TextRole.CONTROLLER)), templates),

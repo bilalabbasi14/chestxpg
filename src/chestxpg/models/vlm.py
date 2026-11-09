@@ -2,7 +2,8 @@
 the existing `VLM` protocol, and the free-text single pass of arm A behind `FreeTextVLM`.
 
 A structured read gets the full image or the request's hemithorax crop, and the template
-named by the request rendered with the request's question sets, schema and quality flags. The
+named by the request rendered with the request's question sets, schema and quality flags,
+named with the vocabulary's display names (decision 0017). The
 raw reply is returned untruncated with the first JSON object in it, or None; the runners parse
 it item by item. The single pass gets the full image and its template, and nothing is parsed.
 """
@@ -21,16 +22,24 @@ from chestxpg.models.engine import Engine
 from chestxpg.models.fields import free_text_fields, vlm_fields
 from chestxpg.models.parsing import parse_json_object
 from chestxpg.models.templates import TemplateSet
+from chestxpg.vocab.vocabulary import Vocabulary
 
 ImageLoader = Callable[[str, str | None], Any]  # (image_ref, crop) -> image
 
 
 class ModelVLM:
-    def __init__(self, engine: Engine, templates: TemplateSet, load_image: ImageLoader) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        templates: TemplateSet,
+        load_image: ImageLoader,
+        vocabulary: Vocabulary,
+    ) -> None:
         if not engine.model.is_vision:
             raise ValueError(f"{engine.model.model_id!r} is not a vision model")
         self.engine = engine
         self.templates = templates
+        self.vocabulary = vocabulary
         self._load_image = load_image
 
     def query(self, request: VLMRequest) -> VLMResponse:
@@ -39,7 +48,7 @@ class ModelVLM:
             self.engine,
             self.templates,
             request.template_id,
-            vlm_fields(request),
+            vlm_fields(request, self.vocabulary, self.templates),
             [image],
             request.decoding,
         )

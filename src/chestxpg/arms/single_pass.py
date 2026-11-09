@@ -35,7 +35,7 @@ from chestxpg.enums import Arm, FailureCode, Outcome, Split
 from chestxpg.tracing import JsonlWriter, StudyTotals, check_smoke_split, utc_now
 from chestxpg.tracing.writers import encode_line
 
-ARM_A_TEMPLATE_ID = "single_pass:findings_v1"
+ARM_A_TEMPLATE_ID = "arm_a_findings_v1"  # in graphs/arm_templates.txt (decision 0017)
 SINGLE_PASS_ARMS = frozenset({Arm.A})
 SINGLE_PASS_LOG_SCHEMA = 1
 SINGLE_PASS_FILES = {

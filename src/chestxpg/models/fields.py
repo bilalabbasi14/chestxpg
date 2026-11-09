@@ -46,6 +46,9 @@ NO_TRANSITIONS = "no_transitions"
 NO_ADVICE = "no_advice"
 PROCEED_ACTION = "proceed_action"
 NUMBERED_SENTENCE = "numbered_sentence"
+# Part 2 of a region read, left out when the read asks no yes/no question
+YES_NO_PART = "yes_no_part"
+YES_NO_PART_MERGED = "yes_no_part_merged"
 # The template parameter that fixes the writer's region order (decision 0017, T3).
 REPORT_REGION_ORDER = "report_region_order"
 
@@ -206,6 +209,16 @@ class _VLMRequestFields:
             if c in self.request.yes_no_concepts
         ]
 
+    def yes_no_part(self, fields: Mapping[str, str]) -> str:
+        """Part 2, the questions block: left out when no covered region asks a yes/no
+        question (decision 0017 amendment 2026-11-10); the schema still requires the
+        empty yes/no list."""
+        covers = self.covers("yes_no_part")
+        if not any(self.question_lines(region) for region in covers):
+            return ""
+        name = YES_NO_PART if len(covers) == 1 else YES_NO_PART_MERGED
+        return self.templates.fragment(name, fields)
+
     def quality_note(self) -> str:
         covers = self.covers("quality_note")
         flagged = [r for r in covers if r in self.request.quality_flags]
@@ -264,7 +277,7 @@ class _VLMRequestFields:
 
     def fields(self) -> Fields:
         v = self.vocabulary
-        return Fields(
+        fields = Fields(
             {
                 "region_id": lambda: self.single_region("region_id"),
                 "region_display": lambda: v.region_display(self.single_region("region_display")),
@@ -279,6 +292,7 @@ class _VLMRequestFields:
                 "yes_no_questions": lambda: self.per_region(
                     "yes_no_questions", self.question_lines
                 ),
+                "yes_no_part": lambda: self.yes_no_part(fields),
                 "allowed_sides": self.allowed_sides,
                 "allowed_zones": self.allowed_zones,
                 "other_max_tokens": lambda: str(v.other_max_tokens()),
@@ -290,6 +304,7 @@ class _VLMRequestFields:
                 "output_schema": lambda: _json(self.request.output_schema),
             }
         )
+        return fields
 
 
 def vlm_fields(request: VLMRequest, vocabulary: Vocabulary, templates: TemplateSet) -> Fields:

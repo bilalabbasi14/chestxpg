@@ -25,6 +25,8 @@ fragments:
   no_advice: "none"
   proceed_action: "proceed"
   numbered_sentence: "{number}. {text}"
+  yes_no_part: "Answer each of: {yes_no_questions}."
+  yes_no_part_merged: "Answer each of: {yes_no_questions}."
 
 parameters:
   report_region_order:
@@ -48,8 +50,8 @@ templates:
 
   "assess_region:*": >-
     [SMOKE TEST PLACEHOLDER] Region: {region_displays}. {quality_note} Assess only these
-    concepts: {finding_concepts}. Answer each of: {yes_no_questions}. Reply with one JSON
-    object that follows this JSON schema exactly, and nothing else: {output_schema}
+    concepts: {finding_concepts}. {yes_no_part} Reply with one JSON object that follows
+    this JSON schema exactly, and nothing else: {output_schema}
 
   "zoom:*": >-
     [SMOKE TEST PLACEHOLDER] The patient's {crop_side} side only. Answer about this one

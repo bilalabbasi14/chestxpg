@@ -9,6 +9,10 @@ decoding and the raw quality flags are not content.
 A field is built only when a template uses it; a field the request cannot give (a region's
 name for a zoom) is a `TemplateError` then. Structured values are JSON; lists keep their
 order. The placeholder mapping is recorded in decision 0017.
+
+Entry IDs begin with the hashed study ID, so a prompt never shows one: it shows a short
+alias instead (`EntryAliases`, decision 0017 amendment 2026-11-10), and the backend reads
+the reply's aliases back to the real IDs.
 """
 
 import json
@@ -46,6 +50,8 @@ NUMBERED_SENTENCE = "numbered_sentence"
 REPORT_REGION_ORDER = "report_region_order"
 
 T = TypeVar("T")
+ALIAS_PREFIX = "e"
+ENTRY_IDS = "entry_ids"  # the reply field that lists entries (writer, verifier)
 
 
 class Fields(Mapping[str, str]):
@@ -65,6 +71,45 @@ class Fields(Mapping[str, str]):
 
     def __len__(self) -> int:
         return len(self._builders)
+
+
+class EntryAliases:
+    """Per-prompt aliases for entry IDs: `e1`, `e2`, ... in the order the prompt first
+    shows the entries. `restore` reads a reply's aliases back to the real IDs in every
+    `entry_ids` list; a value the prompt did not show is left as written, and so matches
+    no entry, as an unknown entry ID would not."""
+
+    def __init__(self) -> None:
+        self._by_entry: dict[str, str] = {}
+        self._by_alias: dict[str, str] = {}
+
+    def alias(self, entry_id: str) -> str:
+        if entry_id not in self._by_entry:
+            alias = f"{ALIAS_PREFIX}{len(self._by_entry) + 1}"
+            self._by_entry[entry_id] = alias
+            self._by_alias[alias] = entry_id
+        return self._by_entry[entry_id]
+
+    @property
+    def mapping(self) -> dict[str, str]:
+        """Alias -> entry ID."""
+        return dict(self._by_alias)
+
+    def restore(self, value: Any) -> Any:
+        """A copy of a parsed reply with its aliases read back."""
+        if isinstance(value, dict):
+            return {
+                key: self._entry_ids(item) if key == ENTRY_IDS else self.restore(item)
+                for key, item in value.items()
+            }
+        if isinstance(value, list):
+            return [self.restore(item) for item in value]
+        return value
+
+    def _entry_ids(self, value: Any) -> Any:
+        if not isinstance(value, list):
+            return self.restore(value)
+        return [self._by_alias.get(v, v) if isinstance(v, str) else v for v in value]
 
 
 def _unavailable(name: str, why: str) -> TemplateError:
@@ -261,10 +306,13 @@ def free_text_fields(request: VLMFreeTextRequest) -> Fields:
 # ---------------------------------------------------------------------------
 
 
-def _planned_sentences(request: TextLLMRequest, templates: TemplateSet) -> list[dict[str, Any]]:
-    """Each planned sentence as plan_report made it, with the region it is grouped under: a
-    limitation's own; for a finding, the first region in the fixed order among those of the
-    entries it cites (decision 0017 item 3 (ii)); none for a negative."""
+def _planned_sentences(
+    request: TextLLMRequest, templates: TemplateSet, aliases: EntryAliases
+) -> list[dict[str, Any]]:
+    """Each planned sentence as plan_report made it, its entries as aliases, with the
+    region it is grouped under: a limitation's own; for a finding, the first region in the
+    fixed order among those of the entries it cites (decision 0017 item 3 (ii)); none for a
+    negative."""
     order = templates.parameter(REPORT_REGION_ORDER)
     rank = {region: n for n, region in enumerate(order)}
     region_of = {e.entry_id: e.region for e in request.evidence}
@@ -275,12 +323,22 @@ def _planned_sentences(request: TextLLMRequest, templates: TemplateSet) -> list[
             regions = [region_of[i] for i in sentence.entry_ids if i in region_of]
             region = min(regions, key=lambda r: rank.get(r, len(order)), default=None)
         item: dict[str, Any] = {} if region is None else {"region": region}
-        item["sentence"] = sentence.model_dump(mode="json", exclude_none=True)
+        shown = sentence.model_dump(mode="json", exclude_none=True)
+        shown["entry_ids"] = [aliases.alias(i) for i in sentence.entry_ids]
+        item["sentence"] = shown
         items.append(item)
     return items
 
 
-def text_fields(request: TextLLMRequest, vocabulary: Vocabulary, templates: TemplateSet) -> Fields:
+def text_fields(
+    request: TextLLMRequest,
+    vocabulary: Vocabulary,
+    templates: TemplateSet,
+    aliases: EntryAliases | None = None,
+) -> Fields:
+    """`aliases` collects the entry aliases the prompt shows, for reading the reply."""
+    shown_as = aliases if aliases is not None else EntryAliases()
+
     def region_order() -> str:
         return ", ".join(
             templates.fragment(
@@ -294,7 +352,7 @@ def text_fields(request: TextLLMRequest, vocabulary: Vocabulary, templates: Temp
         for e in request.evidence:
             display = e.other_text if e.concept == OTHER_CONCEPT_ID else None
             row = {
-                "entry_id": e.entry_id,
+                "entry_id": shown_as.alias(e.entry_id),
                 "concept": e.concept,
                 "display": display or _display(vocabulary, e.concept),
                 "assertion": e.assertion.value,
@@ -321,7 +379,7 @@ def text_fields(request: TextLLMRequest, vocabulary: Vocabulary, templates: Temp
     return Fields(
         {
             "planned_sentences": lambda: json.dumps(
-                _planned_sentences(request, templates), ensure_ascii=False
+                _planned_sentences(request, templates, shown_as), ensure_ascii=False
             ),
             "region_order_displays": region_order,
             "evidence_table": evidence_table,

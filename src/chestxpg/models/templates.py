@@ -17,8 +17,9 @@ its base's template with the `strict_retry` fragment before the user part.
 A backend renders the template the request names, filling `{field}` placeholders with the
 fields it builds from that request only (`fields`), so a template cannot reach anything the
 request does not carry (§4.2). A run of blank lines an empty field leaves becomes one
-paragraph break, and each part is stripped. The template's SHA-256, over both parts, is
-logged with the call (§12.3).
+paragraph break, and each part is stripped. The template's SHA-256, over both parts and
+the set's fragments (which the field builders render into prompts), is logged with the
+call (§12.3; decision 0017 amendment 2026-11-10).
 
 `status: placeholder` marks the smoke-test set (config/templates/smoke_placeholder.yaml): it
 is refused unless the caller passes `allow_placeholder=True`, which only the smoke-test script
@@ -115,7 +116,7 @@ class TemplateSet(BaseModel):
             system=base.system,
             user=user,
             fields=base.fields | _fields(STRICT_FRAGMENT, block),
-            sha256=_sha256(base.system, user),
+            sha256=_sha256(base.system, user, self.fragments),
         )
 
     def fragment(self, name: str, fields: Mapping[str, str] | None = None) -> str:
@@ -154,8 +155,9 @@ def _finish(text: str) -> str:
     return _BLANK_RUN.sub("\n\n", text).strip()
 
 
-def _sha256(system: str | None, user: str) -> str:
-    parts = json.dumps({"system": system, "user": user}, sort_keys=True, ensure_ascii=False)
+def _sha256(system: str | None, user: str, fragments: Mapping[str, str]) -> str:
+    content = {"system": system, "user": user, "fragments": dict(fragments)}
+    parts = json.dumps(content, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(parts.encode("utf-8")).hexdigest()
 
 
@@ -237,7 +239,7 @@ def _template(key: Any, value: Any, fragments: Mapping[str, str]) -> Template:
         system=system,
         user=user,
         fields=_fields(key, system or "") | _fields(key, user),
-        sha256=_sha256(system, user),
+        sha256=_sha256(system, user, fragments),
     )
 
 

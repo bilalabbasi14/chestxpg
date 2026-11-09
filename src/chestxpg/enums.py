@@ -74,7 +74,10 @@ class ConceptKind(StrEnum):
 
 
 class Split(StrEnum):
-    """Data splits (spec §8.4; DEV and VAL are drawn from POOL per run, §7.1)."""
+    """Data splits (spec §8.4; DEV and VAL are drawn from POOL per run, §7.1). SMOKE is not a
+    data split: smoke tests of the real models on public images, allowed only in a run
+    manifest marked `smoke_test: true`; measures and exports refuse it unless asked
+    (decision 0016)."""
 
     PILOT = "PILOT"
     TEST = "TEST"
@@ -82,6 +85,7 @@ class Split(StrEnum):
     POOL = "POOL"
     DEV = "DEV"
     VAL = "VAL"
+    SMOKE = "SMOKE"
 
 
 class Arm(StrEnum):

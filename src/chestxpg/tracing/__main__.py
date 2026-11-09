@@ -1,9 +1,9 @@
-"""Command line: `python -m chestxpg.tracing summarize <run_dir> [--vocab PATH]`
+"""Command line: `python -m chestxpg.tracing summarize <run_dir> [--vocab PATH] [--allow-smoke]`
 (spec §12.3; decision 0011).
 
 Writes `summary.json` and `summary.md` into the run directory and prints the Markdown.
 Exit status 0 on success, 2 for an unreadable run, a vocabulary that is not the run's, or
-an unreadable vocabulary file.
+an unreadable vocabulary file, and for a smoke-test run (split SMOKE) without --allow-smoke.
 """
 
 import argparse
@@ -33,11 +33,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="the run's vocabulary file (hash-checked); enables the unanswered "
         "pertinent-negative rate",
     )
+    summary.add_argument(
+        "--allow-smoke",
+        action="store_true",
+        help="also measure a smoke-test run (split SMOKE); its measures are not results",
+    )
     args = parser.parse_args(argv)
 
     try:
         vocabulary = load_vocabulary(args.vocab) if args.vocab is not None else None
-        summarize(args.run_dir, vocabulary=vocabulary)
+        summarize(args.run_dir, vocabulary=vocabulary, allow_smoke=args.allow_smoke)
     except (RunLogError, TracingError, VocabularyError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

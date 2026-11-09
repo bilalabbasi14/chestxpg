@@ -8,6 +8,7 @@ from chestxpg.tracing.reader import LogProblem, RunLog, load_run
 from chestxpg.tracing.records import (
     BACKEND_KIND,
     LOG_SCHEMA,
+    SMOKE_TEST,
     BackendKind,
     CallRecord,
     DecisionRecord,
@@ -16,6 +17,7 @@ from chestxpg.tracing.records import (
     StepRecord,
     StudyRecord,
     StudyTotals,
+    check_smoke_split,
 )
 from chestxpg.tracing.replay import replay, replay_study
 from chestxpg.tracing.writers import JsonlTracer, JsonlWriter, StepTracer, Tracer, utc_now
@@ -23,6 +25,7 @@ from chestxpg.tracing.writers import JsonlTracer, JsonlWriter, StepTracer, Trace
 __all__ = [
     "BACKEND_KIND",
     "LOG_SCHEMA",
+    "SMOKE_TEST",
     "BackendKind",
     "CallRecord",
     "DecisionRecord",
@@ -42,6 +45,7 @@ __all__ = [
     "Tracer",
     "TracingError",
     "apply_delta",
+    "check_smoke_split",
     "diff_states",
     "load_run",
     "measure_log",

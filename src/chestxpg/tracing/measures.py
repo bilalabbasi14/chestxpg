@@ -15,7 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from chestxpg.enums import Arm, Assertion, FailureCode, RegionStatus, Side
+from chestxpg.enums import Arm, Assertion, FailureCode, RegionStatus, Side, Split
 from chestxpg.graph.io import canonical_bytes, write_atomic
 from chestxpg.graph.models import NodeType
 from chestxpg.state.models import (
@@ -178,43 +178,59 @@ class MeasureSummary(_Model):
     log_schema: Literal[1] = SUMMARY_SCHEMA
     run_id: str
     backend_kind: BackendKind | None = None  # None: not recorded in the manifest config
+    smoke_test: bool = False  # a SMOKE-split run, measured only on request (decision 0016)
     vocabulary_checked: bool
     problems: list[LogProblem]
     groups: list[GroupMeasures]
 
 
-def measure_log(run: RunLog, *, vocabulary: Vocabulary | None = None) -> MeasureSummary:
+def measure_log(
+    run: RunLog, *, vocabulary: Vocabulary | None = None, allow_smoke: bool = False
+) -> MeasureSummary:
     """Process measures of a loaded run; nothing is written.
 
     With `vocabulary` (whose hash must match the manifest), the unanswered pertinent-negative
     rate is computed too. Raises `TracingError("vocabulary_mismatch")` for a vocabulary that
-    is not the run's.
+    is not the run's, and `TracingError("smoke_run")` for a smoke-test run (split SMOKE)
+    unless `allow_smoke`: its numbers come from placeholder templates and are not results.
     """
+    smoke = run.manifest.split is Split.SMOKE
+    if smoke and not allow_smoke:
+        raise TracingError(
+            "smoke_run",
+            f"run {run.manifest.run_id} is a smoke test (split SMOKE): its measures are not "
+            "results; ask for them explicitly (allow_smoke, --allow-smoke)",
+        )
     if vocabulary is not None:
         _check_vocabulary(run, vocabulary)
     backend_kind, kind_problems = _backend_kind(run)
     return MeasureSummary(
         run_id=run.manifest.run_id,
         backend_kind=backend_kind,
+        smoke_test=smoke,
         vocabulary_checked=vocabulary is not None,
         problems=[*run.problems, *kind_problems],
         groups=[_group(key, studies, run, vocabulary) for key, studies in _grouped(run)],
     )
 
 
-def measure_run(run_dir: Path, *, vocabulary: Vocabulary | None = None) -> MeasureSummary:
+def measure_run(
+    run_dir: Path, *, vocabulary: Vocabulary | None = None, allow_smoke: bool = False
+) -> MeasureSummary:
     """`measure_log` of `run_dir`; reads only (the reviewer API, decision 0013). Raises
     `RunLogError` for an unreadable run."""
-    return measure_log(load_run(run_dir), vocabulary=vocabulary)
+    return measure_log(load_run(run_dir), vocabulary=vocabulary, allow_smoke=allow_smoke)
 
 
-def summarize(run_dir: Path, *, vocabulary: Vocabulary | None = None) -> MeasureSummary:
+def summarize(
+    run_dir: Path, *, vocabulary: Vocabulary | None = None, allow_smoke: bool = False
+) -> MeasureSummary:
     """`measure_run`, also written as `summary.json` and `summary.md` in `run_dir`.
 
     Raises `RunLogError` for an unreadable run and `TracingError("vocabulary_mismatch")` for
     a vocabulary that is not the run's.
     """
-    summary = measure_run(run_dir, vocabulary=vocabulary)
+    summary = measure_run(run_dir, vocabulary=vocabulary, allow_smoke=allow_smoke)
     write_atomic(run_dir / SUMMARY_JSON, canonical_bytes(summary.model_dump(mode="json")))
     write_atomic(run_dir / SUMMARY_MD, render_markdown(summary).encode("utf-8"))
     return summary
@@ -708,6 +724,12 @@ def _study_normal(states: list[State]) -> dict[str, int]:
 
 def render_markdown(summary: MeasureSummary) -> str:
     lines = [f"# Process measures: run {summary.run_id}", ""]
+    if summary.smoke_test:
+        lines += [
+            "**SMOKE TEST (split SMOKE)**: a smoke test of the models with placeholder "
+            "templates, measured on request. Nothing here is a result.",
+            "",
+        ]
     if summary.backend_kind is BackendKind.SCRIPTED:
         lines += [
             "**SIMULATED (scripted backends)**: model outputs in this run are scripted. "

@@ -328,3 +328,11 @@ Arm A has no graph, vocabulary or evidence state, so its runs are not written by
 `arm_calls.jsonl` and `arm_studies.jsonl` (decision 0016). `load_run`, the measures and the
 reviewer app read graph runs only. A smoke-test run of the seed graph is an ordinary graph run
 whose manifest `config` carries `smoke_test: true` and the template set's status.
+
+### 2026-11-10 — SMOKE runs are measured only on request
+`Split.SMOKE` labels smoke tests of the real models. A run manifest uses it if and only if its
+config holds `smoke_test: true` (decision 0016 amendment). The measures refuse a SMOKE run with
+`TracingError("smoke_run")` unless the caller passes `allow_smoke=True`; the command line takes
+`--allow-smoke`. `MeasureSummary` gains `smoke_test` (false for every other run), and the
+Markdown summary of a smoke run measured on request opens with a SMOKE TEST banner. Other runs'
+measures are unchanged.

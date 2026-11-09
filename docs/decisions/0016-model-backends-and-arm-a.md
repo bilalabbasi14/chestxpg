@@ -163,7 +163,8 @@ never takes them for its own:
 - **Refuses:** an output directory in the repository other than its git-ignored `runs/`, and a
   folder whose files are laid out like MIMIC-CXR or whose names mention it.
 - **Studies:** each image's file hash stands for its study ID.
-- **Marking:** the runs carry `smoke_test: true` and `split: PILOT` in their manifests (A15).
+- **Marking:** the runs use the SMOKE split, with `smoke_test: true` in their manifests (A15;
+  amendment 2026-11-10).
 
 **Checked on a tiny random model** (scratch, not a repository test): a two-layer Qwen2.5-VL
 built from the real config with shrunk sizes, and the real processor files at the pinned
@@ -202,7 +203,7 @@ revision, on the CPU in the models environment.
 | A12 | Arm A's logs: their own files and record types, no graph or vocabulary hash (arm A uses neither, §4.5) | §9.1 open point |
 | A13 | A smoke-test image's file SHA-256 stands for its study ID | public images have no study ID |
 | A14 | The seed graph's smoke cap is its worst case, 33, on an in-memory copy | decision 0012 |
-| A15 | Smoke runs are labelled `split: PILOT` (no smoke split exists) with `smoke_test: true` | ours; open question 4 |
+| A15 | Smoke runs use the SMOKE split, with `smoke_test: true` (amendment 2026-11-10) | researcher decision |
 | A16 | The image processor is the PIL one for every image; the tokenizer the fast one | researcher choice |
 
 ## Alternatives considered
@@ -234,6 +235,33 @@ revision, on the CPU in the models environment.
    when loading Qwen's tokenizer. It looks like a false positive of that release; check that
    tokenization of the real model matches the hub's.
 3. **The second-read classifier** (TorchXRayVision candidate, §12.1) and its table (§20 #39).
-4. **A split for smoke and dry runs**, instead of the PILOT label (A15).
+4. ~~A split for smoke and dry runs~~: the SMOKE split (amendment 2026-11-10).
 5. **Quantisation and vLLM**, if P0 shows memory or speed needs them.
 6. **Arm B** (the no-graph agent, M4) and the refiner role (M7) are not built.
+
+## Amendments
+
+### 2026-11-10 — The SMOKE split (researcher decision)
+`Split.SMOKE` is not a data split: it labels smoke tests of the real models. A manifest uses it
+if and only if its `config` holds `smoke_test: true` (`tracing.check_smoke_split`, applied to
+`RunManifest` and `SinglePassManifest`). The converse is checked as well, so that a smoke test
+can never pass for a PILOT or other data-split run. The smoke script uses it for both arms and
+for every study.
+
+- **Measures** (`measure_log`, `measure_run`, `summarize`) refuse a SMOKE run with
+  `TracingError("smoke_run")` unless `allow_smoke=True`; `python -m chestxpg.tracing summarize`
+  takes `--allow-smoke`. A summary measured on request has `smoke_test: true` and a SMOKE TEST
+  banner in its Markdown.
+- **The reviewer API** does not ask. Its run list shows a SMOKE run with its manifest and an
+  `error` saying it is not measured; `GET /runs/{run}` answers 409. Its studies and steps can
+  still be read.
+- **The report export** refuses a SMOKE run, graph or arm A, unless `allow_smoke=True`
+  (`export_reports.py --allow-smoke`). The header's source then says `smoke_test: true`.
+- **Scoring** reads report files only and is unchanged; a smoke run reaches it only through an
+  export made on request.
+
+The enum value is `SMOKE`, upper case like the other splits. The OpenAPI export, the generated
+frontend types and the web app fixtures are regenerated.
+
+**Tests:** `tests/integration/test_smoke_split.py`, `tests/integration/test_export_smoke.py`,
+`tests/integration/test_smoke_models.py`.

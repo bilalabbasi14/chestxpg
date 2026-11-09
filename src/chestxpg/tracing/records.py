@@ -32,6 +32,21 @@ UNHASHED_VOCABULARY = "<unhashed>"
 # A manifest field the tracer could not learn (manifest derived from records, decision 0011).
 UNKNOWN = "<unknown>"
 
+# Manifest `config` key marking a smoke test of the real models (decision 0016): true exactly
+# when the split is SMOKE.
+SMOKE_TEST = "smoke_test"
+
+
+def check_smoke_split(split: Split, config: dict[str, Any]) -> None:
+    """A run is on the SMOKE split if and only if its manifest is marked `smoke_test: true`:
+    a smoke test can neither use a data split nor be mistaken for one. Raises `ValueError`."""
+    marked = config.get(SMOKE_TEST) is True
+    if split is Split.SMOKE and not marked:
+        raise ValueError(f"the SMOKE split needs `{SMOKE_TEST}: true` in the manifest config")
+    if marked and split is not Split.SMOKE:
+        raise ValueError(f"a manifest marked `{SMOKE_TEST}: true` must use the SMOKE split")
+
+
 # Manifest `config` key naming what produced the model outputs (decision 0011 amendment).
 # A run on scripted backends is SIMULATED and its summary says so; its logs are never
 # results.
@@ -202,6 +217,11 @@ class RunManifest(_Record):
     code_version: str | None = None
     started_at: str | None = None  # set by the tracer
     ended_at: str | None = None  # set by the tracer on close
+
+    @model_validator(mode="after")
+    def _check_smoke(self) -> "RunManifest":
+        check_smoke_split(self.split, self.config)
+        return self
 
     @classmethod
     def for_run(

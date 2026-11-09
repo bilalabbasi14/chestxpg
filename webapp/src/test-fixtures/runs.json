@@ -702,6 +702,7 @@
       "log_schema": 1,
       "problems": [],
       "run_id": "demo-20261020T000000Z",
+      "smoke_test": false,
       "vocabulary_checked": true
     }
   },

@@ -2092,6 +2092,11 @@
             "title": "Run Id",
             "type": "string"
           },
+          "smoke_test": {
+            "default": false,
+            "title": "Smoke Test",
+            "type": "boolean"
+          },
           "vocabulary_checked": {
             "title": "Vocabulary Checked",
             "type": "boolean"
@@ -2804,7 +2809,7 @@
       },
       "RunListItem": {
         "additionalProperties": false,
-        "description": "One run folder. Manifest fields are None when the run cannot be read (`error`).",
+        "description": "One run folder. Manifest fields are None when the run cannot be read (`error`). A\nsmoke-test run (split SMOKE) has its manifest fields and an `error` saying it is not\nmeasured (decision 0016).",
         "properties": {
           "arm": {
             "anyOf": [
@@ -3115,14 +3120,15 @@
         "type": "string"
       },
       "Split": {
-        "description": "Data splits (spec §8.4; DEV and VAL are drawn from POOL per run, §7.1).",
+        "description": "Data splits (spec §8.4; DEV and VAL are drawn from POOL per run, §7.1). SMOKE is not a\ndata split: smoke tests of the real models on public images, allowed only in a run\nmanifest marked `smoke_test: true`; measures and exports refuse it unless asked\n(decision 0016).",
         "enum": [
           "PILOT",
           "TEST",
           "CONFIRM",
           "POOL",
           "DEV",
-          "VAL"
+          "VAL",
+          "SMOKE"
         ],
         "title": "Split",
         "type": "string"

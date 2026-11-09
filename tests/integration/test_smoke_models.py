@@ -189,7 +189,7 @@ def test_shown_text_the_console_cannot_encode_is_escaped(
 
     assert script.main(setup.args(setup.tmp / "out", "--arms", "A", "--show-output")) == 0
     console.flush()
-    assert b"\u2192" in console.buffer.getvalue()  # type: ignore[attr-defined]
+    assert rb"\u2192" in console.buffer.getvalue()  # type: ignore[attr-defined]
 
 
 def test_one_arm_can_be_run_alone(setup: Setup) -> None:

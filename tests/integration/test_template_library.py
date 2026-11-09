@@ -13,7 +13,6 @@ template design v0.1 (§14).
 
 import json
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -22,7 +21,7 @@ from jsonschema import Draft202012Validator
 from chestxpg.arms import ARM_A_TEMPLATE_ID
 from chestxpg.backends.types import DecodingParams, TextLLMRequest, TextLLMRole, VLMFreeTextRequest
 from chestxpg.enums import Arm, Assertion, Outcome, RegionStatus, Side, Split, Zone
-from chestxpg.executor import ExecutorConfig, StudyInput, execute
+from chestxpg.executor import Backends, ExecutorConfig, StudyInput, execute
 from chestxpg.executor.runners import (
     DEFAULT_CLASSIFIER_TABLE,
     RunnerConfig,
@@ -35,14 +34,15 @@ from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import AssessRegionNode, Graph, NodeType, ProbeNode, QualityCheckNode, ZoomNode
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
 from chestxpg.models import (
-    BackendsConfig,
-    ImageStore,
     ModelConfig,
+    ModelController,
+    ModelGuidance,
+    ModelTextLLM,
     ModelVLM,
+    NoClassifier,
+    RoleTextLLM,
     TemplateError,
     TemplateSet,
-    TextRole,
-    build_backends,
     load_template_set,
 )
 from chestxpg.models.fields import text_fields
@@ -186,7 +186,7 @@ def _earlier_state() -> State:
         study_id=STUDY_ID,
         split=Split.PILOT,
         arm=Arm.D,
-        graph_id=SEED.id,
+        graph_id=SEED.graph_id,
         vocabulary_version="v0.2",
         image_ref="img",
         regions={r: RegionState(status=RegionStatus.ASSESSED) for r in VOCAB.region_ids()},
@@ -282,17 +282,18 @@ class SeedStudy:
     leaves an indeterminate consolidation (so DECIDE may zoom) and an OTHER finding whose
     text is the marker."""
 
-    def __init__(self, templates: TemplateSet, tmp_path: Path) -> None:
+    def __init__(self, templates: TemplateSet) -> None:
         self.invalid: list[str] = []
-        (tmp_path / "images").mkdir()
-        (tmp_path / "images" / "public.png").write_bytes(b"synthetic image")
-        images = ImageStore.from_directory(tmp_path / "images")
         self.engine = FakeEngine(VLM_MODEL, [self.reply])
-        vlm = {"family": "qwen2.5-vl", "model_id": VLM_MODEL.model_id, "revision": "a" * 40}
-        roles = {role.value: "vlm" for role in TextRole}
-        config = BackendsConfig.from_mapping({"vlm": vlm, "roles": roles})
-        backends = build_backends(
-            config, templates, images, VOCAB, load_engine=lambda model: self.engine
+        # one engine serves every role, as the VLM in text mode does (no image is decoded)
+        backends = Backends(
+            vlm=ModelVLM(self.engine, templates, _image, VOCAB),
+            guidance=ModelGuidance(self.engine, templates),
+            controller=ModelController(self.engine, templates),
+            classifier=NoClassifier(),
+            text_llm=RoleTextLLM(
+                {role: ModelTextLLM(self.engine, templates, VOCAB) for role in TextLLMRole}
+            ),
         )
         graph: Graph = SEED.model_copy(
             update={
@@ -303,12 +304,11 @@ class SeedStudy:
         )
         table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, VOCAB)
         self.tracer = StepRecordingTracer()
-        (ref,) = images.refs()
         self.state = execute(
             graph,
-            StudyInput(study_id=STUDY_ID, split=Split.PILOT, arm=Arm.D, image_ref=ref),
+            StudyInput(study_id=STUDY_ID, split=Split.PILOT, arm=Arm.D, image_ref="f" * 64),
             vocabulary=VOCAB,
-            backends=backends.executor_backends(),
+            backends=backends,
             tracer=self.tracer,
             runners=standard_runners(VOCAB, RunnerConfig(classifier_table=table)),
             config=ExecutorConfig(run_id="template-library"),
@@ -379,8 +379,8 @@ class SeedStudy:
 
 
 @pytest.fixture(scope="module")
-def study(templates: TemplateSet, tmp_path_factory: pytest.TempPathFactory) -> SeedStudy:
-    return SeedStudy(templates, tmp_path_factory.mktemp("seed-study"))
+def study(templates: TemplateSet) -> SeedStudy:
+    return SeedStudy(templates)
 
 
 # ---------------------------------------------------------------------------
@@ -699,3 +699,13 @@ def test_no_rendered_prompt_holds_a_blocked_term(reads: dict[str, Read], study: 
         ]
 
     assert problems == []
+
+
+def test_no_injected_schema_carries_code_text(reads: dict[str, Read], study: SeedStudy) -> None:
+    """Pydantic copies a model's docstring into its schema as a description; none may
+    reach a prompt (hard rule 3)."""
+    calls = [call for _, call in _vlm_prompts(reads)] + study.engine.calls
+    schemas = [_schema_in(c["prompt"]) for c in calls if SCHEMA_INTRO in c["prompt"]]
+
+    assert len(schemas) > len(reads)
+    assert all('"description"' not in json.dumps(schema) for schema in schemas)

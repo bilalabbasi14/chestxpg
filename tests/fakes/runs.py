@@ -44,9 +44,15 @@ def demo() -> ModuleType:
 
 
 def scripted_run(
-    out_root: Path, study_hashes: Sequence[str], *, run_id: str = "scripted-run"
+    out_root: Path,
+    study_hashes: Sequence[str],
+    *,
+    run_id: str = "scripted-run",
+    split: Split = Split.TEST,
+    config: dict[str, Any] | None = None,
 ) -> Path:
-    """Run the demo's normal scenario on each study hash; returns the run directory."""
+    """Run the demo's normal scenario on each study hash; returns the run directory. `config`
+    is added to the manifest's (backend kind scripted)."""
     script = demo()
     vocabulary = load_vocabulary(SPEC_VOCAB_PATH)
     graph = script.demo_graph(GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR).get(script.GRAPH_ID))
@@ -55,10 +61,10 @@ def scripted_run(
     manifest = RunManifest.for_run(
         run_id=run_id,
         arm=Arm.D,
-        split=Split.TEST,
+        split=split,
         graph=graph,
         vocabulary=vocabulary,
-        config={BACKEND_KIND: BackendKind.SCRIPTED.value},
+        config={BACKEND_KIND: BackendKind.SCRIPTED.value, **(config or {})},
         code_version="test",
     )
     ticks = itertools.count()
@@ -80,7 +86,7 @@ def scripted_run(
             )
             execute(
                 graph,
-                StudyInput(study_id=study_hash, split=Split.TEST, arm=Arm.D, image_ref="none"),
+                StudyInput(study_id=study_hash, split=split, arm=Arm.D, image_ref="none"),
                 vocabulary=vocabulary,
                 backends=backends,
                 tracer=tracer,

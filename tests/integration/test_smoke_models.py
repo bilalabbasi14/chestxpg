@@ -14,6 +14,7 @@ import pytest
 import yaml
 
 from chestxpg.arms import load_single_pass_run
+from chestxpg.enums import Split
 from chestxpg.models import TextRole
 from chestxpg.tracing import load_run
 from chestxpg.vocab import load_vocabulary
@@ -109,6 +110,18 @@ def test_the_runs_are_marked_smoke_tests_with_their_backends(setup: Setup) -> No
         assert config["smoke_test"] is True
         assert config["backend_kind"] == "scripted"
         assert config["models"] == {"vlm": {"model_id": "fake-model"}}
+
+
+def test_the_runs_and_every_record_use_the_smoke_split(setup: Setup) -> None:
+    out = setup.tmp / "out"
+    setup.main(setup.args(out))
+
+    graph = load_run(_runs(out, "D")[0])
+    single = load_single_pass_run(_runs(out, "A")[0])
+
+    assert graph.manifest.split is single.manifest.split is Split.SMOKE
+    splits = {r.split for r in [*graph.calls, *graph.studies, *single.calls, *single.studies]}
+    assert splits == {Split.SMOKE}
 
 
 def test_the_script_prints_counts_and_timings_only(

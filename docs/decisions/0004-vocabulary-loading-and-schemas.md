@@ -248,3 +248,15 @@ output classes. The evaluation module therefore parses and checks them itself, w
 errors. Loading is unchanged: a file without those tables (v0.1, the fixtures) still loads.
 
 **Tests:** `tests/unit/vocab/test_evaluator_mapping.py`.
+
+### 2026-11-10 — Region text for the prompt templates (decision 0017)
+The template renderer names regions and their scope from the vocabulary. `Vocabulary` gains
+three accessors:
+- `region_display(region)`: the display name, or the ID if the file has none.
+- `region_scope(region)`: `scope`, then the `scope_extensions` items, each once.
+- `allowed_zones(concept)`: the findings schema's `zone` enum.
+
+The file model reads the regions' `display`, `scope` and `scope_extensions` (all optional). A
+file without them still loads, and the schemas and question sets are unchanged.
+
+**Tests:** `tests/unit/vocab/test_region_text.py`.

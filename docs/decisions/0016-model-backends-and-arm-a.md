@@ -265,3 +265,27 @@ frontend types and the web app fixtures are regenerated.
 
 **Tests:** `tests/integration/test_smoke_split.py`, `tests/integration/test_export_smoke.py`,
 `tests/integration/test_smoke_models.py`.
+
+### 2026-11-10 — The template library (decision 0017)
+- **A7 amended:**
+  - **Study content:** it still comes from the request alone.
+  - **Fixed vocabulary text:** display names, scope, sides and zones are looked up by the
+    IDs the request carries.
+  - **Line formats and optional blocks:** they are fragments of the template set.
+  - **Effect on the backends:** `build_backends`, `ModelVLM` and `ModelTextLLM` take the
+    vocabulary, and the smoke script passes it.
+- **Templates:** a template has a system and a user part, and the engine sends the system
+  part as the system message.
+  - **Fragments:** inserted with `{@name}`.
+  - **Patterns:** may hold several wildcards.
+  - **Stricter retry:** derived from its base.
+  - **`second_read_v1`:** a tool, not a prompt.
+  - **Hash:** taken over both parts.
+- **Arm A's template ID:** `arm_a_findings_v1`, not `single_pass:findings_v1`. It is listed in
+  `graphs/arm_templates.txt`.
+- **The placeholder set** (`smoke-placeholder-v1`) uses the new format and fields. It is still
+  refused outside smoke runs. `--templates config/templates/templates_v0.1.yaml` runs the
+  draft set.
+
+**Tests:** `tests/unit/models/`, `tests/integration/test_template_library.py`,
+`tests/integration/test_smoke_models.py`.

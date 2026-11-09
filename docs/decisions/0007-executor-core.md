@@ -405,3 +405,11 @@ takes from the backend; None for backends that render no template. Admission, th
 action and the decision record are unchanged.
 
 **Tests:** `tests/unit/executor/test_call_log_fields.py`.
+
+### 2026-11-10 — The guidance call names its DECIDE node (decision 0017)
+`GuidanceContext` gains `current_node`, the DECIDE node being advised. The path holds that
+node only after it decides, so the context could not name it before. The executor sets it;
+the guidance template shows it. `PROCEED` is exported for the controller's template, which
+gives proceed one fixed description.
+
+**Tests:** `tests/unit/executor/test_decide.py`.

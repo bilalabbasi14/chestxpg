@@ -441,3 +441,22 @@ the "Vocab v0.2" consequences above, the `n/a` lists and the sided phrase (not e
 done; device subtypes are unchanged (spec §20 #38).
 
 **Tests:** `tests/integration/test_vocab_v0_2.py`.
+
+### 2026-11-10 — Replies and requests for the template library (decision 0017)
+- **QUALITY_CHECK:**
+  - **Reply field:** `affected_regions`, not `flags`. It holds the coverage regions image
+    quality limits and is still stored as `Quality.flags`.
+  - **Schema:** generated with the vocabulary's regions and the draft value lists
+    (`DRAFT(spec§3.2)`, T1). A value off the list is still stored as a string.
+- **Writer:**
+  - **Request:** it carries the planned sentences (`plan_report`), whose order and grouping
+    the writer chooses (T2), and its reply schema, generated from `ReportSentence`.
+  - **Unchanged:** its evidence and the traceability rule.
+- **Verifier and final-check reviews:** each request carries a reply schema generated next
+  to its parser.
+- **The final check's reply:** `{"contradiction", "sentence_indices", "reason"}`, not a
+  `contradictions` list. Only a true or false `contradiction` parses, and true flags the
+  report as the non-empty list did. The scripted text LLM's default reply has the new shape.
+
+**Tests:** `tests/unit/executor/runners/test_assess.py`, `test_writer.py`, `test_verify.py`,
+`test_final.py`.

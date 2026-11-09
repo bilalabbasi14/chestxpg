@@ -1,7 +1,8 @@
 """The text-model backends (spec v0.7 §2, §4.3, §5.4, §5.5; decision 0016) behind the existing
 protocols: guidance, controller, and the text LLM of the report writer and the verifier and
 final-check reviews. Each is given the engine of its role's model; several roles may share one
-engine. Text models never see an image (I3).
+engine. Text models never see an image (I3). The text LLM names entries and regions with the
+vocabulary's display names (decision 0017).
 """
 
 from collections.abc import Mapping, Sequence
@@ -20,6 +21,7 @@ from chestxpg.models.engine import Engine
 from chestxpg.models.fields import controller_fields, guidance_fields, text_fields
 from chestxpg.models.parsing import parse_controller, parse_json_object
 from chestxpg.models.templates import TemplateSet
+from chestxpg.vocab.vocabulary import Vocabulary
 
 NO_IMAGES: tuple[()] = ()
 
@@ -27,16 +29,17 @@ NO_IMAGES: tuple[()] = ()
 class ModelTextLLM:
     """One role's text LLM: the raw reply and the first JSON object in it."""
 
-    def __init__(self, engine: Engine, templates: TemplateSet) -> None:
+    def __init__(self, engine: Engine, templates: TemplateSet, vocabulary: Vocabulary) -> None:
         self.engine = engine
         self.templates = templates
+        self.vocabulary = vocabulary
 
     def generate(self, request: TextLLMRequest) -> TextLLMResponse:
         generation, meta = run_call(
             self.engine,
             self.templates,
             request.template_id,
-            text_fields(request),
+            text_fields(request, self.vocabulary, self.templates),
             NO_IMAGES,
             request.decoding,
         )
@@ -70,7 +73,7 @@ class ModelGuidance:
             self.engine,
             self.templates,
             context.template_id,
-            guidance_fields(context),
+            guidance_fields(context, self.templates),
             NO_IMAGES,
             context.decoding,
         )
@@ -89,7 +92,7 @@ class ModelController:
             self.engine,
             self.templates,
             context.template_id,
-            controller_fields(context, admissible),
+            controller_fields(context, admissible, self.templates),
             NO_IMAGES,
             context.decoding,
         )

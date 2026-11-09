@@ -1,6 +1,7 @@
-"""The generation engine the backends drive (decision 0016): one loaded model that turns a
-prompt and images into text. The real engine (`_hf`) runs transformers; tests use a fake. The
-backends own templates, parsing and call metadata; the engine owns the model and the timing.
+"""The generation engine the backends drive (decisions 0016, 0017): one loaded model that turns
+a prompt (a user part, and a system part when the template has one) and images into text. The
+real engine (`_hf`) runs transformers; tests use a fake. The backends own templates, parsing
+and call metadata; the engine owns the model and the timing.
 """
 
 from collections.abc import Sequence
@@ -38,6 +39,7 @@ class Engine(Protocol):
         prompt: str,
         images: Sequence[Any],
         *,
+        system: str | None = None,
         max_new_tokens: int,
         temperature: float,
         seed: int | None,

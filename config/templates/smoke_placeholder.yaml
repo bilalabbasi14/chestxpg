@@ -1,74 +1,89 @@
-# SMOKE-TEST PLACEHOLDER TEMPLATES. NOT FOR EXPERIMENTS (decision 0016).
+# SMOKE-TEST PLACEHOLDER TEMPLATES. NOT FOR EXPERIMENTS (decisions 0016, 0017).
 #
 # Minimal prompts so that scripts/smoke_test_models.py can exercise real models end to end:
 # that they load, answer in the expected shape often enough, and how long calls take. They
 # were not written or tested on PILOT data (spec §3.2, §9.4), and no result may come from
 # them. `status: placeholder` makes load_template_set refuse this file unless the caller
-# passes allow_placeholder=True, which only the smoke-test script does.
+# passes allow_placeholder=True, which only the smoke-test script does. The draft set is
+# config/templates/templates_v0.1.yaml.
 #
 # Placeholders in braces are the request's fields (src/chestxpg/models/fields.py); a literal
-# brace is written twice. Keys ending in * cover every template ID with that prefix.
-id: smoke-placeholder-v0
+# brace is written twice. A * in a key matches any text; a stricter retry is its base
+# template after the strict_retry fragment.
+id: smoke-placeholder-v1
 status: placeholder
+
+fragments:
+  strict_retry: "[SMOKE TEST PLACEHOLDER, STRICT RETRY] Your previous reply could not be read."
+  quality_note: "Quality may limit: {flagged_region_displays}."
+  concept_line: "{concept_id} ({concept_display})"
+  yes_no_question: "{concept_id} ({concept_display})?"
+  region_heading: "[{region_id}]"
+  region_line: "{region_id} ({region_display})"
+  hop_heading: "hop {hop}:"
+  no_transitions: "none"
+  no_advice: "none"
+  proceed_action: "proceed"
+  numbered_sentence: "{number}. {text}"
+
+parameters:
+  report_region_order:
+    - airway_mediastinum
+    - lung_right
+    - lung_left
+    - pleura
+    - heart
+    - bones_soft_tissue
+    - devices
+
+tools:
+  second_read_v1: classifier
+
 templates:
   quality_v1: >-
     [SMOKE TEST PLACEHOLDER] This is a frontal chest radiograph. Describe its technical
-    quality. Reply with one JSON object with the string fields projection, rotation,
-    inspiration and penetration, and a list "flags" of the regions whose assessment the image
-    quality affects, chosen from the regions named in this schema: {output_schema}
+    quality. Reply with one JSON object with projection, rotation, inspiration and
+    penetration, and a list "affected_regions" of the regions whose assessment the image
+    quality affects, from: {region_list}. Schema: {output_schema}
 
   "assess_region:*": >-
-    [SMOKE TEST PLACEHOLDER] Image input: {image_input}. Assess only these concepts:
-    {finding_concepts}. Answer yes or no for each of: {yes_no_concepts}. Reply with one JSON
+    [SMOKE TEST PLACEHOLDER] Region: {region_displays}. {quality_note} Assess only these
+    concepts: {finding_concepts}. Answer each of: {yes_no_questions}. Reply with one JSON
     object that follows this JSON schema exactly, and nothing else: {output_schema}
 
-  "assess_region:*:strict": >-
-    [SMOKE TEST PLACEHOLDER, STRICT RETRY] Your previous reply could not be read. Image input:
-    {image_input}. Concepts: {finding_concepts}. Yes/no questions: {yes_no_concepts}. Reply
-    with exactly one JSON object valid against this schema, with no other text:
-    {output_schema}
-
   "zoom:*": >-
-    [SMOKE TEST PLACEHOLDER] Image input: {image_input}. Answer about this one concept only:
-    {finding_concepts}. Reply with one JSON object with "assertion" (one of
-    present_definite, present_probable, indeterminate, absent) and "side" (right, left,
-    bilateral, midline or n/a). Schema: {output_schema}
+    [SMOKE TEST PLACEHOLDER] The patient's {crop_side} side only. Answer about this one
+    concept only: {concept_id} ({concept_display}). Reply with one JSON object with
+    "assertion" and, if present, "side". Schema: {output_schema}
 
   "probe:*": >-
-    [SMOKE TEST PLACEHOLDER] Answer about this one concept only: {finding_concepts}. Reply
-    with one JSON object with "assertion" (one of present_definite, present_probable,
-    indeterminate, absent) and "side". Schema: {output_schema}
-
-  second_read_v1: >-
-    [SMOKE TEST PLACEHOLDER] Unused: the second read is a classifier, not a prompted model.
+    [SMOKE TEST PLACEHOLDER] Answer about this one concept only: {concept_id}
+    ({concept_display}). Reply with one JSON object with "assertion" and, if present,
+    "side". Schema: {output_schema}
 
   guidance_v1: >-
     [SMOKE TEST PLACEHOLDER] You advise a step-by-step chest radiograph reading procedure.
-    State: {state_summary}. Recent steps: {recent_steps}. Next steps by hop: {subgraph_hops}.
-    Tools: {tool_descriptions}. Give one or two sentences of procedural advice, without
-    stating any finding, then a last line "Suggested action: <step id or none>".
+    Step: {current_node}. State: {state_summary}. Recent steps: {recent_steps}. Next steps
+    by hop: {subgraph_text}. Give one or two sentences of procedural advice, without stating
+    any finding, then a last line "Suggested action: <step id or none>".
 
   controller_v1: >-
     [SMOKE TEST PLACEHOLDER] State: {state_summary}. Advice: {advice}. Calls remaining:
-    {calls_remaining}. Choose exactly one action from {admissible}. Reply with one JSON object
-    with the fields "action" and "reason" (one line).
+    {calls_available}. Choose exactly one action from: {admissible_actions}. Reply with one
+    JSON object: {output_schema}
 
   report_writer_v1: >-
-    [SMOKE TEST PLACEHOLDER] Write the findings report from these evidence entries only:
-    {evidence}. Regions not assessed: {not_assessed_regions}. Reply with one JSON object with
-    a list "sentences"; each sentence has "text", "entry_ids" (the entries it states),
-    "kind" and "region".
+    [SMOKE TEST PLACEHOLDER] Order these sentences: {planned_sentences}. Region order:
+    {region_order_displays}. Reply with one JSON object: {output_schema}
 
   "verifier:*": >-
-    [SMOKE TEST PLACEHOLDER] Review these evidence entries for inconsistencies: {evidence}.
-    Quality flags: {quality_flags}. Reply with one JSON object with a list "flags"; each flag
-    has "entry_ids" and "reason". An empty list if there are none.
+    [SMOKE TEST PLACEHOLDER] Review these evidence entries for inconsistencies:
+    {evidence_table}. Reply with one JSON object: {output_schema}
 
   "final_check:*": >-
-    [SMOKE TEST PLACEHOLDER] Report: {report}. Evidence: {evidence}. Regions not assessed:
-    {not_assessed_regions}. Reply with one JSON object with a list "contradictions" of
-    sentence texts that contradict each other or the evidence; an empty list if none.
+    [SMOKE TEST PLACEHOLDER] Do these sentences contradict each other? {numbered_sentences}.
+    Reply with one JSON object: {output_schema}
 
-  "single_pass:*": >-
+  arm_a_findings_v1: >-
     [SMOKE TEST PLACEHOLDER] Write the FINDINGS section of a radiology report for this
     frontal chest radiograph. Plain text only.

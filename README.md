@@ -242,7 +242,10 @@ from the full image in one free-text call), then prints the parse failures per n
 per study, the seconds per call and the peak GPU memory. It prints report text only with
 `--show-output`. By default it uses `config/templates/smoke_placeholder.yaml`, **placeholder
 prompts for smoke tests only**: they are refused everywhere else and give no results. The real
-templates are written on PILOT. Real-model tests: `uv run pytest --gpu
+templates are written on PILOT. Its runs use the `SMOKE` split, allowed only in a manifest
+marked `smoke_test: true`: the measures (`python -m chestxpg.tracing summarize`) and the report
+export (`export_reports.py`) refuse them unless given `--allow-smoke`, and the reviewer app
+lists them without measures. Real-model tests: `uv run pytest --gpu
 tests/integration/test_real_models.py` with `CHESTXPG_MODELS_CONFIG` set.
 
 ## Reviewer API

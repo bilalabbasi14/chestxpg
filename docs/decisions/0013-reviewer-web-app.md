@@ -341,3 +341,10 @@ now also hold the measures added by decision 0011's amendments of 2026-10-28:
 
 **Tests:** `webapp/src/run/measures.test.ts` places every field of the regenerated API
 schema in its group.
+
+### 2026-11-10 — Smoke-test runs are listed, not measured
+The API never asks for a smoke-test run's measures (split SMOKE; decisions 0011 and 0016
+amendments). The run list shows such a run with its manifest fields and an `error` saying it is
+not measured; `GET /api/v1/runs/{run}` answers 409; its studies and steps are served as for any
+run. The schema change is the new `Split` value and `MeasureSummary.smoke_test`; the OpenAPI
+export, the generated types and the fixtures are regenerated.

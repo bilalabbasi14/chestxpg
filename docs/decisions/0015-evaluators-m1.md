@@ -329,3 +329,10 @@ resolves each on its own, and they install into separate environments
 imports the model backends, nor the reverse; an integrity test checks both directions.
 
 **Tests:** `tests/integration/test_export_single_pass.py`, `tests/unit/models/test_loaders.py`.
+
+### 2026-11-10 — Smoke-test runs are exported only on request
+The report export refuses a run on the SMOKE split (decision 0016 amendment), graph or arm A,
+unless `allow_smoke=True` (`export_reports.py --allow-smoke`); the header's source then holds
+`smoke_test: true`, and every other export's holds `smoke_test: false`.
+
+**Tests:** `tests/integration/test_export_smoke.py`.

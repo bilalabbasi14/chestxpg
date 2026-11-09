@@ -1,30 +1,46 @@
-"""Prompt template sets (spec v0.7 §3.2, §9.4, §12.3; decision 0016). Prompt text lives in a
-template-set file, never in code; a backend renders the template named by the request's ID
-with fields taken from that request only. The placeholder set for smoke tests is refused
-unless a caller explicitly allows it, so it can never reach an experiment."""
+"""Prompt template sets (spec v0.7 §3.2, §9.4, §12.3; decisions 0016, 0017). Prompt text lives
+in a template-set file, never in code. A template has a system and a user part; shared
+fragments are inserted by name (`{@name}`); a stricter retry `<id>:strict` is its base
+template with the `strict_retry` fragment before the user part; a tool ID (the second read)
+has no prompt. The placeholder set for smoke tests is refused unless a caller explicitly
+allows it, so it can never reach an experiment."""
 
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-from chestxpg.backends.types import DecodingParams, VLMRequest
 from chestxpg.models import TemplateError, load_template_set
-from chestxpg.models.fields import vlm_fields
-from chestxpg.validation import DEFAULT_TEMPLATE_MANIFEST, load_template_ids
+from chestxpg.validation import (
+    DEFAULT_ARM_TEMPLATE_MANIFEST,
+    DEFAULT_TEMPLATE_MANIFEST,
+    load_arm_template_ids,
+    load_template_ids,
+)
 from tests.conftest import REPO_ROOT
 
 PLACEHOLDER_SET = REPO_ROOT / "config" / "templates" / "smoke_placeholder.yaml"
 
 
-def template_file(path: Path, templates: dict[str, str], status: str = "draft") -> Path:
-    path.write_text(
-        yaml.safe_dump({"id": "fixture-set", "status": status, "templates": templates}),
-        encoding="utf-8",
-    )
+def template_file(
+    path: Path, templates: dict[str, Any], status: str = "draft", **sections: Any
+) -> Path:
+    content = {"id": "fixture-set", "status": status, "templates": templates, **sections}
+    path.write_text(yaml.safe_dump(content), encoding="utf-8")
     return path
+
+
+def _hash(system: str | None, user: str) -> str:
+    parts = json.dumps({"system": system, "user": user}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(parts.encode("utf-8")).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# the placeholder set
+# ---------------------------------------------------------------------------
 
 
 def test_the_placeholder_set_is_refused_by_default() -> None:
@@ -40,13 +56,18 @@ def test_the_placeholder_set_loads_when_a_smoke_test_allows_it() -> None:
 
 
 def test_the_placeholder_set_covers_every_template_the_seed_and_arm_a_use() -> None:
-    from chestxpg.arms import ARM_A_TEMPLATE_ID
-
     templates = load_template_set(PLACEHOLDER_SET, allow_placeholder=True)
-    manifest = sorted(load_template_ids(REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST))
+    graph_ids = load_template_ids(REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST)
+    arm_ids = load_arm_template_ids(REPO_ROOT / DEFAULT_ARM_TEMPLATE_MANIFEST)
 
-    for template_id in [*manifest, ARM_A_TEMPLATE_ID]:
-        templates.template(template_id)  # raises if not covered
+    for template_id in sorted(graph_ids | arm_ids.active):
+        if not templates.is_tool(template_id):
+            templates.template(template_id)  # raises if not covered
+
+
+# ---------------------------------------------------------------------------
+# finding a template
+# ---------------------------------------------------------------------------
 
 
 def test_an_exact_id_wins_over_a_family_pattern(tmp_path: Path) -> None:
@@ -54,20 +75,32 @@ def test_an_exact_id_wins_over_a_family_pattern(tmp_path: Path) -> None:
         template_file(tmp_path / "t.yaml", {"zoom:*": "family", "zoom:PNEUMOTHORAX": "exact"})
     )
 
-    assert templates.template("zoom:PNEUMOTHORAX").text == "exact"
-    assert templates.template("zoom:PLEURAL_EFFUSION").text == "family"
+    assert templates.template("zoom:PNEUMOTHORAX").user == "exact"
+    assert templates.template("zoom:PLEURAL_EFFUSION").user == "family"
 
 
 def test_the_longest_matching_pattern_wins(tmp_path: Path) -> None:
     templates = load_template_set(
         template_file(
             tmp_path / "t.yaml",
-            {"assess_region:*": "any", "assess_region:*:strict": "strict"},
+            {"assess_region:*": "any", "assess_region:*:crop_*": "crop"},
         )
     )
 
-    assert templates.template("assess_region:heart:strict").text == "strict"
-    assert templates.template("assess_region:heart").text == "any"
+    assert templates.template("assess_region:lung_left:crop_left").user == "crop"
+    assert templates.template("assess_region:heart").user == "any"
+
+
+def test_a_pattern_may_hold_several_wildcards(tmp_path: Path) -> None:
+    templates = load_template_set(
+        template_file(
+            tmp_path / "t.yaml", {"assess_region:*": "one", "assess_region:*+*": "merged"}
+        )
+    )
+
+    assert templates.template("assess_region:lung_right+lung_left").user == "merged"
+    assert templates.template("assess_region:pleura+lung_right+lung_left").user == "merged"
+    assert templates.template("assess_region:pleura").user == "one"
 
 
 def test_an_id_no_template_covers_is_an_error(tmp_path: Path) -> None:
@@ -77,63 +110,155 @@ def test_an_id_no_template_covers_is_an_error(tmp_path: Path) -> None:
         templates.template("quality_v1")
 
 
-def test_a_template_is_hashed_over_its_text(tmp_path: Path) -> None:
-    templates = load_template_set(
-        template_file(tmp_path / "t.yaml", {"quality_v1": "Q {quality_flags}"})
-    )
-
-    assert (
-        templates.template("quality_v1").sha256 == hashlib.sha256(b"Q {quality_flags}").hexdigest()
-    )
+# ---------------------------------------------------------------------------
+# parts, fragments, the stricter retry, tools and parameters
+# ---------------------------------------------------------------------------
 
 
-def _request(**changes: Any) -> VLMRequest:
-    fields: dict[str, Any] = {
-        "call_id": "c1",
-        "template_id": "assess_region:heart",
-        "image_ref": "f" * 64,
-        "finding_concepts": ["CARDIOMEGALY", "OTHER"],
-        "yes_no_concepts": ["CARDIOMEGALY"],
-        "output_schema_id": "region_findings_v2:heart",
-        "output_schema": {"type": "object"},
-        "quality_flags": ["heart"],
-        "decoding": DecodingParams(temperature=0),
-    }
-    return VLMRequest(**(fields | changes))
-
-
-def test_a_template_is_rendered_from_the_request_s_fields(tmp_path: Path) -> None:
+def test_a_template_has_a_system_and_a_user_part(tmp_path: Path) -> None:
     templates = load_template_set(
         template_file(
             tmp_path / "t.yaml",
-            {
-                "assess_region:*": (
-                    "Input {image_input}. Ask {finding_concepts}; yes/no {yes_no_concepts}."
-                )
-            },
+            {"quality_v1": {"system": "You review.", "user": "Q {region_list}"}, "zoom:*": "Z"},
         )
     )
 
-    rendered = templates.render("assess_region:heart", vlm_fields(_request()))
-
-    assert (
-        rendered.text == 'Input full_image. Ask ["CARDIOMEGALY", "OTHER"]; yes/no ["CARDIOMEGALY"].'
+    quality = templates.template("quality_v1")
+    assert (quality.system, quality.user, quality.fields) == (
+        "You review.",
+        "Q {region_list}",
+        frozenset({"region_list"}),
     )
+    assert templates.template("zoom:X").system is None  # a string is the user part alone
+
+
+def test_a_template_is_hashed_over_both_parts(tmp_path: Path) -> None:
+    templates = load_template_set(
+        template_file(tmp_path / "t.yaml", {"quality_v1": {"system": "S", "user": "Q"}, "z": "Z"})
+    )
+
+    assert templates.template("quality_v1").sha256 == _hash("S", "Q")
+    assert templates.template("z").sha256 == _hash(None, "Z")
+
+
+def test_fragments_are_inserted_by_name(tmp_path: Path) -> None:
+    templates = load_template_set(
+        template_file(
+            tmp_path / "t.yaml",
+            {"zoom:*": {"system": "{@role}", "user": "Ask.\n{@codes}\nSchema: {output_schema}"}},
+            fragments={"role": "You read images.", "codes": "Codes: {concept_id}."},
+        )
+    )
+
+    zoom = templates.template("zoom:X")
+    assert zoom.system == "You read images."
+    assert zoom.user == "Ask.\nCodes: {concept_id}.\nSchema: {output_schema}"
+    assert zoom.fields == frozenset({"concept_id", "output_schema"})
+
+
+def test_an_unknown_fragment_is_an_error(tmp_path: Path) -> None:
+    path = template_file(tmp_path / "t.yaml", {"zoom:*": "{@missing}"}, fragments={"a": "b"})
+
+    with pytest.raises(TemplateError, match="missing"):
+        load_template_set(path)
+
+
+def test_a_fragment_cannot_insert_another_fragment(tmp_path: Path) -> None:
+    path = template_file(tmp_path / "t.yaml", {"z": "{@a}"}, fragments={"a": "{@b}", "b": "c"})
+
+    with pytest.raises(TemplateError, match="fragment"):
+        load_template_set(path)
+
+
+def test_a_fragment_is_rendered_with_its_fields(tmp_path: Path) -> None:
+    templates = load_template_set(
+        template_file(tmp_path / "t.yaml", {"z": "Z"}, fragments={"line": "{a}: {b}"})
+    )
+
+    assert templates.fragment("line", {"a": "X", "b": "Y"}) == "X: Y"
+    with pytest.raises(TemplateError, match="nope"):
+        templates.fragment("nope")
+    with pytest.raises(TemplateError, match="b"):
+        templates.fragment("line", {"a": "X"})
+
+
+def test_a_strict_retry_is_its_base_template_after_the_strict_fragment(tmp_path: Path) -> None:
+    """§2.4 of the template design: the base text, with the strict block before the user
+    part, for every ASSESS_REGION ID; the previous reply is not shown."""
+    templates = load_template_set(
+        template_file(
+            tmp_path / "t.yaml",
+            {"assess_region:*": {"system": "S", "user": "Read {region_display}."}},
+            fragments={"strict_retry": "Reply with JSON only."},
+        )
+    )
+
+    strict = templates.template("assess_region:heart:strict")
+    assert strict.system == "S"
+    assert strict.user == "Reply with JSON only.\n\nRead {region_display}."
+    assert strict.sha256 == _hash("S", strict.user)
+
+
+def test_a_strict_template_of_its_own_wins(tmp_path: Path) -> None:
+    templates = load_template_set(
+        template_file(
+            tmp_path / "t.yaml",
+            {"assess_region:*": "base", "assess_region:*:strict": "own strict"},
+            fragments={"strict_retry": "S"},
+        )
+    )
+
+    assert templates.template("assess_region:heart:strict").user == "own strict"
+
+
+def test_a_strict_retry_without_the_strict_fragment_is_an_error(tmp_path: Path) -> None:
+    templates = load_template_set(template_file(tmp_path / "t.yaml", {"assess_region:*": "b"}))
+
+    with pytest.raises(TemplateError, match="strict_retry"):
+        templates.template("assess_region:heart:strict")
+
+
+def test_a_tool_has_no_prompt(tmp_path: Path) -> None:
+    """§10 of the template design: second_read_v1 names the classifier, not a prompt."""
+    templates = load_template_set(
+        template_file(tmp_path / "t.yaml", {"z": "Z"}, tools={"second_read_v1": "classifier"})
+    )
+
+    assert templates.is_tool("second_read_v1")
+    assert templates.tools == {"second_read_v1": "classifier"}
+    with pytest.raises(TemplateError, match="tool"):
+        templates.template("second_read_v1")
+
+
+def test_a_parameter_is_a_list_of_ids(tmp_path: Path) -> None:
+    templates = load_template_set(
+        template_file(tmp_path / "t.yaml", {"z": "Z"}, parameters={"order": ["a", "b"]})
+    )
+
+    assert templates.parameter("order") == ["a", "b"]
+    with pytest.raises(TemplateError, match="missing"):
+        templates.parameter("missing")
+
+
+# ---------------------------------------------------------------------------
+# rendering
+# ---------------------------------------------------------------------------
+
+
+def test_a_template_is_rendered_from_the_fields_given(tmp_path: Path) -> None:
+    templates = load_template_set(
+        template_file(
+            tmp_path / "t.yaml",
+            {"assess_region:*": {"system": "S", "user": "Ask {finding_concepts}; {other}."}},
+        )
+    )
+
+    rendered = templates.render(
+        "assess_region:heart", {"finding_concepts": "A, B", "other": "x", "unused": "y"}
+    )
+
+    assert (rendered.system, rendered.user) == ("S", "Ask A, B; x.")
     assert rendered.template_sha256 == templates.template("assess_region:heart").sha256
-
-
-def test_the_request_s_fields_are_all_a_template_can_use() -> None:
-    """§4.2: a model sees only what the request carries; the call and image IDs are not
-    content."""
-    assert set(vlm_fields(_request(crop="crop:left"))) == {
-        "image_input",
-        "finding_concepts",
-        "yes_no_concepts",
-        "output_schema_id",
-        "output_schema",
-        "quality_flags",
-    }
-    assert vlm_fields(_request(crop="crop:left"))["image_input"] == "crop:left"
 
 
 def test_a_field_the_request_does_not_give_is_an_error(tmp_path: Path) -> None:
@@ -142,7 +267,17 @@ def test_a_field_the_request_does_not_give_is_an_error(tmp_path: Path) -> None:
     )
 
     with pytest.raises(TemplateError, match="reference"):
-        templates.render("assess_region:heart", vlm_fields(_request()))
+        templates.render("assess_region:heart", {"finding_concepts": "A"})
+
+
+def test_an_empty_field_leaves_no_run_of_blank_lines(tmp_path: Path) -> None:
+    """An optional block (the quality note) that is empty leaves one paragraph break."""
+    templates = load_template_set(
+        template_file(tmp_path / "t.yaml", {"z": "First.\n\n{note}\n\nSecond."})
+    )
+
+    assert templates.render("z", {"note": ""}).user == "First.\n\nSecond."
+    assert templates.render("z", {"note": "Note."}).user == "First.\n\nNote.\n\nSecond."
 
 
 @pytest.mark.parametrize(
@@ -151,8 +286,13 @@ def test_a_field_the_request_does_not_give_is_an_error(tmp_path: Path) -> None:
         ({"id": "x", "status": "final", "templates": {"a": "b"}}, "status"),
         ({"id": "x", "status": "draft", "templates": {}}, "templates"),
         ({"id": "x", "status": "draft", "templates": {"a": 7}}, "templates"),
+        ({"id": "x", "status": "draft", "templates": {"a": {"system": "s"}}}, "user"),
+        ({"id": "x", "status": "draft", "templates": {"a": {"user": "u", "x": "y"}}}, "a"),
         ({"status": "draft", "templates": {"a": "b"}}, "id"),
         ({"id": "x", "status": "draft", "templates": {"a": "unclosed {field"}}, "a"),
+        ({"id": "x", "status": "draft", "templates": {"a": "b"}, "fragments": {"f": 3}}, "f"),
+        ({"id": "x", "status": "draft", "templates": {"a": "b"}, "parameters": {"p": "x"}}, "p"),
+        ({"id": "x", "status": "draft", "templates": {"a": "b"}, "tools": {"a": "c"}}, "a"),
     ],
 )
 def test_an_unusable_template_set_is_refused(

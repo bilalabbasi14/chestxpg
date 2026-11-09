@@ -40,6 +40,12 @@ def _with_report(state: State, *sentences: ReportSentence) -> State:
     return state
 
 
+def review(flagged: bool, indices: list[int] | None = None) -> dict:
+    """An LLM contradiction review (decision 0017, item 4)."""
+    found = indices if indices is not None else ([1] if flagged else [])
+    return {"contradiction": flagged, "sentence_indices": found, "reason": "x" if flagged else ""}
+
+
 def _check(
     vocab: Vocabulary,
     graph: Graph,
@@ -47,12 +53,12 @@ def _check(
     variant: str = "F1_full",
     *,
     writer: list | None = None,
-    contradictions: list | None = None,
+    flagged: bool = False,
 ) -> tuple[Ran, ScriptedTextLLM]:
     llm = ScriptedTextLLM(
         {
             TextLLMRole.REPORT_WRITER: writer or [plan_writer(vocab)],  # writes the plan
-            TextLLMRole.FINAL_CHECK: [{"contradictions": contradictions or []}],
+            TextLLMRole.FINAL_CHECK: [review(flagged)],
         }
     )
     node = FinalCheckNode(id="final", type=NodeType.FINAL_CHECK, variant=variant)
@@ -327,7 +333,7 @@ def test_f2_keeps_a_report_only_the_llm_review_flags(vocab: Vocabulary, graph: G
     """As in F1 (V7-6): a regeneration could not clear an LLM-only flag."""
     state = _normal()
     plan = plan_report(state, vocab)
-    ran, llm = _check(vocab, graph, _with_report(state, *plan), "F2", contradictions=["x"])
+    ran, llm = _check(vocab, graph, _with_report(state, *plan), "F2", flagged=True)
 
     assert _texts(ran) == [x.text for x in plan]
     assert ran.codes == ["contradiction_unresolved"]
@@ -376,7 +382,7 @@ def test_template_report_gets_the_code_checks_only(vocab: Vocabulary, graph: Gra
     checks only, no LLM review, no regeneration; a failing check keeps it and is logged."""
     state = TemplateWriter(vocab).write(_side_inconsistent())
     plan = [s.text for s in plan_report(state, vocab)]
-    ran, llm = _check(vocab, graph, state, contradictions=[{"sentences": [0]}])
+    ran, llm = _check(vocab, graph, state, flagged=True)
 
     assert llm.requests == []
     assert _texts(ran) == plan
@@ -417,7 +423,7 @@ def test_llm_contradiction_that_regeneration_cannot_clear(vocab: Vocabulary, gra
         graph,
         state,
         "F4_two_regenerations",
-        contradictions=[{"sentences": [0], "reason": "suspicious"}],
+        flagged=True,
     )
 
     assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1  # stopped at the identical version
@@ -475,3 +481,64 @@ def test_joining_when_both_sides_are_written_is_untraced(vocab: Vocabulary, grap
         "There is left air leak.",
         "There is air leak.",
     ]
+
+
+# ---------------------------------------------------------------------------
+# the LLM review's reply (decision 0017, items 4 and 9)
+# ---------------------------------------------------------------------------
+
+
+def _review(vocab: Vocabulary, graph: Graph, reply: object) -> tuple[Ran, ScriptedTextLLM]:
+    state = _normal()
+    state = _with_report(state, *plan_report(state, vocab))
+    llm = ScriptedTextLLM(
+        {TextLLMRole.REPORT_WRITER: [plan_writer(vocab)], TextLLMRole.FINAL_CHECK: [reply]}
+    )
+    node = FinalCheckNode(id="final", type=NodeType.FINAL_CHECK, variant="F2")
+    return run_node(vocab, graph, node, state, make_backends(text_llm=llm)), llm
+
+
+def test_the_review_request_carries_its_generated_schema(vocab: Vocabulary, graph: Graph) -> None:
+    from jsonschema import Draft202012Validator
+
+    from chestxpg.executor.runners._final import FINAL_CHECK_SCHEMA
+
+    _, llm = _review(vocab, graph, review(False))
+
+    (request,) = llm.calls(TextLLMRole.FINAL_CHECK)
+    assert request.output_schema == FINAL_CHECK_SCHEMA
+    assert set(FINAL_CHECK_SCHEMA["properties"]) == {"contradiction", "sentence_indices", "reason"}
+    Draft202012Validator(FINAL_CHECK_SCHEMA).validate(review(True, [1, 2]))
+
+
+def test_a_review_that_finds_no_contradiction_passes(vocab: Vocabulary, graph: Graph) -> None:
+    ran, _ = _review(vocab, graph, review(False))
+
+    assert ran.failures == []
+    assert ran.state.report.final_check.contradiction is True  # type: ignore[union-attr]
+    assert [c.parsed_output for c in ran.ctx.calls] == [review(False)]
+
+
+def test_a_review_that_finds_one_flags_the_report(vocab: Vocabulary, graph: Graph) -> None:
+    ran, _ = _review(vocab, graph, review(True, [2]))
+
+    assert ran.codes == ["contradiction_unresolved"]
+    assert ran.state.report.final_check.contradiction is False  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"contradictions": ["x"]},  # the earlier shape
+        {"contradiction": "yes", "sentence_indices": [], "reason": ""},
+        {"sentence_indices": [1]},
+    ],
+)
+def test_a_review_without_a_true_or_false_is_unparsed_and_flags_nothing(
+    vocab: Vocabulary, graph: Graph, reply: dict
+) -> None:
+    ran, _ = _review(vocab, graph, reply)
+
+    assert ran.codes == []
+    assert ran.state.report.final_check.contradiction is True  # type: ignore[union-attr]
+    assert [c.status for c in ran.ctx.calls] == ["parse_fail"]

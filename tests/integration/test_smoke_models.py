@@ -56,6 +56,13 @@ class Setup:
         roles = {role.value: "vlm" for role in TextRole}
         self.config.write_text(yaml.safe_dump({"vlm": vlm, "roles": roles}), encoding="utf-8")
         self.unparsable: frozenset[str] = frozenset()
+        self.given: dict[str, Any] = {}
+
+    def factory(
+        self, config: Any, templates: Any, images: Any, vocabulary: Any
+    ) -> ScriptedSmokeBackends:
+        self.given = {"templates": templates, "vocabulary": vocabulary}
+        return ScriptedSmokeBackends(VOCAB, unparsable=self.unparsable)
 
     def args(self, out: Path, *extra: str) -> list[str]:
         return [
@@ -72,9 +79,7 @@ class Setup:
         script = _script()
         script.REPO_ROOT = self.repo
         if stubs:
-            script.BACKEND_FACTORY = lambda config, templates, images: ScriptedSmokeBackends(
-                VOCAB, unparsable=self.unparsable
-            )
+            script.BACKEND_FACTORY = self.factory
         code: int = script.main(args)
         return code
 
@@ -175,7 +180,7 @@ def test_shown_text_the_console_cannot_encode_is_escaped(
     script = _script()
     script.REPO_ROOT = setup.repo
 
-    def factory(config: Any, templates: Any, images: Any) -> ScriptedSmokeBackends:
+    def factory(config: Any, templates: Any, images: Any, vocabulary: Any) -> ScriptedSmokeBackends:
         backends = ScriptedSmokeBackends(VOCAB)
         backends.free_text = ScriptedFreeTextVLM(["Lungs clear → 中"])
         return backends
@@ -227,6 +232,26 @@ def test_the_placeholder_templates_are_the_default(setup: Setup) -> None:
     script = _script()
 
     assert script.DEFAULT_TEMPLATES == REPO_ROOT / "config" / "templates" / "smoke_placeholder.yaml"
+
+
+def test_the_draft_template_set_can_be_chosen(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Decision 0017 item 13: the placeholder set stays the default; the draft set is run
+    with --templates and is not refused as a placeholder."""
+    script = _script()
+    draft = script.DRAFT_TEMPLATES
+
+    assert draft == REPO_ROOT / "config" / "templates" / "templates_v0.1.yaml"
+    assert setup.main(setup.args(setup.tmp / "out", "--templates", str(draft))) == 0
+    assert setup.given["templates"].status == "draft"
+    assert "PLACEHOLDER" not in capsys.readouterr().out
+
+
+def test_the_backends_get_the_run_s_vocabulary(setup: Setup) -> None:
+    assert setup.main(setup.args(setup.tmp / "out")) == 0
+
+    assert setup.given["vocabulary"].sha256 == VOCAB.sha256
 
 
 def test_an_invalid_model_config_is_refused(

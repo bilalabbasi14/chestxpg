@@ -386,15 +386,19 @@ def test_agreeing_finding_and_answer_are_no_conflict(vocab: Vocabulary, graph: G
 
 
 # ---------------------------------------------------------------------------
-# QUALITY_CHECK (quality_v1 undefined; decision 0010 answer 5)
+# QUALITY_CHECK (decision 0010 answer 5; reply field and values: decision 0017, item 2)
 # ---------------------------------------------------------------------------
 
 
-def test_quality_check_stores_fields_and_region_flags(vocab: Vocabulary, graph: Graph) -> None:
+def test_quality_check_stores_fields_and_affected_regions(vocab: Vocabulary, graph: Graph) -> None:
     vlm = ScriptedVLM(
         {
             "quality_v1": [
-                {"projection": "AP", "rotation": "mild", "flags": ["pleura", "not_a_region"]}
+                {
+                    "projection": "AP",
+                    "rotation": "mild",
+                    "affected_regions": ["pleura", "not_a_region"],
+                }
             ]
         }
     )
@@ -402,8 +406,41 @@ def test_quality_check_stores_fields_and_region_flags(vocab: Vocabulary, graph: 
 
     assert ran.outcome is Outcome.OK
     assert (ran.state.quality.projection, ran.state.quality.rotation) == ("AP", "mild")
-    assert ran.state.quality.flags == ["pleura"]  # only coverage regions
+    assert ran.state.quality.flags == ["pleura"]  # only coverage regions, stored as flags
     assert ran.templates == ["quality_v1"]
+
+
+def test_the_old_flags_field_is_not_read(vocab: Vocabulary, graph: Graph) -> None:
+    vlm = ScriptedVLM({"quality_v1": [{"projection": "PA", "flags": ["pleura"]}]})
+    ran = run_node(vocab, graph, node_of(graph, "quality"), state_with(), make_backends(vlm=vlm))
+
+    assert ran.state.quality.flags == []
+
+
+def test_the_quality_schema_lists_the_values_and_the_vocabulary_s_regions(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    vlm = ScriptedVLM({"quality_v1": [{"affected_regions": []}]})
+    run_node(vocab, graph, node_of(graph, "quality"), state_with(), make_backends(vlm=vlm))
+
+    (request,) = vlm.requests
+    properties = request.output_schema["properties"]
+    assert properties["projection"]["enum"] == ["PA", "AP", "unknown"]
+    assert properties["rotation"]["enum"] == ["none", "mild", "marked", "unknown"]
+    assert properties["inspiration"]["enum"] == ["adequate", "low", "unknown"]
+    assert properties["penetration"]["enum"] == ["adequate", "under", "over", "unknown"]
+    assert properties["affected_regions"]["items"]["enum"] == vocab.region_ids()
+    assert set(request.output_schema["required"]) == set(properties)
+
+
+def test_a_quality_value_off_the_list_is_still_stored_as_a_string(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    """The values are a draft (T1); a reply is stored as given, as before."""
+    vlm = ScriptedVLM({"quality_v1": [{"projection": "lateral", "affected_regions": []}]})
+    ran = run_node(vocab, graph, node_of(graph, "quality"), state_with(), make_backends(vlm=vlm))
+
+    assert ran.state.quality.projection == "lateral"
 
 
 def test_unparsable_quality_check_changes_nothing(vocab: Vocabulary, graph: Graph) -> None:

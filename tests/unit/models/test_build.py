@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from chestxpg.backends.types import ClassifierRequest
+from chestxpg.backends.types import ClassifierRequest, TextLLMRole
 from chestxpg.models import (
     BackendsConfig,
     ImageStore,
@@ -16,6 +16,8 @@ from chestxpg.models import (
     build_backends,
     load_template_set,
 )
+from chestxpg.vocab import load_vocabulary
+from tests.conftest import FIXTURES_DIR
 from tests.fakes.engines import FakeEngine, template_set_file
 
 REVISION = "c" * 40
@@ -43,7 +45,8 @@ def _build(config: BackendsConfig, tmp_path: Path, images: ImageStore, *, gpu: b
         return FakeEngine(model, gpu=gpu)
 
     templates = load_template_set(template_set_file(tmp_path / "t.yaml"))
-    return build_backends(config, templates, images, load_engine=load_engine), loaded
+    vocabulary = load_vocabulary(FIXTURES_DIR / "vocab" / "validator.yaml")
+    return build_backends(config, templates, images, vocabulary, load_engine=load_engine), loaded
 
 
 def test_a_model_serving_every_role_is_loaded_once(tmp_path: Path, images: ImageStore) -> None:
@@ -70,7 +73,7 @@ def test_the_writer_verifier_and_final_check_can_use_different_models(
     tmp_path: Path, images: ImageStore
 ) -> None:
     """The text-LLM protocol serves three roles; each request is sent to its role's model."""
-    from chestxpg.backends.types import DecodingParams, TextLLMRequest, TextLLMRole
+    from chestxpg.backends.types import DecodingParams, TextLLMRequest
 
     backends, _ = _build(_config(report_writer="text"), tmp_path, images)
     writer = TextLLMRequest(
@@ -130,3 +133,13 @@ def test_the_executor_backends_are_the_model_backends(tmp_path: Path, images: Im
     assert executor_backends.vlm is backends.vlm
     assert executor_backends.guidance is backends.guidance
     assert executor_backends.text_llm is backends.text_llm
+
+
+def test_the_backends_render_with_the_vocabulary_they_are_given(
+    tmp_path: Path, images: ImageStore
+) -> None:
+    """Display names come from the run's vocabulary (decision 0017, item 5)."""
+    backends, _ = _build(_config(), tmp_path, images)
+
+    assert backends.vlm.vocabulary is backends.vocabulary
+    assert backends.text_llm.by_role[TextLLMRole.VERIFIER].vocabulary is backends.vocabulary

@@ -39,10 +39,11 @@ src/chestxpg/
   arms/         arm A, the single pass, and its graph-less run logs
   viz/          graph -> Markdown/Mermaid, trace overlay, structural diff
   webapi/       read-only reviewer API (FastAPI) over the registry, validator and run logs
-graphs/         graph registry (`_index.json`, one canonical JSON per graph) and the
-                template manifest (`templates.txt`)
+graphs/         graph registry (`_index.json`, one canonical JSON per graph), the template
+                manifest (`templates.txt`) and the arm template manifest (`arm_templates.txt`)
 config/         draft classifier label -> concept table; CheXbert's output heads; an example
-                model configuration; the smoke-test placeholder templates
+                model configuration; the draft prompt template set v0.1 and the smoke-test
+                placeholder templates
 scripts/        seed-graph builder, demo run, data preparation, report exports and scoring,
                 model smoke test, spec checksums
 webapp/         reviewer web app (React, TypeScript, Vite) over the reviewer API
@@ -241,8 +242,9 @@ It runs the seed graph (arm D, with a smoke-only call cap) and arm A (the single
 from the full image in one free-text call), then prints the parse failures per node, the calls
 per study, the seconds per call and the peak GPU memory. It prints report text only with
 `--show-output`. By default it uses `config/templates/smoke_placeholder.yaml`, **placeholder
-prompts for smoke tests only**: they are refused everywhere else and give no results. The real
-templates are written on PILOT. Its runs use the `SMOKE` split, allowed only in a manifest
+prompts for smoke tests only**: they are refused everywhere else and give no results.
+`--templates config/templates/templates_v0.1.yaml` runs the draft template set instead, whose
+wording is tuned on PILOT and frozen before any experiment (decision 0017). Its runs use the `SMOKE` split, allowed only in a manifest
 marked `smoke_test: true`: the measures (`python -m chestxpg.tracing summarize`) and the report
 export (`export_reports.py`) refuse them unless given `--allow-smoke`, and the reviewer app
 lists them without measures. Real-model tests: `uv run pytest --gpu
@@ -356,3 +358,4 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
 | [0014](docs/decisions/0014-m0-data-pipeline.md) | M0 data pipeline for MIMIC-CXR: inclusion flow, strata, splits, format assumptions |
 | [0015](docs/decisions/0015-evaluators-m1.md) | M1 evaluators, model adapters and pins, report and reference exports, per-arm scoring |
 | [0016](docs/decisions/0016-model-backends-and-arm-a.md) | Real VLM and text-model backends, the separate models environment, arm A and its records, the smoke test |
+| [0017](docs/decisions/0017-prompt-template-library.md) | Prompt template library v0.1 (draft): the template-set format, the placeholder mapping, the disagreements settled |

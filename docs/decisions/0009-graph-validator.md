@@ -498,3 +498,13 @@ fixture vocabulary; a term inside another word still passes.
 ### 2026-10-29 — Blockable terms from vocabulary v0.2
 With vocabulary v0.2 (spec v0.7 §4.5, V7-9) the B8 blockable-term table holds 11 terms
 (PNEUMONIA 3, NO_FINDING 8). The seed's edge text passes B8 and B9 with them.
+
+### 2026-11-10 — The arm template manifest (decision 0017)
+- **The arms' templates:** arms A and B use templates no graph may use. They are listed in
+  `graphs/arm_templates.txt`, next to `graphs/templates.txt`, with arm B's IDs marked
+  `provisional`. B7 still reads `graphs/templates.txt` only, so no graph node can name an
+  arm's template; `load_arm_template_ids` reads the arm manifest.
+- **`second_read_v1`:** it stays in `graphs/templates.txt` and names the second-read
+  classifier, a tool without a prompt.
+
+**Tests:** `tests/unit/validation/test_templates.py`.

@@ -91,6 +91,8 @@ FRAGMENTS = {
     "no_advice": "NO ADVICE",
     "proceed_action": "proceed=go on",
     "numbered_sentence": "{number}) {text}",
+    "yes_no_part": "Q2 {region_id}: {yes_no_questions}",
+    "yes_no_part_merged": "Q2M: {yes_no_questions}",
 }
 
 # The fixture vocabulary's regions (tests/fixtures/vocab/validator.yaml), in file order.

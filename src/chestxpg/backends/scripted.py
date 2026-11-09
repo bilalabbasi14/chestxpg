@@ -116,7 +116,11 @@ class ScriptedTextLLM:
         self.requests.append(request)
         default: dict[TextLLMRole, Item] = {
             TextLLMRole.VERIFIER: {"flags": []},
-            TextLLMRole.FINAL_CHECK: {"contradictions": []},
+            TextLLMRole.FINAL_CHECK: {
+                "contradiction": False,
+                "sentence_indices": [],
+                "reason": "",
+            },
         }
         script = self.scripts.get(request.role) or [default[request.role]]
         used = self._used.get(request.role, 0)

@@ -439,6 +439,7 @@ class Attempt:
         g_ctx = GuidanceContext(
             call_id=self.new_call_id(),
             template_id=d.GUIDANCE_TEMPLATE_ID,
+            current_node=node.id,  # not on the path until it decides (decision 0017)
             state_summary=summary,
             recent_steps=self.state.path[-3:],  # w = 3 (§4.3)
             subgraph_hops=self.view.subgraph_hops(node.id),  # h = 2

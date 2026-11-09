@@ -169,8 +169,9 @@ class Conflict(_StateModel):
 
 
 class Quality(_StateModel):
-    # DRAFT(spec§3.2): quality_v1 schema is undefined; the four fields are free strings
-    # until it is written.
+    # DRAFT(spec§3.2): the four fields are free strings; quality_v1's value lists are a
+    # draft (decision 0017, T1), and a value off the list is stored as given. `flags`: the
+    # reply's affected regions within the coverage.
     projection: str | None = None
     rotation: str | None = None
     inspiration: str | None = None

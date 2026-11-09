@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from chestxpg.enums import Assertion, RegionStatus, Side
-from chestxpg.state.models import EvidenceEntry, PathStep, Report
+from chestxpg.state.models import EvidenceEntry, PathStep, Report, ReportSentence
 
 
 class _BackendModel(BaseModel):
@@ -99,10 +99,13 @@ class StateSummary(_BackendModel):
 
 
 class GuidanceContext(_BackendModel):
-    """Arms D/F pass the hop-grouped subgraph text; arm B passes tool descriptions."""
+    """Arms D/F pass the hop-grouped subgraph text; arm B passes tool descriptions.
+    `current_node`: the DECIDE node advised, which the path holds only after it decides
+    (decision 0017)."""
 
     call_id: str
     template_id: str
+    current_node: str
     state_summary: StateSummary
     recent_steps: list[PathStep] = Field(default_factory=list)
     subgraph_hops: list[list[str]] | None = None  # edge text per hop, no relation labels
@@ -160,7 +163,9 @@ class TextLLMRole(StrEnum):
 
 
 class TextLLMRequest(_BackendModel):
-    """Evidence-only input: there is no image field (I3, spec §5.1)."""
+    """Evidence-only input: there is no image field (I3, spec §5.1). The writer also gets
+    the planned sentences, whose order and grouping it chooses (decision 0017, T2); each role
+    gets the JSON schema of its reply, generated next to the reply's parser."""
 
     call_id: str
     role: TextLLMRole
@@ -169,7 +174,9 @@ class TextLLMRequest(_BackendModel):
     not_assessed_regions: list[str] = Field(default_factory=list)
     quality_flags: list[str] = Field(default_factory=list)
     report: Report | None = None  # final check only
+    planned_sentences: list[ReportSentence] = Field(default_factory=list)  # writer only
     output_schema_id: str | None = None
+    output_schema: dict[str, Any] | None = None
     decoding: DecodingParams
 
 

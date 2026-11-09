@@ -1,8 +1,10 @@
 # Template manifest: every template ID the seed graph and evolution may use (spec §3.2,
 # §3.4 B7; decisions 0009 amendment, 0012). IDs only; text is written on PILOT (§3.2, §9.4).
+# The arms' templates are in graphs/arm_templates.txt (decision 0017).
 # One ID per line. Naming convention: decision 0009, amendment 2026-10-20.
 
-# Quality check, DECIDE two-step, second read, writer (runner IDs, decisions 0007, 0010)
+# Quality check, DECIDE two-step, second read, writer (runner IDs, decisions 0007, 0010).
+# second_read_v1 names the second-read classifier, a tool without a prompt (decision 0017).
 quality_v1
 guidance_v1
 controller_v1

@@ -1,0 +1,14 @@
+# Arm template manifest: the templates of the comparison arms, which no graph uses (spec v0.7
+# §9.1, §9.4; decision 0017). B7 reads graphs/templates.txt only, so a graph node can never
+# name one of these. IDs only; the text is in the template-set files (decision 0016).
+# One ID per line; "provisional" marks an ID of an arm that is not built yet.
+
+# Arm A: the single pass, free-text findings from the full image
+arm_a_findings_v1
+
+# Arm B: the no-graph agent (not built; IDs from the template design v0.1, its wording
+# is written before any results, spec §20 #27)
+arm_b_draft_v1 provisional
+arm_b_guidance_v1 provisional
+arm_b_controller_v1 provisional
+arm_b_revise_v1 provisional

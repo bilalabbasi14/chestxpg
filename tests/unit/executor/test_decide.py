@@ -93,6 +93,16 @@ def test_guidance_sees_subgraph_summary_and_last_three_steps(vocab: Vocabulary) 
     assert [e.concept for e in context.state_summary.entries] == ["PLEURAL_FLUID"]
 
 
+def test_guidance_is_told_its_decide_node(vocab: Vocabulary) -> None:
+    """Decision 0017 item 6: the path holds a DECIDE node only after it decides, so the
+    context names it."""
+    run = Run(vocab, runners=_with_fluid(), guidance=ScriptedGuidance([ADVICE]))
+    (context,) = run.guidance.contexts
+
+    assert context.current_node == "decide_pleura"
+    assert "decide_pleura" not in [s.node_id for s in context.recent_steps]
+
+
 def test_guidance_decoding_caps_the_advice_length(vocab: Vocabulary) -> None:
     """§4.3 advice length cap (§20 #26: 120 tokens, a draft value): the guidance call's
     decoding carries it; the controller's does not."""

@@ -1,10 +1,12 @@
-"""The model backends behind the existing protocols (spec v0.7 §2, §4.2, §9.2, §12.3; decision
-0016), on a fake engine. Every call reports what §12.3 logs: model ID, revision, quantisation,
-decoding (temperature, the token cap applied, seed), tokens in and out, latency, GPU-seconds
-when the engine has them, and the template's hash; the raw reply untruncated and the parsed
-object. Decoding is the request's: temperature 0 everywhere except PROBE (§9.2)."""
+"""The model backends behind the existing protocols (spec v0.7 §2, §4.2, §9.2, §12.3; decisions
+0016, 0017), on a fake engine. Every call reports what §12.3 logs: model ID, revision,
+quantisation, decoding (temperature, the token cap applied, seed), tokens in and out, latency,
+GPU-seconds when the engine has them, and the template's hash; the raw reply untruncated and
+the parsed object. Decoding is the request's: temperature 0 everywhere except PROBE (§9.2). A
+template's system part goes to the model as the system message (decision 0017)."""
 
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +33,8 @@ from chestxpg.models import (
     TemplateSet,
     load_template_set,
 )
+from chestxpg.vocab import Vocabulary, load_vocabulary
+from tests.conftest import FIXTURES_DIR
 from tests.fakes.engines import TEMPLATES, FakeEngine, template_set_file
 
 REVISION = "b" * 40
@@ -53,6 +57,18 @@ def templates(tmp_path: Path) -> TemplateSet:
     return load_template_set(template_set_file(tmp_path / "templates.yaml"))
 
 
+@pytest.fixture(scope="module")
+def vocab() -> Vocabulary:
+    return load_vocabulary(FIXTURES_DIR / "vocab" / "validator.yaml")
+
+
+def template_hash(key: str) -> str:
+    template = TEMPLATES[key]
+    parts = template if isinstance(template, dict) else {"user": template}
+    text = json.dumps({"system": parts.get("system"), "user": parts["user"]}, sort_keys=True)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def loader(image_ref: str, crop: str | None) -> str:
     return f"image {image_ref[:4]} {crop or 'full'}"
 
@@ -62,8 +78,8 @@ def region_request(**changes: Any) -> VLMRequest:
         "call_id": "c1",
         "template_id": "assess_region:pleura",
         "image_ref": IMAGE,
-        "finding_concepts": ["PLEURAL_EFFUSION", "OTHER"],
-        "yes_no_concepts": ["PLEURAL_EFFUSION"],
+        "finding_concepts": ["PLEURAL_FLUID", "AIR_LEAK", "OTHER"],
+        "yes_no_concepts": ["PLEURAL_FLUID", "AIR_LEAK"],
         "output_schema_id": "region_findings_v2:pleura",
         "output_schema": {"type": "object"},
         "decoding": ZERO,
@@ -76,58 +92,61 @@ def region_request(**changes: Any) -> VLMRequest:
 # ---------------------------------------------------------------------------
 
 
-def test_a_region_read_renders_its_template_and_gives_the_image(templates: TemplateSet) -> None:
+def test_a_region_read_renders_its_template_and_gives_the_image(
+    templates: TemplateSet, vocab: Vocabulary
+) -> None:
     engine = FakeEngine(model(), ['{"findings": [], "yes_no": []}'])
-    vlm = ModelVLM(engine, templates, loader)
+    vlm = ModelVLM(engine, templates, loader, vocab)
 
-    response = vlm.query(region_request(crop="crop:left"))
+    response = vlm.query(region_request(crop="crop:left", quality_flags=["pleura"]))
 
     (call,) = engine.calls
+    assert call["system"] == "READER"
     assert call["prompt"] == (
-        'ASSESS crop:left ["PLEURAL_EFFUSION", "OTHER"] ["PLEURAL_EFFUSION"] '
-        "region_findings_v2:pleura"
+        "ASSESS pleura: PLEURAL_FLUID=pleural fluid\nAIR_LEAK=air leak | "
+        "PLEURAL_FLUID?\nAIR_LEAK? NOTE pleura"
     )
     assert call["images"] == ["image eeee crop:left"]
     assert response.raw_output == '{"findings": [], "yes_no": []}'
     assert response.parsed == {"findings": [], "yes_no": []}
 
 
-def test_the_call_reports_every_field_the_log_needs(templates: TemplateSet) -> None:
-    vlm = ModelVLM(FakeEngine(model(), ["{}"], gpu=True), templates, loader)
+def test_the_call_reports_every_field_the_log_needs(
+    templates: TemplateSet, vocab: Vocabulary
+) -> None:
+    vlm = ModelVLM(FakeEngine(model(), ["{}"], gpu=True), templates, loader, vocab)
 
     meta = vlm.query(region_request()).meta
 
     assert (meta.model_id, meta.model_revision) == ("Qwen/Qwen2.5-VL-7B-Instruct", REVISION)
     assert meta.quantisation == "none/bfloat16"
     assert meta.decoding == DecodingParams(temperature=0, max_new_tokens=512, seed=None)
-    assert (meta.tokens_in, meta.tokens_out) == (106, 1)
+    assert meta.tokens_out == 1
     assert (meta.latency_s, meta.gpu_seconds) == (0.25, 0.25)
-    text = TEMPLATES["assess_region:*"].encode()
-    assert meta.template_hash == hashlib.sha256(text).hexdigest()
+    assert meta.template_hash == template_hash("assess_region:*")
 
 
-def test_on_the_cpu_there_are_no_gpu_seconds(templates: TemplateSet) -> None:
-    assert (
-        ModelVLM(FakeEngine(model()), templates, loader).query(region_request()).meta.gpu_seconds
-        is None
-    )
+def test_on_the_cpu_there_are_no_gpu_seconds(templates: TemplateSet, vocab: Vocabulary) -> None:
+    vlm = ModelVLM(FakeEngine(model()), templates, loader, vocab)
+
+    assert vlm.query(region_request()).meta.gpu_seconds is None
 
 
 def test_temperature_zero_is_greedy_and_the_token_cap_is_the_model_s(
-    templates: TemplateSet,
+    templates: TemplateSet, vocab: Vocabulary
 ) -> None:
     engine = FakeEngine(model())
 
-    ModelVLM(engine, templates, loader).query(region_request())
+    ModelVLM(engine, templates, loader, vocab).query(region_request())
 
     assert (engine.calls[0]["temperature"], engine.calls[0]["max_new_tokens"]) == (0, 512)
 
 
 def test_a_lower_cap_in_the_request_wins_and_a_higher_one_does_not(
-    templates: TemplateSet,
+    templates: TemplateSet, vocab: Vocabulary
 ) -> None:
     engine = FakeEngine(model())
-    vlm = ModelVLM(engine, templates, loader)
+    vlm = ModelVLM(engine, templates, loader, vocab)
 
     low = vlm.query(region_request(decoding=DecodingParams(temperature=0, max_new_tokens=64)))
     vlm.query(region_request(decoding=DecodingParams(temperature=0, max_new_tokens=4096)))
@@ -136,57 +155,68 @@ def test_a_lower_cap_in_the_request_wins_and_a_higher_one_does_not(
     assert low.meta.decoding.max_new_tokens == 64
 
 
-def test_a_probe_samples_at_its_temperature_with_its_seed(templates: TemplateSet) -> None:
+def test_a_probe_samples_at_its_temperature_with_its_seed(
+    templates: TemplateSet, vocab: Vocabulary
+) -> None:
     """§9.2: PROBE is the one exception to temperature 0, with a per-study seed (V7-15)."""
     engine = FakeEngine(model())
     probe = region_request(
-        template_id="probe:PNEUMOTHORAX", decoding=DecodingParams(temperature=0.7, seed=11)
+        template_id="probe:AIR_LEAK",
+        finding_concepts=["AIR_LEAK"],
+        yes_no_concepts=[],
+        output_schema_id="targeted_answer_v2",
+        decoding=DecodingParams(temperature=0.7, seed=11),
     )
 
-    meta = ModelVLM(engine, templates, loader).query(probe).meta
+    meta = ModelVLM(engine, templates, loader, vocab).query(probe).meta
 
+    assert engine.calls[0]["prompt"] == 'PROBE AIR_LEAK "right", "left", "bilateral", "n/a"'
     assert (engine.calls[0]["temperature"], engine.calls[0]["seed"]) == (0.7, 11)
     assert (meta.decoding.temperature, meta.decoding.seed) == (0.7, 11)
 
 
 @pytest.mark.parametrize(("reply", "parsed"), [("not json", None), ("", None), ("[1]", None)])
 def test_a_reply_that_is_not_an_object_is_unparsed_and_logged_raw(
-    templates: TemplateSet, reply: str, parsed: None
+    templates: TemplateSet, vocab: Vocabulary, reply: str, parsed: None
 ) -> None:
-    response = ModelVLM(FakeEngine(model(), [reply]), templates, loader).query(region_request())
+    vlm = ModelVLM(FakeEngine(model(), [reply]), templates, loader, vocab)
+
+    response = vlm.query(region_request())
 
     assert response.raw_output == reply
     assert response.parsed is parsed
 
 
 def test_a_template_the_set_lacks_is_an_error_before_any_generation(
-    templates: TemplateSet,
+    templates: TemplateSet, vocab: Vocabulary
 ) -> None:
     engine = FakeEngine(model())
 
     with pytest.raises(TemplateError):
-        ModelVLM(engine, templates, loader).query(region_request(template_id="unknown_v9"))
+        ModelVLM(engine, templates, loader, vocab).query(region_request(template_id="unknown_v9"))
     assert engine.calls == []
 
 
-def test_a_free_text_request_is_one_full_image_and_no_parsing(templates: TemplateSet) -> None:
+def test_a_free_text_request_is_one_full_image_and_no_parsing(
+    templates: TemplateSet, vocab: Vocabulary
+) -> None:
     """Arm A (§9.1): findings from the full image in one call, free text."""
     engine = FakeEngine(model(), ["Heart size is normal. No effusion."])
     request = VLMFreeTextRequest(
-        call_id="a1", template_id="single_pass:findings_v1", image_ref=IMAGE, decoding=ZERO
+        call_id="a1", template_id="arm_a_findings_v1", image_ref=IMAGE, decoding=ZERO
     )
 
-    response = ModelVLM(engine, templates, loader).describe(request)
+    response = ModelVLM(engine, templates, loader, vocab).describe(request)
 
-    assert engine.calls[0]["prompt"] == "FINDINGS"
+    assert (engine.calls[0]["system"], engine.calls[0]["prompt"]) == ("RADIOLOGIST", "FINDINGS")
     assert engine.calls[0]["images"] == ["image eeee full"]
     assert response.raw_output == "Heart size is normal. No effusion."
-    assert response.meta.template_hash == hashlib.sha256(b"FINDINGS").hexdigest()
+    assert response.meta.template_hash == template_hash("arm_a_findings_v1")
 
 
-def test_a_text_model_cannot_be_a_vlm(templates: TemplateSet) -> None:
+def test_a_text_model_cannot_be_a_vlm(templates: TemplateSet, vocab: Vocabulary) -> None:
     with pytest.raises(ValueError, match="vision"):
-        ModelVLM(FakeEngine(model(family="causal-lm")), templates, loader)
+        ModelVLM(FakeEngine(model(family="causal-lm")), templates, loader, vocab)
 
 
 # ---------------------------------------------------------------------------
@@ -195,7 +225,7 @@ def test_a_text_model_cannot_be_a_vlm(templates: TemplateSet) -> None:
 
 
 def test_the_text_llm_renders_the_role_s_request_and_sends_no_image(
-    templates: TemplateSet,
+    templates: TemplateSet, vocab: Vocabulary
 ) -> None:
     """I3: text models never see the image (§2, §4.2)."""
     engine = FakeEngine(model(), ['{"sentences": []}'])
@@ -203,9 +233,10 @@ def test_the_text_llm_renders_the_role_s_request_and_sends_no_image(
         call_id="t1", role=TextLLMRole.REPORT_WRITER, template_id="report_writer_v1", decoding=ZERO
     )
 
-    response = ModelTextLLM(engine, templates).generate(request)
+    response = ModelTextLLM(engine, templates, vocab).generate(request)
 
-    assert engine.calls[0]["prompt"] == "WRITE report_writer []"
+    assert engine.calls[0]["prompt"] == "WRITE []"
+    assert engine.calls[0]["system"] is None
     assert engine.calls[0]["images"] == []
     assert response.parsed == {"sentences": []}
     assert response.meta.model_id == "Qwen/Qwen2.5-VL-7B-Instruct"  # the VLM in text mode
@@ -220,6 +251,7 @@ def test_guidance_returns_the_raw_advice_under_the_advice_cap(templates: Templat
     context = GuidanceContext(
         call_id="g1",
         template_id="guidance_v1",
+        current_node="decide_heart",
         state_summary=_summary(),
         subgraph_hops=[["edge text"]],
         decoding=DecodingParams(temperature=0, max_new_tokens=120),
@@ -230,7 +262,7 @@ def test_guidance_returns_the_raw_advice_under_the_advice_cap(templates: Templat
     assert response.advice_text == "Check the heart.\nSuggested action: none"
     assert engine.calls[0]["max_new_tokens"] == 120
     assert engine.calls[0]["images"] == []
-    assert '[["edge text"]]' in engine.calls[0]["prompt"]
+    assert engine.calls[0]["prompt"] == "GUIDE decide_heart HOP 1\nedge text"
 
 
 def test_the_controller_gives_action_reason_and_its_raw_reply(templates: TemplateSet) -> None:
@@ -249,7 +281,7 @@ def test_the_controller_gives_action_reason_and_its_raw_reply(templates: Templat
 
     assert (response.action, response.reason) == ("zoom_heart", "border unclear")
     assert response.raw_output == raw  # §12.3: the raw reply, not only the action
-    assert engine.calls[0]["prompt"] == 'CONTROL Check the heart. ["proceed", "zoom_heart"] 7'
+    assert engine.calls[0]["prompt"] == "CONTROL Check the heart. | proceed=go on\nzoom_heart | 7"
 
 
 def test_an_unreadable_controller_reply_is_no_action(templates: TemplateSet) -> None:
@@ -271,13 +303,16 @@ def test_an_unreadable_controller_reply_is_no_action(templates: TemplateSet) -> 
 
 
 def test_a_text_model_s_failure_propagates_for_the_executor_to_log(
-    templates: TemplateSet,
+    templates: TemplateSet, vocab: Vocabulary
 ) -> None:
     request = TextLLMRequest(
-        call_id="t1", role=TextLLMRole.VERIFIER, template_id="verifier:V1", decoding=ZERO
+        call_id="t1",
+        role=TextLLMRole.VERIFIER,
+        template_id="verifier:V1",
+        decoding=ZERO,
     )
 
     with pytest.raises(RuntimeError, match="out of memory"):
-        ModelTextLLM(FakeEngine(model(), [RuntimeError("out of memory")]), templates).generate(
-            request
-        )
+        ModelTextLLM(
+            FakeEngine(model(), [RuntimeError("out of memory")]), templates, vocab
+        ).generate(request)

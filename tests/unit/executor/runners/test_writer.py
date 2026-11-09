@@ -225,6 +225,35 @@ def test_writer_sees_only_what_section_5_1_allows(vocab: Vocabulary, graph: Grap
     assert request.not_assessed_regions == ["heart"]
 
 
+def test_the_writer_is_given_the_planned_sentences(vocab: Vocabulary, graph: Graph) -> None:
+    """Decision 0017 item 3 (i), T2: the writer orders the planned sentences; it does not
+    render entries."""
+    state = _normal()
+    _, llm = _write(vocab, graph, state, [{"sentences": []}])
+
+    (request,) = llm.calls(TextLLMRole.REPORT_WRITER)
+    assert request.planned_sentences == plan_report(state, vocab)
+
+
+def test_the_writer_s_schema_is_generated_from_the_sentence_model(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    """Decision 0017 item 3 (iii): injected, never hand-written; a reply of the plan
+    validates against it."""
+    from jsonschema import Draft202012Validator
+
+    from chestxpg.executor.runners._writer import WRITER_SCHEMA
+
+    state = _normal()
+    _, llm = _write(vocab, graph, state, [{"sentences": []}])
+
+    (request,) = llm.calls(TextLLMRole.REPORT_WRITER)
+    assert request.output_schema == WRITER_SCHEMA
+    Draft202012Validator(WRITER_SCHEMA).validate(sentences_reply(plan_report(state, vocab)))
+    sentence = WRITER_SCHEMA["properties"]["sentences"]["items"]
+    assert set(sentence["properties"]) == {"text", "entry_ids", "kind", "region"}
+
+
 def test_unparsable_writer_reply_falls_back_to_the_template(
     vocab: Vocabulary, graph: Graph
 ) -> None:

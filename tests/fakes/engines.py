@@ -1,6 +1,6 @@
-"""A fake generation engine for the model-backend tests (decision 0016): it records what it was
-given and replies from a script, so that the backends run without torch, transformers or any
-weights."""
+"""A fake generation engine for the model-backend tests (decisions 0016, 0017): it records what
+it was given, system part included, and replies from a script, so that the backends run
+without torch, transformers or any weights."""
 
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -30,12 +30,14 @@ class FakeEngine:
         prompt: str,
         images: Sequence[Any],
         *,
+        system: str | None = None,
         max_new_tokens: int,
         temperature: float,
         seed: int | None,
     ) -> Generation:
         call = {
             "prompt": prompt,
+            "system": system,
             "images": list(images),
             "max_new_tokens": max_new_tokens,
             "temperature": temperature,
@@ -58,26 +60,51 @@ class FakeEngine:
         return 2**30 if self._gpu else None
 
 
-# Templates for every ID the backends tests use: each names the fields it renders.
-TEMPLATES = {
-    "quality_v1": "QUALITY {quality_flags}",
-    "assess_region:*": (
-        "ASSESS {image_input} {finding_concepts} {yes_no_concepts} {output_schema_id}"
-    ),
-    "zoom:*": "ZOOM {image_input} {finding_concepts}",
-    "probe:*": "PROBE {finding_concepts}",
-    "single_pass:*": "FINDINGS",
-    "guidance_v1": "GUIDE {state_summary} {subgraph_hops}",
-    "controller_v1": "CONTROL {advice} {admissible} {calls_remaining}",
-    "report_writer_v1": "WRITE {role} {evidence}",
-    "verifier:*": "VERIFY {role} {evidence}",
-    "final_check:*": "CHECK {role} {report}",
+# Templates for every ID the backends tests use: each names the fields it renders. A mapping
+# has a system and a user part; a string is the user part alone.
+TEMPLATES: dict[str, Any] = {
+    "quality_v1": {"system": "READER", "user": "QUALITY {region_list}"},
+    "assess_region:*": {
+        "system": "READER",
+        "user": "ASSESS {region_display}: {finding_concepts} | {yes_no_questions} {quality_note}",
+    },
+    "zoom:*": "ZOOM {crop_side} {concept_id}",
+    "probe:*": "PROBE {concept_id} {concept_sides}",
+    "arm_a_findings_v1": {"system": "RADIOLOGIST", "user": "FINDINGS"},
+    "guidance_v1": "GUIDE {current_node} {subgraph_text}",
+    "controller_v1": "CONTROL {advice} | {admissible_actions} | {calls_available}",
+    "report_writer_v1": "WRITE {planned_sentences}",
+    "verifier:*": "VERIFY {evidence_table}",
+    "final_check:*": "CHECK {numbered_sentences}",
 }
+
+# The fragments the field builders render (decision 0017), in a form the tests can read.
+FRAGMENTS = {
+    "quality_note": "NOTE {flagged_region_displays}",
+    "strict_retry": "STRICT",
+    "concept_line": "{concept_id}={concept_display}",
+    "yes_no_question": "{concept_id}?",
+    "region_heading": "[{region_id}|{region_display}]",
+    "region_line": "{region_id}={region_display}",
+    "hop_heading": "HOP {hop}",
+    "no_transitions": "NONE",
+    "no_advice": "NO ADVICE",
+    "proceed_action": "proceed=go on",
+    "numbered_sentence": "{number}) {text}",
+}
+
+# The fixture vocabulary's regions (tests/fixtures/vocab/validator.yaml), in file order.
+PARAMETERS = {"report_region_order": ["lung_right", "lung_left", "pleura", "heart"]}
 
 
 def template_set_file(path: Path, *, status: str = "draft") -> Path:
-    path.write_text(
-        yaml.safe_dump({"id": "fixture-set", "status": status, "templates": TEMPLATES}),
-        encoding="utf-8",
-    )
+    content = {
+        "id": "fixture-set",
+        "status": status,
+        "fragments": FRAGMENTS,
+        "parameters": PARAMETERS,
+        "tools": {"second_read_v1": "classifier"},
+        "templates": TEMPLATES,
+    }
+    path.write_text(yaml.safe_dump(content, sort_keys=False), encoding="utf-8")
     return path

@@ -1,0 +1,472 @@
+"""The fields a template may use (spec v0.7 §3.2, §4.2, §5.1; decision 0017). Study content
+comes from the request only; fixed vocabulary text (display names, scope, sides, zones) is
+looked up by the IDs the request carries; line formats and optional blocks are fragments of
+the template set. A field the request cannot give is an error when a template uses it."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from chestxpg.backends.types import (
+    ControllerContext,
+    DecodingParams,
+    EntrySummary,
+    GuidanceContext,
+    StateSummary,
+    TextLLMRequest,
+    TextLLMRole,
+    VLMFreeTextRequest,
+    VLMRequest,
+)
+from chestxpg.enums import Assertion, Outcome, RegionStatus, Side
+from chestxpg.models import TemplateError, TemplateSet, load_template_set
+from chestxpg.models.fields import (
+    controller_fields,
+    free_text_fields,
+    guidance_fields,
+    text_fields,
+    vlm_fields,
+)
+from chestxpg.models.parsing import controller_schema
+from chestxpg.state import PathStep, Report, ReportSentence, SentenceKind, Support, SupportSource
+from chestxpg.vocab import Vocabulary, load_vocabulary
+from tests.conftest import FIXTURES_DIR
+from tests.fakes.engines import template_set_file
+from tests.unit.executor.runners.conftest import entry
+
+ZERO = DecodingParams(temperature=0)
+A = Assertion
+
+
+@pytest.fixture(scope="module")
+def vocab() -> Vocabulary:
+    return load_vocabulary(FIXTURES_DIR / "vocab" / "validator.yaml")
+
+
+@pytest.fixture(scope="module")
+def templates(tmp_path_factory: pytest.TempPathFactory) -> TemplateSet:
+    return load_template_set(template_set_file(tmp_path_factory.mktemp("t") / "t.yaml"))
+
+
+def region_request(vocab: Vocabulary, covers: list[str], **changes: Any) -> VLMRequest:
+    """The request AssessRunner builds for `covers` (full image unless `crop` is given)."""
+    crop = changes.get("crop")
+    merged = vocab.merged_question_set(covers)
+    side = {"crop:right": Side.RIGHT, "crop:left": Side.LEFT}.get(crop or "")
+    fields: dict[str, Any] = {
+        "call_id": "c1",
+        "template_id": "assess_region:" + "+".join(covers),
+        "image_ref": "f" * 64,
+        "finding_concepts": merged.finding_concepts,
+        "yes_no_concepts": merged.yes_no_concepts,
+        "output_schema_id": "region_findings_v2:" + "+".join(covers),
+        "output_schema": vocab.region_output_schema(covers, crop_side=side),
+        "decoding": ZERO,
+    }
+    return VLMRequest(**(fields | changes))
+
+
+def targeted_request(concept: str, **changes: Any) -> VLMRequest:
+    fields: dict[str, Any] = {
+        "call_id": "c2",
+        "template_id": f"zoom:{concept}",
+        "image_ref": "f" * 64,
+        "finding_concepts": [concept],
+        "output_schema_id": "targeted_answer_v2",
+        "output_schema": {"type": "object"},
+        "decoding": ZERO,
+    }
+    return VLMRequest(**(fields | changes))
+
+
+# ---------------------------------------------------------------------------
+# region reads
+# ---------------------------------------------------------------------------
+
+
+def test_a_single_region_read_names_its_region_concepts_and_questions(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    fields = vlm_fields(region_request(vocab, ["lung_right"]), vocab, templates)
+
+    assert fields["region_id"] == "lung_right"
+    assert fields["region_display"] == fields["region_displays"] == "right lung"
+    assert fields["region_scope"] == ""  # the fixture vocabulary lists no scope
+    # OTHER is not a listed concept: the template explains it apart
+    assert fields["finding_concepts"] == "LUNG_SPOT=lung spot\nAIR_LEAK=air leak"
+    assert fields["yes_no_questions"] == "AIR_LEAK?"
+    assert fields["other_max_tokens"] == "8"
+    assert json.loads(fields["output_schema"]) == vocab.region_output_schema(["lung_right"])
+
+
+def test_sides_and_zones_are_combined_over_the_region_s_findings(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    """The region's combined listing (decision 0017, item 5); the injected schema keeps
+    each concept's own sides and zones."""
+    right = vlm_fields(region_request(vocab, ["lung_right"]), vocab, templates)
+    pleura = vlm_fields(region_request(vocab, ["pleura"]), vocab, templates)
+
+    assert right["allowed_sides"] == '"right", "n/a"'  # n/a: OTHER's optional side
+    assert right["allowed_zones"] == '"upper", "middle", "lower", "n/a"'
+    assert pleura["allowed_sides"] == '"right", "left", "bilateral", "n/a"'
+    assert pleura["allowed_zones"] == '"upper", "lower", "n/a"'
+
+
+def test_a_merged_read_lists_concepts_and_questions_per_region(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    fields = vlm_fields(region_request(vocab, ["lung_right", "lung_left"]), vocab, templates)
+
+    assert fields["region_displays"] == "right lung, left lung"
+    assert fields["finding_concepts"] == (
+        "[lung_right|right lung]\nLUNG_SPOT=lung spot\nAIR_LEAK=air leak\n\n"
+        "[lung_left|left lung]\nLUNG_SPOT=lung spot\nAIR_LEAK=air leak"
+    )
+    # a question asked in two regions is asked once per region (§3.2)
+    assert (
+        fields["yes_no_questions"]
+        == "[lung_right|right lung]\nAIR_LEAK?\n\n[lung_left|left lung]\nAIR_LEAK?"
+    )
+    with pytest.raises(TemplateError, match="region_display"):
+        fields["region_display"]
+    with pytest.raises(TemplateError, match="region_id"):
+        fields["region_id"]
+
+
+def test_a_crop_names_its_side_and_restricts_the_sides(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    request = region_request(vocab, ["pleura"], crop="crop:left")
+
+    fields = vlm_fields(request, vocab, templates)
+
+    assert fields["crop_side"] == "left"
+    assert fields["allowed_sides"] == '"left", "n/a"'
+    with pytest.raises(TemplateError, match="crop_side"):
+        vlm_fields(region_request(vocab, ["pleura"]), vocab, templates)["crop_side"]
+
+
+def test_the_lists_hold_only_the_concepts_the_request_asks(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    """The vocabulary gives text only: what is asked comes from the request (§4.2)."""
+    request = region_request(
+        vocab, ["lung_right"], finding_concepts=["LUNG_SPOT", "OTHER"], yes_no_concepts=[]
+    )
+
+    fields = vlm_fields(request, vocab, templates)
+
+    assert fields["finding_concepts"] == "LUNG_SPOT=lung spot"
+    assert fields["yes_no_questions"] == ""
+
+
+def test_the_quality_note_appears_only_for_a_flagged_covered_region(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    def note(flags: list[str]) -> str:
+        request = region_request(vocab, ["lung_right", "lung_left"], quality_flags=flags)
+        return vlm_fields(request, vocab, templates)["quality_note"]
+
+    assert note([]) == ""
+    assert note(["heart"]) == ""  # not a covered region
+    assert note(["heart", "lung_left", "lung_right"]) == "NOTE right lung, left lung"
+
+
+# ---------------------------------------------------------------------------
+# targeted reads and the quality check
+# ---------------------------------------------------------------------------
+
+
+def test_a_zoom_names_its_concept_and_crop_side(vocab: Vocabulary, templates: TemplateSet) -> None:
+    fields = vlm_fields(targeted_request("AIR_LEAK", crop="crop:right"), vocab, templates)
+
+    assert (fields["concept_id"], fields["concept_display"], fields["crop_side"]) == (
+        "AIR_LEAK",
+        "air leak",
+        "right",
+    )
+    with pytest.raises(TemplateError, match="region_display"):
+        fields["region_display"]
+
+
+def test_a_probe_lists_the_sides_its_concept_may_take(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    fields = vlm_fields(
+        targeted_request("AIR_LEAK", template_id="probe:AIR_LEAK"), vocab, templates
+    )
+
+    # every side the regions asking AIR_LEAK allow it
+    assert fields["concept_sides"] == '"right", "left", "bilateral", "n/a"'
+
+
+def test_a_targeted_field_needs_exactly_one_concept(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    fields = vlm_fields(region_request(vocab, ["lung_right"]), vocab, templates)
+
+    with pytest.raises(TemplateError, match="concept_id"):
+        fields["concept_id"]
+
+
+def test_the_quality_check_lists_every_region(vocab: Vocabulary, templates: TemplateSet) -> None:
+    request = VLMRequest(
+        call_id="q",
+        template_id="quality_v1",
+        image_ref="f" * 64,
+        output_schema_id="quality_v1",
+        output_schema={"type": "object"},
+        decoding=ZERO,
+    )
+
+    assert vlm_fields(request, vocab, templates)["region_list"] == (
+        "lung_right=right lung\nlung_left=left lung\npleura=pleura\nheart=heart"
+    )
+
+
+def test_the_vlm_fields_are_these(vocab: Vocabulary, templates: TemplateSet) -> None:
+    """Call and image IDs, decoding and raw quality flags are not content (§4.2)."""
+    assert set(vlm_fields(region_request(vocab, ["heart"]), vocab, templates)) == {
+        "region_id",
+        "region_display",
+        "region_displays",
+        "region_scope",
+        "quality_note",
+        "finding_concepts",
+        "yes_no_questions",
+        "allowed_sides",
+        "allowed_zones",
+        "other_max_tokens",
+        "crop_side",
+        "concept_id",
+        "concept_display",
+        "concept_sides",
+        "region_list",
+        "output_schema",
+    }
+
+
+def test_the_single_pass_sees_the_image_and_the_template_only() -> None:
+    request = VLMFreeTextRequest(
+        call_id="a", template_id="arm_a_findings_v1", image_ref="f", decoding=ZERO
+    )
+
+    assert dict(free_text_fields(request)) == {}
+
+
+# ---------------------------------------------------------------------------
+# the text roles
+# ---------------------------------------------------------------------------
+
+
+def _writer_request(vocab: Vocabulary) -> TextLLMRequest:
+    pleura = entry("e1", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.RIGHT)
+    lung = entry("e2", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    negative = entry("e3", "BIG_HEART", A.ABSENT, "heart", Side.NA)
+    planned = [
+        ReportSentence(text="Right air leak.", entry_ids=["e1", "e2"], kind=SentenceKind.FINDING),
+        ReportSentence(text="No big heart.", entry_ids=["e3"], kind=SentenceKind.NEGATIVE),
+        ReportSentence(
+            text="The left lung is not adequately assessed.",
+            kind=SentenceKind.LIMITATION,
+            region="lung_left",
+        ),
+    ]
+    return TextLLMRequest(
+        call_id="w",
+        role=TextLLMRole.REPORT_WRITER,
+        template_id="report_writer_v1",
+        evidence=[pleura, lung, negative],
+        planned_sentences=planned,
+        output_schema={"type": "object"},
+        decoding=ZERO,
+    )
+
+
+def test_the_writer_sees_each_planned_sentence_with_its_region(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    """Decision 0017 items 3 (i)-(ii): the planned sentences as plan_report made them; a
+    finding is listed with the first region, in the fixed order, of the entries it cites."""
+    fields = text_fields(_writer_request(vocab), vocab, templates)
+
+    assert json.loads(fields["planned_sentences"]) == [
+        {
+            "region": "lung_right",  # cites pleura and lung_right: lung_right comes first
+            "sentence": {"text": "Right air leak.", "entry_ids": ["e1", "e2"], "kind": "finding"},
+        },
+        {"sentence": {"text": "No big heart.", "entry_ids": ["e3"], "kind": "negative"}},
+        {
+            "region": "lung_left",
+            "sentence": {
+                "text": "The left lung is not adequately assessed.",
+                "entry_ids": [],
+                "kind": "limitation",
+                "region": "lung_left",
+            },
+        },
+    ]
+    # region IDs with their display names, so each listed region can be placed in the order
+    assert fields["region_order_displays"] == (
+        "lung_right=right lung, lung_left=left lung, pleura=pleura, heart=heart"
+    )
+    assert fields["output_schema"] == '{"type": "object"}'
+
+
+def test_the_verifier_sees_one_line_per_entry(vocab: Vocabulary, templates: TemplateSet) -> None:
+    support = Support(source=SupportSource.VLM_CROP, agrees=False, call_id="z1")
+    entries = [
+        entry("e1", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.RIGHT, support=[support]),
+        entry(
+            "e2", "OTHER", A.PRESENT_PROBABLE, "heart", Side.NA, other_text="small calcified spot"
+        ),
+    ]
+    request = TextLLMRequest(
+        call_id="v",
+        role=TextLLMRole.VERIFIER,
+        template_id="verifier:V1",
+        evidence=entries,
+        decoding=ZERO,
+    )
+
+    lines = text_fields(request, vocab, templates)["evidence_table"].splitlines()
+
+    assert [json.loads(line) for line in lines] == [
+        {
+            "entry_id": "e1",
+            "concept": "AIR_LEAK",
+            "display": "air leak",
+            "assertion": "present_definite",
+            "side": "right",
+            "region": "pleura",
+            "support": [{"source": "vlm_crop", "agrees": False}],
+        },
+        {
+            "entry_id": "e2",
+            "concept": "OTHER",
+            "display": "small calcified spot",  # OTHER is shown by its text
+            "assertion": "present_probable",
+            "side": "n/a",
+            "region": "heart",
+            "support": [],
+        },
+    ]
+
+
+def test_the_final_check_sees_numbered_sentences_only(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    report = Report(
+        text="A. B.",
+        version=1,
+        sentences=[
+            ReportSentence(text="A.", entry_ids=["e1"], kind=SentenceKind.FINDING),
+            ReportSentence(text="B.", entry_ids=["e2"], kind=SentenceKind.NEGATIVE),
+        ],
+    )
+    request = TextLLMRequest(
+        call_id="f",
+        role=TextLLMRole.FINAL_CHECK,
+        template_id="final_check:F1",
+        report=report,
+        decoding=ZERO,
+    )
+
+    fields = text_fields(request, vocab, templates)
+
+    assert fields["numbered_sentences"] == "1) A.\n2) B."
+    assert set(fields) == {
+        "planned_sentences",
+        "region_order_displays",
+        "evidence_table",
+        "numbered_sentences",
+        "output_schema",
+    }
+    with pytest.raises(TemplateError, match="output_schema"):
+        fields["output_schema"]  # the request gives none
+
+
+# ---------------------------------------------------------------------------
+# guidance and controller
+# ---------------------------------------------------------------------------
+
+
+def _summary() -> StateSummary:
+    return StateSummary(
+        regions={"pleura": RegionStatus.ASSESSED},
+        entries=[EntrySummary(concept="AIR_LEAK", assertion=A.INDETERMINATE, side=Side.RIGHT)],
+        open_conflicts=1,
+    )
+
+
+def test_guidance_sees_its_step_the_map_by_distance_and_the_last_steps(
+    templates: TemplateSet,
+) -> None:
+    context = GuidanceContext(
+        call_id="g",
+        template_id="guidance_v1",
+        current_node="decide_pleura",
+        state_summary=_summary(),
+        recent_steps=[
+            PathStep(step=3, node_id="assess_pleura", call_id="c9", outcome=Outcome.OK),
+        ],
+        subgraph_hops=[["decide_pleura -> zoom: look again"], []],
+        decoding=ZERO,
+    )
+
+    fields = guidance_fields(context, templates)
+
+    assert fields["current_node"] == "decide_pleura"
+    assert fields["subgraph_text"] == "HOP 1\ndecide_pleura -> zoom: look again\n\nHOP 2\nNONE"
+    assert json.loads(fields["state_summary"]) == _summary().model_dump(mode="json")
+    # no call IDs: they are not content
+    assert json.loads(fields["recent_steps"]) == [
+        {"step": 3, "node_id": "assess_pleura", "action": None, "outcome": "ok"}
+    ]
+    with pytest.raises(TemplateError, match="tool_descriptions"):
+        fields["tool_descriptions"]  # arm B's; arms D and F pass the subgraph
+
+
+def test_the_controller_sees_action_ids_and_proceed_s_description(
+    templates: TemplateSet,
+) -> None:
+    """Decision 0017 item 7: IDs only, with one fixed description for proceed."""
+    context = ControllerContext(
+        call_id="k",
+        template_id="controller_v1",
+        state_summary=_summary(),
+        advice="",
+        calls_remaining=7,
+        decoding=ZERO,
+    )
+    admissible = ["zoom_effusion_right", "proceed"]
+
+    fields = controller_fields(context, admissible, templates)
+
+    assert fields["admissible_actions"] == "zoom_effusion_right\nproceed=go on"
+    assert fields["advice"] == "NO ADVICE"
+    assert fields["calls_available"] == "7"
+    assert json.loads(fields["output_schema"]) == controller_schema(admissible)
+
+
+def test_the_controller_s_schema_names_the_admissible_actions() -> None:
+    schema = controller_schema(["a", "proceed"])
+
+    assert schema["properties"]["action"]["enum"] == ["a", "proceed"]
+    assert set(schema["required"]) == {"action", "reason"}
+
+
+def test_advice_is_given_as_written(templates: TemplateSet, tmp_path: Path) -> None:
+    context = ControllerContext(
+        call_id="k",
+        template_id="controller_v1",
+        state_summary=_summary(),
+        advice="Check the right side.",
+        calls_remaining=0,
+        decoding=ZERO,
+    )
+
+    assert controller_fields(context, ["proceed"], templates)["advice"] == "Check the right side."

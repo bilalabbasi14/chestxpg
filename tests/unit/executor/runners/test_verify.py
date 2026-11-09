@@ -296,6 +296,23 @@ def test_llm_flags_are_advisory(vocab: Vocabulary, graph: Graph) -> None:
     assert request.evidence == [present]
 
 
+def test_the_review_request_carries_its_generated_schema(vocab: Vocabulary, graph: Graph) -> None:
+    """Decision 0017 item 9: the reply's schema is generated next to its parser."""
+    from jsonschema import Draft202012Validator
+
+    from chestxpg.executor.runners._verify import VERIFIER_SCHEMA
+
+    present = entry("p", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    _, llm = _verify(vocab, graph, state_with(ASSESSED, [present]))
+
+    (request,) = llm.calls(TextLLMRole.VERIFIER)
+    assert request.output_schema == VERIFIER_SCHEMA
+    Draft202012Validator(VERIFIER_SCHEMA).validate({"flags": []})
+    Draft202012Validator(VERIFIER_SCHEMA).validate(
+        {"flags": [{"entry_ids": ["p"], "reason": "two sides"}]}
+    )
+
+
 def test_unparsable_llm_review_changes_nothing(vocab: Vocabulary, graph: Graph) -> None:
     node = VerifyEvidenceNode(id="verify", type=NodeType.VERIFY_EVIDENCE, variant=VARIANTS[0])
     llm = ScriptedTextLLM({TextLLMRole.VERIFIER: [UNPARSABLE]})

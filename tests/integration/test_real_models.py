@@ -23,7 +23,8 @@ from chestxpg.backends.types import (
     VLMRequest,
 )
 from chestxpg.models import BackendsConfig, ImageStore, build_backends, load_template_set
-from tests.conftest import REPO_ROOT
+from chestxpg.vocab import load_vocabulary
+from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
 
 pytestmark = pytest.mark.gpu
 
@@ -44,7 +45,10 @@ def backends(tmp_path_factory: pytest.TempPathFactory) -> Any:
         REPO_ROOT / "config" / "templates" / "smoke_placeholder.yaml", allow_placeholder=True
     )
     return build_backends(
-        BackendsConfig.from_file(Path(value)), templates, ImageStore.from_directory(folder)
+        BackendsConfig.from_file(Path(value)),
+        templates,
+        ImageStore.from_directory(folder),
+        load_vocabulary(SPEC_VOCAB_PATH),
     )
 
 
@@ -56,7 +60,7 @@ def _image(backends: Any) -> str:
 def test_free_text_findings_are_deterministic_at_temperature_zero(backends: Any) -> None:
     request = VLMFreeTextRequest(
         call_id="a1",
-        template_id="single_pass:findings_v1",
+        template_id="arm_a_findings_v1",
         image_ref=_image(backends),
         decoding=ZERO,
     )
@@ -78,8 +82,8 @@ def test_a_region_read_returns_raw_text_on_the_image_and_each_crop(
         template_id="assess_region:pleura",
         image_ref=_image(backends),
         crop=crop,
-        finding_concepts=["PLEURAL_EFFUSION", "OTHER"],
-        yes_no_concepts=["PLEURAL_EFFUSION"],
+        finding_concepts=["PLEURAL_EFFUSION", "PNEUMOTHORAX", "OTHER"],
+        yes_no_concepts=["PLEURAL_EFFUSION", "PNEUMOTHORAX"],
         output_schema_id="region_findings_v2:pleura",
         output_schema={"type": "object"},
         decoding=ZERO,

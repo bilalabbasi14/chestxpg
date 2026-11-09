@@ -23,6 +23,7 @@ from chestxpg.backends.types import (
 from chestxpg.enums import Assertion, Outcome, RegionStatus, Side
 from chestxpg.models import TemplateError, TemplateSet, load_template_set
 from chestxpg.models.fields import (
+    EntryAliases,
     controller_fields,
     free_text_fields,
     guidance_fields,
@@ -38,6 +39,11 @@ from tests.unit.executor.runners.conftest import entry
 
 ZERO = DecodingParams(temperature=0)
 A = Assertion
+STUDY_HASH = "ab" * 32  # entry IDs begin with the hashed study ID, as in a real run
+
+
+def eid(n: int) -> str:
+    return f"{STUDY_HASH}:a1:c{n}:0"
 
 
 @pytest.fixture(scope="module")
@@ -163,6 +169,22 @@ def test_the_lists_hold_only_the_concepts_the_request_asks(
     assert fields["yes_no_questions"] == ""
 
 
+def test_the_questions_block_appears_only_when_there_are_questions(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    """Decision 0017 amendment 2026-11-10: a read asking no yes/no question has no Part 2;
+    its schema still requires an empty yes/no list."""
+    single = vlm_fields(region_request(vocab, ["lung_right"]), vocab, templates)
+    merged = vlm_fields(region_request(vocab, ["lung_right", "lung_left"]), vocab, templates)
+    none = region_request(vocab, ["lung_right"], yes_no_concepts=[])
+
+    assert single["yes_no_part"] == "Q2 lung_right: AIR_LEAK?"
+    assert merged["yes_no_part"] == (
+        "Q2M: [lung_right|right lung]\nAIR_LEAK?\n\n[lung_left|left lung]\nAIR_LEAK?"
+    )
+    assert vlm_fields(none, vocab, templates)["yes_no_part"] == ""
+
+
 def test_the_quality_note_appears_only_for_a_flagged_covered_region(
     vocab: Vocabulary, templates: TemplateSet
 ) -> None:
@@ -237,6 +259,7 @@ def test_the_vlm_fields_are_these(vocab: Vocabulary, templates: TemplateSet) -> 
         "quality_note",
         "finding_concepts",
         "yes_no_questions",
+        "yes_no_part",
         "allowed_sides",
         "allowed_zones",
         "other_max_tokens",
@@ -263,12 +286,14 @@ def test_the_single_pass_sees_the_image_and_the_template_only() -> None:
 
 
 def _writer_request(vocab: Vocabulary) -> TextLLMRequest:
-    pleura = entry("e1", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.RIGHT)
-    lung = entry("e2", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
-    negative = entry("e3", "BIG_HEART", A.ABSENT, "heart", Side.NA)
+    pleura = entry(eid(1), "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.RIGHT)
+    lung = entry(eid(2), "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    negative = entry(eid(3), "BIG_HEART", A.ABSENT, "heart", Side.NA)
     planned = [
-        ReportSentence(text="Right air leak.", entry_ids=["e1", "e2"], kind=SentenceKind.FINDING),
-        ReportSentence(text="No big heart.", entry_ids=["e3"], kind=SentenceKind.NEGATIVE),
+        ReportSentence(
+            text="Right air leak.", entry_ids=[eid(1), eid(2)], kind=SentenceKind.FINDING
+        ),
+        ReportSentence(text="No big heart.", entry_ids=[eid(3)], kind=SentenceKind.NEGATIVE),
         ReportSentence(
             text="The left lung is not adequately assessed.",
             kind=SentenceKind.LIMITATION,
@@ -290,8 +315,10 @@ def test_the_writer_sees_each_planned_sentence_with_its_region(
     vocab: Vocabulary, templates: TemplateSet
 ) -> None:
     """Decision 0017 items 3 (i)-(ii): the planned sentences as plan_report made them; a
-    finding is listed with the first region, in the fixed order, of the entries it cites."""
-    fields = text_fields(_writer_request(vocab), vocab, templates)
+    finding is listed with the first region, in the fixed order, of the entries it cites.
+    Entry IDs are shown as aliases (amendment 2026-11-10)."""
+    aliases = EntryAliases()
+    fields = text_fields(_writer_request(vocab), vocab, templates, aliases)
 
     assert json.loads(fields["planned_sentences"]) == [
         {
@@ -314,14 +341,15 @@ def test_the_writer_sees_each_planned_sentence_with_its_region(
         "lung_right=right lung, lung_left=left lung, pleura=pleura, heart=heart"
     )
     assert fields["output_schema"] == '{"type": "object"}'
+    assert aliases.mapping == {"e1": eid(1), "e2": eid(2), "e3": eid(3)}
 
 
 def test_the_verifier_sees_one_line_per_entry(vocab: Vocabulary, templates: TemplateSet) -> None:
     support = Support(source=SupportSource.VLM_CROP, agrees=False, call_id="z1")
     entries = [
-        entry("e1", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.RIGHT, support=[support]),
+        entry(eid(5), "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.RIGHT, support=[support]),
         entry(
-            "e2", "OTHER", A.PRESENT_PROBABLE, "heart", Side.NA, other_text="small calcified spot"
+            eid(4), "OTHER", A.PRESENT_PROBABLE, "heart", Side.NA, other_text="small calcified spot"
         ),
     ]
     request = TextLLMRequest(
@@ -332,7 +360,8 @@ def test_the_verifier_sees_one_line_per_entry(vocab: Vocabulary, templates: Temp
         decoding=ZERO,
     )
 
-    lines = text_fields(request, vocab, templates)["evidence_table"].splitlines()
+    aliases = EntryAliases()
+    lines = text_fields(request, vocab, templates, aliases)["evidence_table"].splitlines()
 
     assert [json.loads(line) for line in lines] == [
         {
@@ -354,6 +383,7 @@ def test_the_verifier_sees_one_line_per_entry(vocab: Vocabulary, templates: Temp
             "support": [],
         },
     ]
+    assert aliases.mapping == {"e1": eid(5), "e2": eid(4)}  # in the order the rows show them
 
 
 def test_the_final_check_sees_numbered_sentences_only(
@@ -387,6 +417,62 @@ def test_the_final_check_sees_numbered_sentences_only(
     }
     with pytest.raises(TemplateError, match="output_schema"):
         fields["output_schema"]  # the request gives none
+
+
+# ---------------------------------------------------------------------------
+# entry-ID aliases (decision 0017 amendment 2026-11-10)
+# ---------------------------------------------------------------------------
+
+
+def test_aliases_follow_the_order_the_prompt_first_shows_the_entries(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    planned = [
+        ReportSentence(text="A.", entry_ids=[eid(2), eid(1)], kind=SentenceKind.FINDING),
+        ReportSentence(text="B.", entry_ids=[eid(1), eid(3)], kind=SentenceKind.FINDING),
+    ]
+    request = TextLLMRequest(
+        call_id="w",
+        role=TextLLMRole.REPORT_WRITER,
+        template_id="report_writer_v1",
+        planned_sentences=planned,
+        decoding=ZERO,
+    )
+    aliases = EntryAliases()
+
+    shown = json.loads(text_fields(request, vocab, templates, aliases)["planned_sentences"])
+
+    assert [item["sentence"]["entry_ids"] for item in shown] == [["e1", "e2"], ["e2", "e3"]]
+    assert aliases.mapping == {"e1": eid(2), "e2": eid(1), "e3": eid(3)}
+
+
+def test_no_entry_id_reaches_a_text_prompt(vocab: Vocabulary, templates: TemplateSet) -> None:
+    fields = text_fields(_writer_request(vocab), vocab, templates, EntryAliases())
+
+    assert STUDY_HASH not in fields["planned_sentences"] + fields["evidence_table"]
+
+
+def test_a_reply_s_aliases_become_the_real_ids_and_an_unknown_one_stays_unknown() -> None:
+    aliases = EntryAliases()
+    first, second = aliases.alias(eid(7)), aliases.alias(eid(8))
+    reply = {
+        "sentences": [{"text": "A.", "entry_ids": [second, first], "kind": "finding"}],
+        "flags": [{"entry_ids": [first, "e9", 3], "reason": "x"}],
+    }
+
+    restored = aliases.restore(reply)
+
+    assert restored["sentences"][0]["entry_ids"] == [eid(8), eid(7)]
+    # an alias the prompt did not show matches no entry, as an unknown entry ID would not
+    assert restored["flags"][0]["entry_ids"] == [eid(7), "e9", 3]
+    assert reply["flags"][0]["entry_ids"] == ["e1", "e9", 3]  # the reply itself is unchanged
+    assert aliases.restore(None) is None
+
+
+def test_an_entry_keeps_its_alias_within_one_prompt() -> None:
+    aliases = EntryAliases()
+
+    assert [aliases.alias(i) for i in (eid(1), eid(2), eid(1))] == ["e1", "e2", "e1"]
 
 
 # ---------------------------------------------------------------------------

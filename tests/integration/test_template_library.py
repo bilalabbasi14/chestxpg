@@ -11,6 +11,7 @@ template design v0.1 (§14).
 - Synthetic example replies, valid against the schemas the prompts inject, parse through the
   real parsers, end to end."""
 
+import hashlib
 import json
 import re
 from typing import Any
@@ -31,7 +32,15 @@ from chestxpg.executor.runners import (
 from chestxpg.executor.runners._final import FINAL_CHECK_SCHEMA
 from chestxpg.executor.runners._verify import VERIFIER_SCHEMA
 from chestxpg.executor.scripted import make_backends
-from chestxpg.graph import AssessRegionNode, Graph, NodeType, ProbeNode, QualityCheckNode, ZoomNode
+from chestxpg.graph import (
+    AssessRegionNode,
+    Graph,
+    NodeType,
+    ProbeNode,
+    QualityCheckNode,
+    VerifyEvidenceNode,
+    ZoomNode,
+)
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
 from chestxpg.models import (
     ModelConfig,
@@ -76,7 +85,10 @@ VLM_MODEL = ModelConfig.from_mapping(
 A = Assertion
 # An earlier read's answer, by its OTHER text and IDs: no later read may see it (G3).
 MARKER = "zzmarker"
-STUDY_ID = "zzstudy"  # call and entry IDs begin with it: no read may see one
+# a hashed study ID, as in a real run: call and entry IDs begin with it, and no prompt may
+# show one (decision 0017 amendment 2026-11-10)
+STUDY_ID = hashlib.sha256(b"synthetic study").hexdigest()
+HEX64 = re.compile(r"[0-9a-f]{64}")
 SCHEMA_INTRO = "matching this schema"
 
 
@@ -553,6 +565,10 @@ def test_the_seed_study_runs_on_the_draft_set_and_every_example_parses(study: Se
     assert study.invalid == []
     assert {c.status for c in study.tracer.calls} == {Outcome.OK}
     assert study.state.report is not None and study.state.report.source == "writer"
+    # the writer replied with aliases: the report cites the real entries and traces
+    assert study.state.report.final_check.traceability is True
+    cited = {i for s in study.state.report.sentences for i in s.entry_ids}
+    assert cited and cited <= {e.entry_id for e in study.state.evidence}
     assert "zoom_consolidation_right" in [s.node_id for s in study.state.path]
     assert any(e.other_text == f"{MARKER} band" for e in study.state.evidence)
 
@@ -709,3 +725,73 @@ def test_no_injected_schema_carries_code_text(reads: dict[str, Read], study: See
 
     assert len(schemas) > len(reads)
     assert all('"description"' not in json.dumps(schema) for schema in schemas)
+
+
+# ---------------------------------------------------------------------------
+# entry-ID aliases and the omitted Part 2 (decision 0017 amendment 2026-11-10)
+# ---------------------------------------------------------------------------
+
+
+def test_no_rendered_prompt_holds_a_64_hex_string(reads: dict[str, Read], study: SeedStudy) -> None:
+    """No study hash, entry ID or call ID reaches a model: the writer and verifier prompts
+    show entry aliases."""
+    calls = [call for _, call in _vlm_prompts(reads)] + study.engine.calls
+    writer_and_verifier = [
+        c
+        for c in study.engine.calls
+        if "Here are the sentences" in c["prompt"] or "inconsistent with each other" in c["prompt"]
+    ]
+
+    assert len(writer_and_verifier) >= 2
+    assert all(re.search(r'"e1"', c["prompt"]) for c in writer_and_verifier)
+    for call in calls:
+        assert HEX64.search((call["system"] or "") + call["prompt"]) is None
+
+
+def test_a_verifier_flag_on_an_unknown_alias_flags_nothing(templates: TemplateSet) -> None:
+    """The review's aliases are read back to real IDs; an alias the prompt did not show is an
+    unknown entry, which the verifier ignores."""
+    flags = [{"entry_ids": ["e2", "e9"], "reason": "x"}, {"entry_ids": ["e9"], "reason": "y"}]
+    engine = FakeEngine(VLM_MODEL, [json.dumps({"flags": flags})])
+    text_llm = RoleTextLLM({role: ModelTextLLM(engine, templates, VOCAB) for role in TextLLMRole})
+    node = VerifyEvidenceNode(id="verify", type=NodeType.VERIFY_EVIDENCE, variant="V1")
+    state = _earlier_state()
+
+    ran = run_node(VOCAB, SEED, node, state, make_backends(text_llm=text_llm))
+
+    flags = [c for c in ran.state.conflicts if c.type == "llm_flag"]
+    assert [c.entry_ids for c in flags] == [[state.evidence[1].entry_id]]
+    assert HEX64.search(engine.calls[0]["prompt"]) is None
+
+
+NO_QUESTIONS = [
+    "assess_region:airway_mediastinum",
+    "assess_region:bones_soft_tissue",
+    "assess_region:devices",
+]
+
+
+@pytest.mark.parametrize("template_id", NO_QUESTIONS)
+def test_a_region_that_asks_no_question_has_no_part_2(
+    reads: dict[str, Read], template_id: str
+) -> None:
+    """Its schema still requires the yes/no list, empty; the example reply gives it."""
+    region = template_id.removeprefix("assess_region:")
+    assert VOCAB.question_set(region).yes_no_concepts == []
+
+    for key in (template_id, template_id + ":strict"):
+        prompt = reads[template_id].calls[key]["prompt"]
+        assert "Part 1 — Findings." in prompt
+        assert "Part 2" not in prompt and "Is there" not in prompt
+        assert "\n\n\n" not in prompt
+        schema = _schema_in(prompt)
+        assert schema["properties"]["yes_no"] == {"type": "array", "maxItems": 0}
+        assert "yes_no" in schema["required"]
+    assert reads[template_id].ran.outcome is Outcome.OK
+
+
+def test_a_region_that_asks_questions_keeps_part_2(reads: dict[str, Read]) -> None:
+    for template_id in _base_assess_ids():
+        covers = assess_node(template_id).covers
+        if any(VOCAB.question_set(r).yes_no_concepts for r in covers):
+            assert "Part 2 — Questions." in reads[template_id].calls[template_id]["prompt"]

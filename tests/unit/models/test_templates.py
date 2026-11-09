@@ -33,8 +33,9 @@ def template_file(
     return path
 
 
-def _hash(system: str | None, user: str) -> str:
-    parts = json.dumps({"system": system, "user": user}, sort_keys=True, ensure_ascii=False)
+def _hash(system: str | None, user: str, fragments: dict[str, str] | None = None) -> str:
+    content = {"system": system, "user": user, "fragments": fragments or {}}
+    parts = json.dumps(content, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(parts.encode("utf-8")).hexdigest()
 
 
@@ -132,13 +133,26 @@ def test_a_template_has_a_system_and_a_user_part(tmp_path: Path) -> None:
     assert templates.template("zoom:X").system is None  # a string is the user part alone
 
 
-def test_a_template_is_hashed_over_both_parts(tmp_path: Path) -> None:
+def test_a_template_is_hashed_over_both_parts_and_the_fragments(tmp_path: Path) -> None:
+    """The builders render the set's fragments into prompts (line formats, optional
+    blocks), so the logged hash covers them (decision 0017 amendment 2026-11-10)."""
     templates = load_template_set(
         template_file(tmp_path / "t.yaml", {"quality_v1": {"system": "S", "user": "Q"}, "z": "Z"})
     )
 
     assert templates.template("quality_v1").sha256 == _hash("S", "Q")
     assert templates.template("z").sha256 == _hash(None, "Z")
+
+
+def test_a_changed_fragment_changes_every_template_s_hash(tmp_path: Path) -> None:
+    def hashes(line: str) -> list[str]:
+        path = template_file(
+            tmp_path / f"{len(line)}.yaml", {"a": "A", "b": "B {x}"}, fragments={"line": line}
+        )
+        templates = load_template_set(path)
+        return [templates.template(key).sha256 for key in ("a", "b")]
+
+    assert set(hashes("{x}: one")).isdisjoint(hashes("{x}: other"))
 
 
 def test_fragments_are_inserted_by_name(tmp_path: Path) -> None:
@@ -196,7 +210,7 @@ def test_a_strict_retry_is_its_base_template_after_the_strict_fragment(tmp_path:
     strict = templates.template("assess_region:heart:strict")
     assert strict.system == "S"
     assert strict.user == "Reply with JSON only.\n\nRead {region_display}."
-    assert strict.sha256 == _hash("S", strict.user)
+    assert strict.sha256 == _hash("S", strict.user, {"strict_retry": "Reply with JSON only."})
 
 
 def test_a_strict_template_of_its_own_wins(tmp_path: Path) -> None:

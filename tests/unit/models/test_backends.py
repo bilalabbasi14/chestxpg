@@ -35,7 +35,7 @@ from chestxpg.models import (
 )
 from chestxpg.vocab import Vocabulary, load_vocabulary
 from tests.conftest import FIXTURES_DIR
-from tests.fakes.engines import TEMPLATES, FakeEngine, template_set_file
+from tests.fakes.engines import FRAGMENTS, TEMPLATES, FakeEngine, template_set_file
 
 REVISION = "b" * 40
 IMAGE = "e" * 64
@@ -65,7 +65,8 @@ def vocab() -> Vocabulary:
 def template_hash(key: str) -> str:
     template = TEMPLATES[key]
     parts = template if isinstance(template, dict) else {"user": template}
-    text = json.dumps({"system": parts.get("system"), "user": parts["user"]}, sort_keys=True)
+    content = {"system": parts.get("system"), "user": parts["user"], "fragments": FRAGMENTS}
+    text = json.dumps(content, sort_keys=True)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -316,3 +317,97 @@ def test_a_text_model_s_failure_propagates_for_the_executor_to_log(
         ModelTextLLM(
             FakeEngine(model(), [RuntimeError("out of memory")]), templates, vocab
         ).generate(request)
+
+
+# ---------------------------------------------------------------------------
+# entry-ID aliases (decision 0017 amendment 2026-11-10)
+# ---------------------------------------------------------------------------
+
+STUDY_HASH = "cd" * 32
+
+
+def _real(n: int) -> str:
+    return f"{STUDY_HASH}:a1:c{n}:0"
+
+
+def test_the_writer_s_aliased_reply_round_trips_to_the_real_ids(
+    templates: TemplateSet, vocab: Vocabulary
+) -> None:
+    """The prompt shows aliases only; the raw reply is logged as written; the parsed reply
+    the executor reads carries the real entry IDs."""
+    from chestxpg.state import ReportSentence, SentenceKind
+
+    planned = [
+        ReportSentence(
+            text="There is air leak.", entry_ids=[_real(2), _real(1)], kind=SentenceKind.FINDING
+        ),
+        ReportSentence(text="No big heart.", entry_ids=[_real(3)], kind=SentenceKind.NEGATIVE),
+    ]
+
+    def echo(prompt: str, images: list[Any]) -> str:  # the sentences in the order given
+        shown = json.loads(prompt.removeprefix("WRITE "))
+        return json.dumps({"sentences": [item["sentence"] for item in shown]})
+
+    engine = FakeEngine(model(), [echo])
+    request = TextLLMRequest(
+        call_id="w",
+        role=TextLLMRole.REPORT_WRITER,
+        template_id="report_writer_v1",
+        planned_sentences=planned,
+        decoding=ZERO,
+    )
+
+    response = ModelTextLLM(engine, templates, vocab).generate(request)
+
+    assert STUDY_HASH not in engine.calls[0]["prompt"]
+    assert '"e1"' in response.raw_output and STUDY_HASH not in response.raw_output
+    assert response.parsed is not None
+    assert [s["entry_ids"] for s in response.parsed["sentences"]] == [
+        [_real(2), _real(1)],
+        [_real(3)],
+    ]
+
+
+def test_an_alias_the_prompt_did_not_show_is_left_unknown(
+    templates: TemplateSet, vocab: Vocabulary
+) -> None:
+    from chestxpg.enums import Assertion, Side
+    from tests.unit.executor.runners.conftest import entry
+
+    evidence = [entry(_real(1), "AIR_LEAK", Assertion.PRESENT_DEFINITE, "pleura", Side.RIGHT)]
+    engine = FakeEngine(model(), ['{"flags": [{"entry_ids": ["e1", "e2"], "reason": "x"}]}'])
+    request = TextLLMRequest(
+        call_id="v",
+        role=TextLLMRole.VERIFIER,
+        template_id="verifier:V1",
+        evidence=evidence,
+        decoding=ZERO,
+    )
+
+    response = ModelTextLLM(engine, templates, vocab).generate(request)
+
+    assert response.parsed == {"flags": [{"entry_ids": [_real(1), "e2"], "reason": "x"}]}
+
+
+def test_every_prompt_numbers_its_own_aliases(templates: TemplateSet, vocab: Vocabulary) -> None:
+    from chestxpg.enums import Assertion, Side
+    from tests.unit.executor.runners.conftest import entry
+
+    engine = FakeEngine(model(), ['{"flags": []}'])
+    llm = ModelTextLLM(engine, templates, vocab)
+    for n in (4, 5):
+        evidence = [entry(_real(n), "AIR_LEAK", Assertion.PRESENT_DEFINITE, "pleura", Side.RIGHT)]
+        llm.generate(
+            TextLLMRequest(
+                call_id=f"v{n}",
+                role=TextLLMRole.VERIFIER,
+                template_id="verifier:V1",
+                evidence=evidence,
+                decoding=ZERO,
+            )
+        )
+
+    assert [json.loads(c["prompt"].removeprefix("VERIFY "))["entry_id"] for c in engine.calls] == [
+        "e1",
+        "e1",
+    ]

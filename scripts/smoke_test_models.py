@@ -7,7 +7,8 @@
 
 Runs the seed graph (arm D) and arm A on every image of the folder, with the models of the
 configuration (see config/models.example.yaml) and, by default, the placeholder template set,
-which is for smoke tests only. Then prints, per arm, the parse failures per node, the calls per
+which is for smoke tests only; --templates config/templates/templates_v0.1.yaml runs the draft
+set instead (decision 0017). Then prints, per arm, the parse failures per node, the calls per
 study and the seconds per call, and the peak GPU memory. It prints counts and timings only:
 report text only with --show-output.
 
@@ -67,10 +68,11 @@ from chestxpg.tracing import (
     load_run,
     utc_now,
 )
-from chestxpg.vocab import load_vocabulary
+from chestxpg.vocab import Vocabulary, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TEMPLATES = REPO_ROOT / "config" / "templates" / "smoke_placeholder.yaml"
+DRAFT_TEMPLATES = REPO_ROOT / "config" / "templates" / "templates_v0.1.yaml"
 DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.2.yaml"
 REGISTRY_DIR = REPO_ROOT / DEFAULT_REGISTRY_DIR
 CLASSIFIER_TABLE = REPO_ROOT / DEFAULT_CLASSIFIER_TABLE
@@ -81,7 +83,9 @@ SMOKE_MAX_CALLS = 33
 SMOKE_RESERVED_FOR_GUARANTEED = 19
 ARMS = ("D", "A")
 # Built from the configuration; replaced by scripted backends in tests.
-BACKEND_FACTORY: Callable[[BackendsConfig, TemplateSet, ImageStore], Any] = build_backends
+BACKEND_FACTORY: Callable[[BackendsConfig, TemplateSet, ImageStore, Vocabulary], Any] = (
+    build_backends
+)
 
 _MIMIC_LAYOUT = re.compile(r"(^|/)p\d{2}/p\d{5,}/s\d{5,}(/|$)")
 
@@ -121,8 +125,9 @@ def _stamp() -> str:
     return re.sub(r"[^0-9T]", "", utc_now()[:19]) + "Z"
 
 
-def _run_graph(backends: Any, images: ImageStore, out: Path, refs: list[str]) -> Path:
-    vocabulary = load_vocabulary(DEFAULT_VOCABULARY)
+def _run_graph(
+    backends: Any, vocabulary: Vocabulary, images: ImageStore, out: Path, refs: list[str]
+) -> Path:
     graph = _smoke_graph(GraphRegistry(REGISTRY_DIR).get(SEED_GRAPH_ID))
     table = load_classifier_table(CLASSIFIER_TABLE, vocabulary)
     runners = standard_runners(vocabulary, RunnerConfig(classifier_table=table))
@@ -219,7 +224,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--images", type=Path, required=True, help="a folder of public images")
     parser.add_argument("--config", type=Path, required=True, help="the models configuration")
     parser.add_argument("--out", type=Path, required=True, help="where the run logs go")
-    parser.add_argument("--templates", type=Path, default=DEFAULT_TEMPLATES)
+    parser.add_argument(
+        "--templates",
+        type=Path,
+        default=DEFAULT_TEMPLATES,
+        help="a template set (default: the placeholder set; the draft set is "
+        "config/templates/templates_v0.1.yaml)",
+    )
     parser.add_argument("--arms", type=_arms, default=ARMS, help="D, A or both (default)")
     parser.add_argument("--limit", type=int, help="at most this many images")
     parser.add_argument("--show-output", action="store_true", help="also print report text")
@@ -249,7 +260,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         config = BackendsConfig.from_file(args.config)
         templates = load_template_set(args.templates, allow_placeholder=True)
         images = ImageStore.from_directory(args.images)
-        backends = BACKEND_FACTORY(config, templates, images)
+        vocabulary = load_vocabulary(DEFAULT_VOCABULARY)
+        backends = BACKEND_FACTORY(config, templates, images, vocabulary)
     except (ModelConfigError, TemplateError, BackendUnavailable) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
@@ -266,7 +278,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"vlm: {vlm.get('model_id')} @ {str(vlm.get('revision', 'n/a'))[:12]}")
     print(f"images: {len(refs)}")
     if "D" in args.arms:
-        _report_graph(_run_graph(backends, images, out, refs), args.show_output, refs)
+        _report_graph(_run_graph(backends, vocabulary, images, out, refs), args.show_output, refs)
     if "A" in args.arms:
         _report_single_pass(_run_single_pass(backends, out, refs), args.show_output, refs)
     peak = backends.peak_gpu_memory_bytes()

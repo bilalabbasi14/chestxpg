@@ -860,6 +860,11 @@ export interface components {
             problems: components["schemas"]["LogProblem"][];
             /** Run Id */
             run_id: string;
+            /**
+             * Smoke Test
+             * @default false
+             */
+            smoke_test: boolean;
             /** Vocabulary Checked */
             vocabulary_checked: boolean;
         };
@@ -1090,7 +1095,9 @@ export interface components {
         };
         /**
          * RunListItem
-         * @description One run folder. Manifest fields are None when the run cannot be read (`error`).
+         * @description One run folder. Manifest fields are None when the run cannot be read (`error`). A
+         *     smoke-test run (split SMOKE) has its manifest fields and an `error` saying it is not
+         *     measured (decision 0016).
          */
         RunListItem: {
             arm?: components["schemas"]["Arm"] | null;
@@ -1200,10 +1207,13 @@ export interface components {
         Side: "right" | "left" | "bilateral" | "midline" | "n/a";
         /**
          * Split
-         * @description Data splits (spec §8.4; DEV and VAL are drawn from POOL per run, §7.1).
+         * @description Data splits (spec §8.4; DEV and VAL are drawn from POOL per run, §7.1). SMOKE is not a
+         *     data split: smoke tests of the real models on public images, allowed only in a run
+         *     manifest marked `smoke_test: true`; measures and exports refuse it unless asked
+         *     (decision 0016).
          * @enum {string}
          */
-        Split: "PILOT" | "TEST" | "CONFIRM" | "POOL" | "DEV" | "VAL";
+        Split: "PILOT" | "TEST" | "CONFIRM" | "POOL" | "DEV" | "VAL" | "SMOKE";
         /** StartNode */
         StartNode: {
             /** Id */

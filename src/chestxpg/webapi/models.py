@@ -111,7 +111,9 @@ class ValidationReport(_Response):
 
 
 class RunListItem(_Response):
-    """One run folder. Manifest fields are None when the run cannot be read (`error`)."""
+    """One run folder. Manifest fields are None when the run cannot be read (`error`). A
+    smoke-test run (split SMOKE) has its manifest fields and an `error` saying it is not
+    measured (decision 0016)."""
 
     run: str  # the folder name, the run's ID in every URL
     run_id: str | None = None

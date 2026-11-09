@@ -1,12 +1,16 @@
 """Run, study and step endpoints (spec §12.3; decisions 0011, 0013). Runs are read with
-`load_run`; measures with `measure_log`, which writes nothing (W1)."""
+`load_run`; measures with `measure_log`, which writes nothing (W1).
+
+A smoke-test run (split SMOKE, decision 0016) is not measured: the API does not ask for it. The
+run list shows it with its manifest and an `error` saying so, its summary is refused (409), and
+its studies and steps can still be read."""
 
 from collections import Counter
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
-from chestxpg.enums import RegionStatus
+from chestxpg.enums import RegionStatus, Split
 from chestxpg.tracing import (
     BackendKind,
     RunLog,
@@ -30,6 +34,8 @@ from chestxpg.webapi.steps import study_steps
 
 router = APIRouter()
 
+SMOKE_RUN = "a smoke-test run (split SMOKE): not measured, its numbers are not results"
+
 
 def _load(runs_dir: Path, run: str) -> RunLog:
     try:
@@ -44,6 +50,24 @@ def _list_item(runs_dir: Path, name: str) -> RunListItem:
     except RunLogError as e:
         return RunListItem(run=name, error=str(e))
     manifest = run.manifest
+    if manifest.split is Split.SMOKE:
+        return RunListItem(
+            run=name,
+            run_id=manifest.run_id,
+            arm=manifest.arm,
+            split=manifest.split,
+            graph_id=manifest.graph_id,
+            graph_sha256=manifest.graph_sha256,
+            vocabulary_sha256=manifest.vocabulary_sha256,
+            code_version=manifest.code_version,
+            started_at=manifest.started_at,
+            ended_at=manifest.ended_at,
+            log_schema=manifest.log_schema,
+            n_studies=len(run.studies),
+            steps_available=run.steps is not None,
+            problems=list(run.problems),
+            error=SMOKE_RUN,
+        )
     measured = measure_log(run)
     return RunListItem(
         run=name,
@@ -74,6 +98,8 @@ def list_runs(res: Res) -> RunList:
 @router.get("/runs/{run}", response_model=RunDetail)
 def get_run(res: Res, run: str) -> RunDetail:
     log = _load(res.settings.runs_dir, run)
+    if log.manifest.split is Split.SMOKE:
+        raise HTTPException(status_code=409, detail=SMOKE_RUN)
     vocabulary = res.vocabulary
     summary = measure_log(
         log, vocabulary=vocabulary if vocabulary.sha256 == log.manifest.vocabulary_sha256 else None

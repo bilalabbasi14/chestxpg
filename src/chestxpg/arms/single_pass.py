@@ -27,12 +27,12 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Literal, Self, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from chestxpg.backends.protocols import FreeTextVLM
 from chestxpg.backends.types import DecodingParams, VLMFreeTextRequest
 from chestxpg.enums import Arm, FailureCode, Outcome, Split
-from chestxpg.tracing import JsonlWriter, StudyTotals, utc_now
+from chestxpg.tracing import JsonlWriter, StudyTotals, check_smoke_split, utc_now
 from chestxpg.tracing.writers import encode_line
 
 ARM_A_TEMPLATE_ID = "single_pass:findings_v1"
@@ -69,6 +69,11 @@ class SinglePassManifest(_Record):
         if arm not in SINGLE_PASS_ARMS:
             raise ValueError(f"a single-pass run is arm A, not arm {arm.value}")
         return arm
+
+    @model_validator(mode="after")
+    def _check_smoke(self) -> "SinglePassManifest":
+        check_smoke_split(self.split, self.config)
+        return self
 
 
 class SinglePassCallRecord(_Record):

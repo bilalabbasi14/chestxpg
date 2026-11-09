@@ -280,7 +280,8 @@ frontend types and the web app fixtures are regenerated.
   - **Patterns:** may hold several wildcards.
   - **Stricter retry:** derived from its base.
   - **`second_read_v1`:** a tool, not a prompt.
-  - **Hash:** taken over both parts.
+  - **Hash:** taken over both parts and the set's fragments (decision 0017, amendment
+    2026-11-10).
 - **Arm A's template ID:** `arm_a_findings_v1`, not `single_pass:findings_v1`. It is listed in
   `graphs/arm_templates.txt`.
 - **The placeholder set** (`smoke-placeholder-v1`) uses the new format and fields. It is still

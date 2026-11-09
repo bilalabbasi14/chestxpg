@@ -202,3 +202,42 @@ Arm A's template has no field: it sees the image and its text only.
   shows one (tested).
 
 ## Amendments
+
+### 2026-11-10 — Entry-ID aliases, Part 2 left out, fragments in the hash
+**Requested by the researcher:**
+- **Entry-ID aliases (G2):**
+  - **The problem:** entry IDs begin with the hashed study ID.
+  - **What the prompts show:** the writer's planned sentences and the verifier's evidence
+    table show per-prompt aliases instead: `e1`, `e2`, … in the order the prompt first shows
+    the entries.
+  - **Reading the reply back:** the text-LLM backend reads every `entry_ids` list in the
+    reply back to the real IDs before the executor parses it. A value the prompt did not show
+    is left as written and matches no entry. The verifier then ignores it, and a writer
+    sentence citing it fails traceability, as an unknown entry ID does.
+  - **What the logs show:** the raw reply is logged as the model wrote it, with aliases; the
+    parsed reply carries the real IDs.
+  - **Recomputing:** a call's aliases follow from its request and template, so they can be
+    recomputed.
+  - **Result:** no prompt shows an entry, call or study ID, and no rendered prompt holds a
+    64-hex string (tested with a hashed study ID). This replaces "Entry IDs in prompts"
+    under Consequences.
+- **Part 2 left out:**
+  - **When:** a region read whose covered regions ask no yes/no question (airway and
+    mediastinum, bones and soft tissue, devices) has no Part 2.
+  - **How:** the block is a fragment, `yes_no_part` (`yes_no_part_merged` for a merged read),
+    rendered only when a question is asked.
+  - **The schema is unchanged:** it still requires `yes_no` as an empty list. A reply
+    without the list is unparsable, as before, and the prompt no longer mentions the list,
+    so watch this on PILOT.
+  - **Result:** this replaces the first "Still to tune" item.
+- **Mapping:** `planned_sentences` and `evidence_table` show aliases. `yes_no_part` is a new
+  field; the three region templates use it in place of Part 2's text.
+
+**Corrected while making these changes:** the builders render the set's fragments into
+prompts (line formats, the quality note, Part 2). A fragment change therefore changed the
+prompt but not the logged template hash. A template's hash now covers its two parts and every
+fragment of the set, so a changed fragment changes every template's hash. This corrects
+"Hash" under the template-set format above.
+
+**Tests:** `tests/unit/models/test_fields.py`, `test_backends.py`, `test_templates.py`,
+`tests/integration/test_template_library.py`.

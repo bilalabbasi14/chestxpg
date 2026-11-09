@@ -90,7 +90,11 @@ def test_arm_run_number_is_separate_from_arm() -> None:
 
 
 def test_split_and_arm_values_match_spec() -> None:
-    assert {s.value for s in Split} == {"PILOT", "TEST", "CONFIRM", "POOL", "DEV", "VAL"}
+    # the spec's data splits (§8.4, §7.1), plus SMOKE, which labels smoke tests of the models
+    # and is not a data split (decision 0016 amendment 2026-11-10)
+    data_splits = {s.value for s in Split} - {Split.SMOKE.value}
+    assert data_splits == {"PILOT", "TEST", "CONFIRM", "POOL", "DEV", "VAL"}
+    assert Split.SMOKE.value == "SMOKE"
     assert {a.value for a in Arm} == {"A", "B", "D", "F"}
 
 

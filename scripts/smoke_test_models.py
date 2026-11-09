@@ -16,9 +16,10 @@ refuses a folder whose files are laid out like MIMIC-CXR or whose names mention 
 is known by its file's SHA-256, which stands for its study ID. The run logs (raw model outputs)
 go to --out: outside the repository, or under its git-ignored runs/.
 
-The seed graph runs on an in-memory copy with a SMOKE-ONLY integer call cap; its manifest marks
-the run `smoke_test`. There is no second-read classifier yet: a placeholder gives no
-probabilities.
+The seed graph runs on an in-memory copy with a SMOKE-ONLY integer call cap. Both runs use the
+SMOKE split, with `smoke_test: true` in their manifests, so the measures and the report export
+refuse them unless asked (decision 0016). There is no second-read classifier yet: a placeholder
+gives no probabilities.
 """
 
 import argparse
@@ -57,7 +58,15 @@ from chestxpg.models import (
     build_backends,
     load_template_set,
 )
-from chestxpg.tracing import BACKEND_KIND, BackendKind, JsonlTracer, RunManifest, load_run, utc_now
+from chestxpg.tracing import (
+    BACKEND_KIND,
+    SMOKE_TEST,
+    BackendKind,
+    JsonlTracer,
+    RunManifest,
+    load_run,
+    utc_now,
+)
 from chestxpg.vocab import load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -105,7 +114,7 @@ def _smoke_graph(graph: Graph) -> Graph:
 
 
 def _config(backends: Any) -> dict[str, Any]:
-    return {BACKEND_KIND: backends.backend_kind, "smoke_test": True, **backends.manifest_config()}
+    return {BACKEND_KIND: backends.backend_kind, SMOKE_TEST: True, **backends.manifest_config()}
 
 
 def _stamp() -> str:
@@ -122,7 +131,7 @@ def _run_graph(backends: Any, images: ImageStore, out: Path, refs: list[str]) ->
     manifest = RunManifest.for_run(
         run_id=run_id,
         arm=Arm.D,
-        split=Split.PILOT,
+        split=Split.SMOKE,
         graph=graph,
         vocabulary=vocabulary,
         config=config,
@@ -132,7 +141,7 @@ def _run_graph(backends: Any, images: ImageStore, out: Path, refs: list[str]) ->
         for ref in refs:
             execute(
                 graph,
-                StudyInput(study_id=ref, split=Split.PILOT, arm=Arm.D, image_ref=ref),
+                StudyInput(study_id=ref, split=Split.SMOKE, arm=Arm.D, image_ref=ref),
                 vocabulary=vocabulary,
                 backends=backends.executor_backends(),
                 tracer=tracer,
@@ -145,7 +154,7 @@ def _run_graph(backends: Any, images: ImageStore, out: Path, refs: list[str]) ->
 def _run_single_pass(backends: Any, out: Path, refs: list[str]) -> Path:
     run_id = f"smoke-A-{_stamp()}"
     manifest = SinglePassManifest(
-        run_id=run_id, arm=Arm.A, split=Split.PILOT, config=_config(backends)
+        run_id=run_id, arm=Arm.A, split=Split.SMOKE, config=_config(backends)
     )
     run_dir = out / run_id
     with SinglePassTracer(run_dir, manifest) as tracer:

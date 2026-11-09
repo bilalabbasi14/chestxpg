@@ -157,6 +157,30 @@ class Vocabulary:
         """
         return _generate.allowed_sides(self._file, region, concept, crop_side)
 
+    def allowed_zones(self, concept_id: str) -> list[str]:
+        """Zone values an answer about `concept_id` may carry: exactly the findings schema's
+        `zone` enum. Raises `KeyError` for an unknown concept and `ValueError` for one with
+        no zone (OTHER)."""
+        concept = next((c for c in self._file.concepts if c.id == concept_id), None)
+        if concept is None:
+            raise KeyError(concept_id)
+        if concept.zone is None:
+            raise ValueError(f"concept {concept_id} has no zone")
+        return _generate.zone_enum(concept)
+
+    def region_display(self, region: str) -> str:
+        """The region's display name, or its ID if the file gives none (decision 0017).
+        Raises `KeyError` for an unknown region."""
+        return self._file.regions[region].display or region
+
+    def region_scope(self, region: str) -> list[str]:
+        """What the region covers: its `scope` list, then its `scope_extensions` items,
+        each once (spec v0.7 §3.2 writes both into the region template; decision 0017).
+        Raises `KeyError` for an unknown region."""
+        file_region = self._file.regions[region]
+        extensions = file_region.scope_extensions.items if file_region.scope_extensions else []
+        return list(dict.fromkeys([*file_region.scope, *extensions]))
+
     def lexicon(self) -> Lexicon:
         """The writer lexicon. Raises `VocabularyError` (`lexicon_missing`) if the file has
         none; when present it was validated on load."""

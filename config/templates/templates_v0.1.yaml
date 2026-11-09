@@ -54,6 +54,20 @@ fragments:
     "OTHER" and describe it in at most {other_max_tokens} words in "other_text". Do not use
     "OTHER" to say that something is normal or absent.
 
+  # Part 2 of a region read (template design §2.1, §2.2): rendered only when a covered region
+  # asks a yes/no question; the schema still requires an empty yes/no list otherwise
+  # (decision 0017 amendment 2026-11-10)
+  yes_no_part: |-
+    Part 2 — Questions. Answer each question for this region:
+    {yes_no_questions}
+    For each, give region "{region_id}" and answer: absent, present_definite,
+    present_probable or indeterminate.
+  yes_no_part_merged: |-
+    Part 2 — Questions. Answer each question once for each region it is listed under:
+    {yes_no_questions}
+    For each, give the region ID from its heading and answer: absent, present_definite,
+    present_probable or indeterminate.
+
   # the stricter retry (template design §2.4); the previous reply is not shown (G3)
   strict_retry: |-
     Your previous reply could not be read. This time:
@@ -134,10 +148,7 @@ templates:
       - severity: "n/a"
       If there are no abnormalities, give an empty findings list.
 
-      Part 2 — Questions. Answer each question for this region:
-      {yes_no_questions}
-      For each, give region "{region_id}" and answer: absent, present_definite,
-      present_probable or indeterminate.
+      {yes_no_part}
 
       {@assertions}
 
@@ -169,10 +180,7 @@ templates:
       - severity: "n/a"
       If there are no abnormalities, give an empty findings list.
 
-      Part 2 — Questions. Answer each question once for each region it is listed under:
-      {yes_no_questions}
-      For each, give the region ID from its heading and answer: absent, present_definite,
-      present_probable or indeterminate.
+      {yes_no_part}
 
       {@assertions}
 
@@ -203,10 +211,7 @@ templates:
       - severity: "n/a"
       If there are no abnormalities, give an empty findings list.
 
-      Part 2 — Questions. Answer each question for this region:
-      {yes_no_questions}
-      For each, give region "{region_id}" and answer: absent, present_definite,
-      present_probable or indeterminate.
+      {yes_no_part}
 
       {@assertions}
 

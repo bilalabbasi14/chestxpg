@@ -50,6 +50,23 @@ NO_ZONE = (Zone.NA, Zone.DIFFUSE)  # lexicon: zone phrase omitted when n/a or di
 # DRAFT(spec§4.5): writer output schema ID (structured sentences with entry_ids).
 WRITER_SCHEMA_ID = "report_sentences_v1"
 
+
+def _writer_schema() -> dict[str, Any]:
+    """The writer's reply, generated from `ReportSentence` (decision 0017 item 3 (iii)): the
+    sentence model's definitions are lifted to the root so that its references resolve."""
+    sentence = ReportSentence.model_json_schema()
+    definitions = sentence.pop("$defs", {})
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["sentences"],
+        "properties": {"sentences": {"type": "array", "items": sentence}},
+        **({"$defs": definitions} if definitions else {}),
+    }
+
+
+WRITER_SCHEMA = _writer_schema()
+
 GroupKey = tuple[str, str | None, Side]
 
 
@@ -247,7 +264,9 @@ def writer_evidence(state: State, vocabulary: Vocabulary) -> list[EvidenceEntry]
 
 
 def call_writer(ctx: NodeContext, state: State) -> list[ReportSentence] | None:
-    """One writer call (TextLLM, template ID only). None if the reply is unusable."""
+    """One writer call (TextLLM, template ID only): the planned sentences, whose order and
+    grouping the writer chooses (decision 0017, T2), and the evidence they cite. None if the
+    reply is unusable."""
     vocabulary = ctx.vocabulary
     call_id = ctx.new_call_id()
     request = TextLLMRequest(
@@ -257,7 +276,9 @@ def call_writer(ctx: NodeContext, state: State) -> list[ReportSentence] | None:
         evidence=writer_evidence(state, vocabulary),
         not_assessed_regions=not_assessed(state, vocabulary),
         quality_flags=list(state.quality.flags),
+        planned_sentences=plan_report(state, vocabulary),
         output_schema_id=WRITER_SCHEMA_ID,
+        output_schema=WRITER_SCHEMA,
         decoding=DECODING,
     )
     response = ctx.backends.text_llm.generate(request)

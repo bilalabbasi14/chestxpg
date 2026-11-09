@@ -9,6 +9,9 @@ verifier never adds entries and never creates `absent` (R4).
 """
 
 from collections.abc import Iterable
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
 
 from chestxpg.backends.types import TextLLMRequest, TextLLMRole
 from chestxpg.enums import Assertion, Outcome, Side
@@ -35,6 +38,25 @@ GROUP_TYPES = ("finding_vs_yes_no", "assertion_conflict", CERTAINTY_MISMATCH)
 FINDINGS = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE, Assertion.INDETERMINATE)
 PROBE_SPLIT = "probe_split"
 PRESENT = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE)
+
+
+# The advisory review's reply, whose schema is injected into the template (decision 0017
+# item 9). Parsing stays lenient: a flag naming no known entry is ignored. No docstrings
+# here: pydantic would copy them into the schema, and so into the prompt.
+class VerifierFlag(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    entry_ids: list[str]
+    reason: str
+
+
+class VerifierReply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    flags: list[VerifierFlag]
+
+
+VERIFIER_SCHEMA: dict[str, Any] = VerifierReply.model_json_schema()
 
 
 class VerifyRunner:
@@ -70,6 +92,7 @@ class VerifyRunner:
             template_id=template,
             evidence=list(state.evidence),
             quality_flags=list(state.quality.flags),
+            output_schema=VERIFIER_SCHEMA,
             decoding=DECODING,
         )
         response = ctx.backends.text_llm.generate(request)

@@ -18,6 +18,9 @@ fallback) gets the same: the code checks only, no LLM review and no regeneration
 """
 
 from collections.abc import Sequence
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
 
 from chestxpg.backends.types import TextLLMRequest, TextLLMRole
 from chestxpg.enums import Assertion, FailureCode, Outcome, RegionStatus, Side
@@ -54,6 +57,21 @@ TEMPLATE_CHECK_VARIANT = "F1"
 
 # §5.5: regenerations per variant (F2 none: a code failure goes to the template, V7-4)
 REGENERATIONS = {"F1": 1, "F2": 0, "F4": 2}
+
+
+# The LLM contradiction review's reply (decision 0017 item 4), whose schema is injected into
+# the template. `sentence_indices` number the report's sentences from 1, as the prompt does;
+# only `contradiction` decides, and a reply without a true or false there is unparsed. No
+# docstring: pydantic would copy it into the schema, and so into the prompt.
+class ContradictionReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    contradiction: bool
+    sentence_indices: list[int]
+    reason: str
+
+
+FINAL_CHECK_SCHEMA: dict[str, Any] = ContradictionReview.model_json_schema()
 
 
 class FinalCheckRunner:
@@ -140,14 +158,15 @@ class FinalCheckRunner:
             evidence=list(state.evidence),
             not_assessed_regions=not_assessed(state, ctx.vocabulary),
             report=state.report,
+            output_schema=FINAL_CHECK_SCHEMA,
             decoding=DECODING,
         )
         response = ctx.backends.text_llm.generate(request)
         parsed = response.parsed
-        found = parsed.get("contradictions") if isinstance(parsed, dict) else None
-        status = Outcome.OK if isinstance(found, list) else Outcome.PARSE_FAIL
+        found = parsed.get("contradiction") if isinstance(parsed, dict) else None
+        status = Outcome.OK if isinstance(found, bool) else Outcome.PARSE_FAIL
         log_response(ctx, request, call_id, template, response, status)
-        return bool(found) if isinstance(found, list) else False
+        return found is True
 
 
 # -- code repairs ------------------------------------------------------------------------

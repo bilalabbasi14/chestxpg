@@ -72,7 +72,7 @@ QUALITY = {
     "rotation": "none",
     "inspiration": "adequate",
     "penetration": "adequate",
-    "flags": [],
+    "affected_regions": [],
 }
 
 

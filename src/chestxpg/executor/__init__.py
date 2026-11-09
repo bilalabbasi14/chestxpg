@@ -1,6 +1,10 @@
-"""Executor: node contract, transitions, failure handling, budget (spec §4.2-4.3, §5.2)."""
+"""Executor: node contract, transitions, failure handling, budget (spec §4.2-4.3, §5.2).
+
+`PROCEED` is the DECIDE action that always exists; the controller's template describes it
+(decision 0017)."""
 
 from chestxpg.enums import FailureCode, Outcome
+from chestxpg.executor._decide import PROCEED
 from chestxpg.executor._graph import reserve_at_start
 from chestxpg.executor.executor import execute
 from chestxpg.executor.interface import (
@@ -19,6 +23,7 @@ from chestxpg.executor.interface import (
 )
 
 __all__ = [
+    "PROCEED",
     "Backends",
     "CallLog",
     "ExecutorConfig",

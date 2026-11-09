@@ -12,10 +12,20 @@ class _FileModel(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
 
+class FileScopeExtensions(_FileModel):
+    """A region's scope extensions (vocabulary v0.2); its review fields are not read."""
+
+    items: list[str] = Field(default_factory=list)
+
+
 class FileRegion(_FileModel):
     sides_allowed: list[str]
     asks: list[str]
     limitation_sentence: str | None = None
+    # the region's text for the prompt templates (decision 0017); optional
+    display: str | None = None
+    scope: list[str] = Field(default_factory=list)
+    scope_extensions: FileScopeExtensions | None = None
 
 
 class FileApplicable(_FileModel):

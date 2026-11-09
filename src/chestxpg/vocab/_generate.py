@@ -182,7 +182,7 @@ def concept_side_enum(region: str, concept: FileConcept, region_sides: list[str]
     return sides
 
 
-def _zone_enum(concept: FileConcept) -> list[str]:
+def zone_enum(concept: FileConcept) -> list[str]:
     """The concept's zones as listed (v0.2 lists `n/a` wherever a zone applies), or `n/a`
     alone if zone is not applicable."""
     assert concept.zone is not None  # validated
@@ -194,7 +194,7 @@ def _zone_enum(concept: FileConcept) -> list[str]:
 def _finding_branch(region: str, concept: FileConcept, region_sides: list[str]) -> dict[str, Any]:
     assert concept.assertions is not None  # validated
     sides = concept_side_enum(region, concept, region_sides)
-    zones = _zone_enum(concept)
+    zones = zone_enum(concept)
     assertions = [a for a in concept.assertions if a != Assertion.ABSENT.value]
     properties = {
         "region": {"const": region},

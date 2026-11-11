@@ -94,17 +94,18 @@ class AssessRunner:
 
 def _classify(response: VLMResponse, asks_yes_no: bool) -> Outcome:
     """ok, unparsable or refused (§5.2). An empty reply from a node that asks yes/no
-    questions is a refusal (decision 0007 Q3); without them it is "nothing found"."""
+    questions is a refusal (decision 0007 Q3); without them it is "nothing found".
+    A node that asks no yes/no question may leave the yes/no list out: its prompt has no
+    questions block (decision 0017 amendment 2026-11-12)."""
     if not response.raw_output.strip():
         return Outcome.REFUSED
     parsed = response.parsed
-    if (
-        not isinstance(parsed, dict)
-        or not isinstance(parsed.get("findings"), list)
-        or not isinstance(parsed.get("yes_no"), list)
-    ):
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("findings"), list):
         return Outcome.PARSE_FAIL
-    if asks_yes_no and not parsed["findings"] and not parsed["yes_no"]:
+    yes_no = parsed.get("yes_no") if "yes_no" in parsed or asks_yes_no else []
+    if not isinstance(yes_no, list):
+        return Outcome.PARSE_FAIL
+    if asks_yes_no and not parsed["findings"] and not yes_no:
         return Outcome.REFUSED
     return Outcome.OK
 

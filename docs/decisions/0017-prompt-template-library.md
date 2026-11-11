@@ -241,3 +241,55 @@ fragment of the set, so a changed fragment changes every template's hash. This c
 
 **Tests:** `tests/unit/models/test_fields.py`, `test_backends.py`, `test_templates.py`,
 `tests/integration/test_template_library.py`.
+
+### 2026-11-12 — Fixes after the first smoke test (researcher decision)
+**The run:**
+- **Setup:** Kaggle, two T4 GPUs (driver 580); torch 2.9.1 (CUDA 12.8 build); Qwen2.5-VL-7B-Instruct
+  at the pinned revision, in float16, spread over both cards (`device: auto`); this draft set.
+- **Data:** one public NIH chest radiograph.
+- **Numbers:**
+  - Arm D: 13 calls, 15.7 seconds per call on average (median 14.1, max 33.4).
+  - Arm A: one call of 16.6 seconds.
+  - Peak GPU memory: 20.3 GiB across both cards.
+- **Warnings:** the tokenizer's "incorrect regex pattern" warning did not appear.
+
+**What failed and why:**
+- **Region reads:** all six reads of the three regions that ask no yes/no question failed,
+  first calls and strict retries alike. With Part 2 left out, no reply included the
+  `yes_no` list, and a reply without it counted as unparsable. The three regions were
+  marked not assessed.
+- **The writer:** its reply copied each finding's listed region into the sentence. A region
+  is allowed only on a limitation sentence, so the whole reply was refused and the code
+  template wrote the report. The injected writer schema allowed `region` on every
+  sentence. The reply also echoed the schema's `$defs` block.
+- **Strict retry:** for bones and soft tissue, the first call found nothing and the strict
+  retry found a fracture.
+
+**Settled:**
+1. **A missing yes/no list:** when no covered region asks a yes/no question, a missing
+   `"yes_no"` counts as an empty list. When one does, a missing list is still an error, and
+   a value that is not a list is unparsable either way. The schema is unchanged. This
+   replaces the PILOT watch item of the amendment of 2026-11-10.
+2. **The writer:**
+   - **Parsing:** a `region` on a finding or negative sentence is ignored before
+     validation.
+   - **Schema:** it is generated from `ReportSentence` in two branches. A finding or
+     negative has no region; a limitation must have one.
+3. **Flat schemas:** every injected schema generated from a reply model is flat, with no
+   `$defs` and no `$ref`. Local references are replaced by their definitions
+   (`flat_schema`). This covers the writer and verifier schemas, which had them, and the
+   final check's. The controller's and the vocabulary's schemas have none, as tested.
+4. **The strict retry block:** it ends with "If you see no abnormalities, an empty findings
+   list is a valid answer." (G1: the retry must not push the model towards reporting
+   something.)
+
+**Still open:**
+- **Image processor:** the loader asks for the slow image processor (`use_fast=False`), but
+  transformers warned that the fast one is now the default. Which one actually ran is not
+  yet checked.
+
+**Tests:**
+- `tests/unit/executor/runners/test_assess.py`, `test_writer.py`, `test_verify.py`,
+  `test_final.py`
+- `tests/unit/models/test_fields.py`
+- `tests/integration/test_template_library.py`

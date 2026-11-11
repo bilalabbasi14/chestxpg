@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict
 from chestxpg.backends.types import TextLLMRequest, TextLLMRole
 from chestxpg.enums import Assertion, Outcome, Side
 from chestxpg.executor.interface import NodeContext
-from chestxpg.executor.runners._common import log_response, polarity
+from chestxpg.executor.runners._common import flat_schema, log_response, polarity
 from chestxpg.executor.runners._config import DECODING, VERIFIER_TEMPLATE_PREFIX
 from chestxpg.graph.models import VerifyEvidenceNode
 from chestxpg.state.models import (
@@ -56,7 +56,7 @@ class VerifierReply(BaseModel):
     flags: list[VerifierFlag]
 
 
-VERIFIER_SCHEMA: dict[str, Any] = VerifierReply.model_json_schema()
+VERIFIER_SCHEMA: dict[str, Any] = flat_schema(VerifierReply.model_json_schema())
 
 
 class VerifyRunner:

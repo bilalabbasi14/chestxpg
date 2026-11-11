@@ -21,7 +21,7 @@ from pydantic import ValidationError
 from chestxpg.backends.types import TextLLMRequest, TextLLMRole
 from chestxpg.enums import Assertion, ConceptKind, FailureCode, Outcome, RegionStatus, Side, Zone
 from chestxpg.executor.interface import NodeContext
-from chestxpg.executor.runners._common import log_response
+from chestxpg.executor.runners._common import flat_schema, log_response
 from chestxpg.executor.runners._config import DECODING, WRITER_TEMPLATE_ID
 from chestxpg.state.models import (
     OTHER_CONCEPT_ID,
@@ -51,17 +51,44 @@ NO_ZONE = (Zone.NA, Zone.DIFFUSE)  # lexicon: zone phrase omitted when n/a or di
 WRITER_SCHEMA_ID = "report_sentences_v1"
 
 
+# A region belongs to a limitation sentence only (`ReportSentence`); on the other kinds the
+# writer's reply may carry the region it was listed under, which is ignored.
+REGION = "region"
+REGIONLESS_KINDS = tuple(k.value for k in SentenceKind if k is not SentenceKind.LIMITATION)
+
+
 def _writer_schema() -> dict[str, Any]:
-    """The writer's reply, generated from `ReportSentence` (decision 0017 item 3 (iii)): the
-    sentence model's definitions are lifted to the root so that its references resolve."""
-    sentence = ReportSentence.model_json_schema()
-    definitions = sentence.pop("$defs", {})
+    """The writer's reply, generated from `ReportSentence` (decision 0017 item 3 (iii)) and
+    flat: a sentence is either a finding or negative without a region, or a limitation
+    with its region, as the model's own rule says (amendment 2026-11-12)."""
+    sentence = flat_schema(ReportSentence.model_json_schema())
+    fields = {k: v for k, v in sentence["properties"].items() if k != REGION}
+    region = next(t for t in sentence["properties"][REGION]["anyOf"] if t.get("type") != "null")
+
+    def branch(kinds: list[str], with_region: bool) -> dict[str, Any]:
+        properties = {**fields, "kind": {**fields["kind"], "enum": kinds}}
+        required = list(sentence["required"])
+        if with_region:
+            properties[REGION] = region
+            required.append(REGION)
+        return {
+            "type": "object",
+            "additionalProperties": False,
+            "required": required,
+            "properties": properties,
+        }
+
+    items = {
+        "anyOf": [
+            branch(list(REGIONLESS_KINDS), with_region=False),
+            branch([SentenceKind.LIMITATION.value], with_region=True),
+        ]
+    }
     return {
         "type": "object",
         "additionalProperties": False,
         "required": ["sentences"],
-        "properties": {"sentences": {"type": "array", "items": sentence}},
-        **({"$defs": definitions} if definitions else {}),
+        "properties": {"sentences": {"type": "array", "items": items}},
     }
 
 
@@ -295,10 +322,18 @@ def call_writer(ctx: NodeContext, state: State) -> list[ReportSentence] | None:
 
 
 def _sentences(parsed: Any) -> list[ReportSentence] | None:
+    """The reply's sentences, a region on a finding or negative ignored (decision 0017
+    amendment 2026-11-12); None if any sentence is invalid."""
     if not isinstance(parsed, dict) or not isinstance(parsed.get("sentences"), list):
         return None
+    items = [
+        {k: v for k, v in item.items() if k != REGION}
+        if isinstance(item, dict) and item.get("kind") in REGIONLESS_KINDS
+        else item
+        for item in parsed["sentences"]
+    ]
     try:
-        return [ReportSentence.model_validate(item) for item in parsed["sentences"]]
+        return [ReportSentence.model_validate(item) for item in items]
     except (ValidationError, TypeError):
         return None
 

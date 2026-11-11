@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict
 from chestxpg.backends.types import TextLLMRequest, TextLLMRole
 from chestxpg.enums import Assertion, FailureCode, Outcome, RegionStatus, Side
 from chestxpg.executor.interface import NodeContext
-from chestxpg.executor.runners._common import log_response
+from chestxpg.executor.runners._common import flat_schema, log_response
 from chestxpg.executor.runners._config import DECODING, FINAL_CHECK_TEMPLATE_PREFIX
 from chestxpg.executor.runners._writer import (
     FINDING_ASSERTIONS,
@@ -71,7 +71,7 @@ class ContradictionReview(BaseModel):
     reason: str
 
 
-FINAL_CHECK_SCHEMA: dict[str, Any] = ContradictionReview.model_json_schema()
+FINAL_CHECK_SCHEMA: dict[str, Any] = flat_schema(ContradictionReview.model_json_schema())
 
 
 class FinalCheckRunner:

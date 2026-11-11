@@ -1,7 +1,8 @@
 """Helpers shared by the runners: request hashing, logging a call, polarity, the region a
-read belongs to (decision 0010)."""
+read belongs to (decision 0010), and flattening a generated reply schema (decision 0017)."""
 
 import hashlib
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -10,6 +11,31 @@ from chestxpg.enums import Assertion, Outcome
 from chestxpg.executor.interface import NodeContext
 from chestxpg.graph.models import AssessRegionNode
 from chestxpg.state.models import State
+
+DEFINITIONS = "$defs"
+REF = "$ref"
+LOCAL_REF = "#/$defs/"
+
+
+def flat_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """`schema` with each local reference replaced by its definition, and no `$defs`: a
+    model shown a schema with `$defs` echoed the block into its reply (decision 0017
+    amendment 2026-11-12)."""
+    definitions = schema.get(DEFINITIONS, {})
+
+    def inline(node: Any) -> Any:
+        if isinstance(node, list):
+            return [inline(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        out = {key: inline(value) for key, value in node.items() if key not in (DEFINITIONS, REF)}
+        if REF in node:
+            target = inline(definitions[str(node[REF]).removeprefix(LOCAL_REF)])
+            out = {**target, **out}
+        return out
+
+    flat: dict[str, Any] = inline(schema)
+    return flat
 
 
 def input_hash(request: BaseModel) -> str:

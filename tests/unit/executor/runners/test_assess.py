@@ -450,3 +450,41 @@ def test_unparsable_quality_check_changes_nothing(vocab: Vocabulary, graph: Grap
 
     assert ran.outcome is Outcome.PARSE_FAIL
     assert ran.state.quality == state.quality
+
+
+# ---------------------------------------------------------------------------
+# a reply without a yes/no list (decision 0017 amendment 2026-11-12)
+# ---------------------------------------------------------------------------
+
+
+def _reply_of(parsed: object) -> object:
+    from chestxpg.backends.scripted import meta
+    from chestxpg.backends.types import VLMResponse
+
+    return VLMResponse(raw_output="{}", parsed=parsed, meta=meta())  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "parsed",
+    [{"findings": []}, {"findings": [{"concept": "X"}]}, {"findings": [], "yes_no": []}],
+)
+def test_a_read_that_asks_no_question_may_leave_out_the_yes_no_list(parsed: dict) -> None:
+    """The first smoke test: every such reply left the list out, as the prompt no longer
+    shows Part 2."""
+    from chestxpg.executor.runners._assess import _classify
+
+    assert _classify(_reply_of(parsed), asks_yes_no=False) is Outcome.OK  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("parsed", [{"findings": []}, {"findings": [{"concept": "X"}]}])
+def test_a_read_that_asks_questions_still_needs_the_yes_no_list(parsed: dict) -> None:
+    from chestxpg.executor.runners._assess import _classify
+
+    assert _classify(_reply_of(parsed), asks_yes_no=True) is Outcome.PARSE_FAIL  # type: ignore[arg-type]
+
+
+def test_a_yes_no_value_that_is_not_a_list_is_still_unparsable() -> None:
+    from chestxpg.executor.runners._assess import _classify
+
+    reply = _reply_of({"findings": [], "yes_no": None})
+    assert _classify(reply, asks_yes_no=False) is Outcome.PARSE_FAIL  # type: ignore[arg-type]

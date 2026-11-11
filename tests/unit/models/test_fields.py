@@ -543,6 +543,7 @@ def test_the_controller_s_schema_names_the_admissible_actions() -> None:
 
     assert schema["properties"]["action"]["enum"] == ["a", "proceed"]
     assert set(schema["required"]) == {"action", "reason"}
+    assert "$defs" not in str(schema) and "$ref" not in str(schema)
 
 
 def test_advice_is_given_as_written(templates: TemplateSet, tmp_path: Path) -> None:

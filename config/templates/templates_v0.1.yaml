@@ -68,12 +68,15 @@ fragments:
     For each, give the region ID from its heading and answer: absent, present_definite,
     present_probable or indeterminate.
 
-  # the stricter retry (template design §2.4); the previous reply is not shown (G3)
+  # the stricter retry (template design §2.4); the previous reply is not shown (G3). The
+  # last line keeps it neutral (G1): the retry must not push the model towards reporting
+  # something (decision 0017 amendment 2026-11-12)
   strict_retry: |-
     Your previous reply could not be read. This time:
     - reply with a single JSON object and nothing else;
     - use only the concept IDs and values listed below;
     - include both "findings" and the answers to every question.
+    If you see no abnormalities, an empty findings list is a valid answer.
 
   # line formats and fixed texts the field builders render
   concept_line: "{concept_id}: {concept_display}"

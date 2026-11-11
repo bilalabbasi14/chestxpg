@@ -460,3 +460,17 @@ done; device subtypes are unchanged (spec §20 #38).
 
 **Tests:** `tests/unit/executor/runners/test_assess.py`, `test_writer.py`, `test_verify.py`,
 `test_final.py`.
+
+### 2026-11-12 — Region and writer replies after the first smoke test (decision 0017)
+- **ASSESS_REGION:**
+  - **A node that asks no yes/no question:** a reply without `"yes_no"` counts as an empty
+    list, since such a node's prompt has no questions block.
+  - **Unchanged:** for any other node a missing list is still unparsable, and a value that
+    is not a list is unparsable either way.
+- **Writer:**
+  - **Parsing:** a `region` on a finding or negative sentence is ignored before validation.
+    Only a limitation sentence traces to a region.
+  - **Schema:** the reply schema allows a region on a limitation only.
+  - **Unchanged:** traceability and the forced template.
+
+**Tests:** `tests/unit/executor/runners/test_assess.py`, `test_writer.py`.

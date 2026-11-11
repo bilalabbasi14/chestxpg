@@ -725,6 +725,8 @@ def test_no_injected_schema_carries_code_text(reads: dict[str, Read], study: See
 
     assert len(schemas) > len(reads)
     assert all('"description"' not in json.dumps(schema) for schema in schemas)
+    # flat: the model echoed a $defs block (decision 0017 amendment 2026-11-12)
+    assert all("$defs" not in json.dumps(s) and "$ref" not in json.dumps(s) for s in schemas)
 
 
 # ---------------------------------------------------------------------------
@@ -795,3 +797,47 @@ def test_a_region_that_asks_questions_keeps_part_2(reads: dict[str, Read]) -> No
         covers = assess_node(template_id).covers
         if any(VOCAB.question_set(r).yes_no_concepts for r in covers):
             assert "Part 2 — Questions." in reads[template_id].calls[template_id]["prompt"]
+
+
+# ---------------------------------------------------------------------------
+# after the first smoke test (decision 0017 amendment 2026-11-12)
+# ---------------------------------------------------------------------------
+
+EMPTY_FINDINGS_OK = "If you see no abnormalities, an empty findings list is a valid answer."
+
+
+def test_the_strict_retry_says_an_empty_findings_list_is_valid(reads: dict[str, Read]) -> None:
+    """G1: the retry must not push the model towards reporting something."""
+    for template_id in _base_assess_ids():
+        strict = reads[template_id].calls[template_id + ":strict"]["prompt"]
+        assert EMPTY_FINDINGS_OK in strict
+        assert EMPTY_FINDINGS_OK not in reads[template_id].calls[template_id]["prompt"]
+
+
+@pytest.mark.parametrize("template_id", NO_QUESTIONS)
+def test_a_reply_without_the_yes_no_list_parses_where_no_question_is_asked(
+    templates: TemplateSet, template_id: str
+) -> None:
+    node = assess_node(template_id)
+    reply = region_example(node.covers, node.input)
+    del reply["yes_no"]
+
+    read = Read(templates, node, [json.dumps(reply)])
+
+    assert read.ran.outcome is Outcome.OK
+    assert list(read.calls) == [template_id]  # no retry
+    assert read.ran.failures == []
+    assert any(e.source_node == node.id for e in read.ran.state.evidence)
+
+
+def test_a_reply_without_the_yes_no_list_fails_where_questions_are_asked(
+    templates: TemplateSet,
+) -> None:
+    node = assess_node("assess_region:pleura")
+    reply = region_example(node.covers, node.input)
+    del reply["yes_no"]
+
+    read = Read(templates, node, [json.dumps(reply)])
+
+    assert read.ran.outcome is Outcome.PARSE_FAIL
+    assert list(read.calls) == ["assess_region:pleura", "assess_region:pleura:strict"]

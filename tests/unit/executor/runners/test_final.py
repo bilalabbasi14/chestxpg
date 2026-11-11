@@ -509,6 +509,7 @@ def test_the_review_request_carries_its_generated_schema(vocab: Vocabulary, grap
     assert request.output_schema == FINAL_CHECK_SCHEMA
     assert set(FINAL_CHECK_SCHEMA["properties"]) == {"contradiction", "sentence_indices", "reason"}
     Draft202012Validator(FINAL_CHECK_SCHEMA).validate(review(True, [1, 2]))
+    assert "$defs" not in str(FINAL_CHECK_SCHEMA) and "$ref" not in str(FINAL_CHECK_SCHEMA)
 
 
 def test_a_review_that_finds_no_contradiction_passes(vocab: Vocabulary, graph: Graph) -> None:

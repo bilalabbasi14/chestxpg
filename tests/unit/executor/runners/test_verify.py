@@ -308,6 +308,8 @@ def test_the_review_request_carries_its_generated_schema(vocab: Vocabulary, grap
     (request,) = llm.calls(TextLLMRole.VERIFIER)
     assert request.output_schema == VERIFIER_SCHEMA
     Draft202012Validator(VERIFIER_SCHEMA).validate({"flags": []})
+    # flat, as every injected schema (decision 0017 amendment 2026-11-12)
+    assert "$defs" not in str(VERIFIER_SCHEMA) and "$ref" not in str(VERIFIER_SCHEMA)
     Draft202012Validator(VERIFIER_SCHEMA).validate(
         {"flags": [{"entry_ids": ["p"], "reason": "two sides"}]}
     )

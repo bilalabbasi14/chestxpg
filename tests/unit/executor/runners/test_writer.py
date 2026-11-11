@@ -250,8 +250,6 @@ def test_the_writer_s_schema_is_generated_from_the_sentence_model(
     (request,) = llm.calls(TextLLMRole.REPORT_WRITER)
     assert request.output_schema == WRITER_SCHEMA
     Draft202012Validator(WRITER_SCHEMA).validate(sentences_reply(plan_report(state, vocab)))
-    sentence = WRITER_SCHEMA["properties"]["sentences"]["items"]
-    assert set(sentence["properties"]) == {"text", "entry_ids", "kind", "region"}
 
 
 def test_unparsable_writer_reply_falls_back_to_the_template(
@@ -416,3 +414,74 @@ def test_template_writer_logs_once(vocab: Vocabulary) -> None:
     twice = TemplateWriter(vocab).write(TemplateWriter(vocab).write(state))
 
     assert len([c for c in twice.conflicts if c.type == "unsided_written_separately"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# region only on limitation sentences (decision 0017 amendment 2026-11-12)
+# ---------------------------------------------------------------------------
+
+
+def _with_a_finding() -> State:
+    state = _normal()
+    state.evidence = [
+        *state.evidence,
+        entry("f1", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT, zone=Zone.UPPER),
+    ]
+    state.regions = {
+        **state.regions,
+        "heart": state.regions["heart"].model_copy(update={"status": RegionStatus.NOT_ASSESSED}),
+    }
+    return state
+
+
+def test_a_region_on_a_finding_or_negative_sentence_is_ignored(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    """The first smoke test: the writer copied each finding's listed region into its
+    sentence, and the whole reply was refused."""
+    state = _with_a_finding()
+    planned = plan_report(state, vocab)
+    kinds = {s.kind for s in planned}
+    assert kinds == {SentenceKind.FINDING, SentenceKind.NEGATIVE, SentenceKind.LIMITATION}
+    reply = sentences_reply(planned)
+    for sentence in reply["sentences"]:
+        sentence.setdefault("region", "lung_right")  # a limitation keeps its own
+
+    ran, _ = _write(vocab, graph, state, [reply])
+
+    assert ran.failures == []
+    report = ran.state.report
+    assert report is not None and report.source == "writer"
+    assert [s.text for s in report.sentences] == [s.text for s in planned]
+    assert [s.region for s in report.sentences] == [s.region for s in planned]
+
+
+def test_the_writer_s_schema_allows_a_region_only_on_a_limitation() -> None:
+    from jsonschema import Draft202012Validator
+
+    from chestxpg.executor.runners._writer import WRITER_SCHEMA
+
+    validator = Draft202012Validator(WRITER_SCHEMA)
+    finding = {"text": "A.", "entry_ids": ["e1"], "kind": "finding"}
+    limitation = {"text": "B.", "entry_ids": [], "kind": "limitation", "region": "heart"}
+
+    assert validator.is_valid({"sentences": [finding, limitation]})
+    assert not validator.is_valid({"sentences": [finding | {"region": "heart"}]})
+    assert not validator.is_valid({"sentences": [{**finding, "kind": "negative", "region": "x"}]})
+    assert not validator.is_valid({"sentences": [{**limitation, "region": None}]})
+    assert not validator.is_valid(
+        {"sentences": [{k: v for k, v in limitation.items() if k != "region"}]}
+    )
+
+
+def test_the_writer_s_schema_is_flat() -> None:
+    """No $defs or $ref: the model echoed the $defs block into its reply."""
+    import json
+
+    from chestxpg.executor.runners._writer import WRITER_SCHEMA
+
+    text = json.dumps(WRITER_SCHEMA)
+    assert "$defs" not in text and "$ref" not in text
+    branches = WRITER_SCHEMA["properties"]["sentences"]["items"]["anyOf"]
+    kinds = sorted(v for b in branches for v in b["properties"]["kind"]["enum"])
+    assert kinds == sorted(k.value for k in SentenceKind)

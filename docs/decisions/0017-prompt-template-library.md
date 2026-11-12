@@ -293,3 +293,100 @@ fragment of the set, so a changed fragment changes every template's hash. This c
   `test_final.py`
 - `tests/unit/models/test_fields.py`
 - `tests/integration/test_template_library.py`
+
+### 2026-11-13 — Decisions on the smoke-test findings (researcher decision)
+**The runs:** the 2026-11-12 fixes, on eight public NIH chest radiographs (the eight-image
+run after the session restarted), and arm D on one blank grey image. Same setup as the
+2026-11-12 amendment.
+
+**1. Sides and zones per concept.** This replaces "sides and zones listed per region,
+combined" in item 5.
+- **The problem:** the combined listing offered values some concepts do not take, and the
+  schema dropped the items that used them. The eight-image run lost 17 findings this way:
+  - 13 pleural effusions given the zone `upper` or `lower`, which the listing offered for
+    pneumothorax;
+  - 4 enlarged cardiomediastinal silhouettes given the side `midline`, which the listing
+    offered for OTHER.
+- **Now:** each concept's line gives its own sides and zones (`concept_line` with `{sides}`
+  and `{zones}`). OTHER's line gives its sides (`other_line`, a new fragment), as OTHER has
+  no zone and the template still explains it apart. A merged read lists each region's
+  values under its heading, and a crop read gives the crop's side.
+- **The wording:**
+  - The side line: one of the sides listed with its concept; "n/a" only where it is
+    listed.
+  - The zone line: one of the zones listed with its concept. Every concept's zones include
+    "n/a", as tested.
+- **The schema is unchanged:** it still enforces each concept's own lists. For OTHER, whose
+  side is optional, "n/a" is read as no side, as before.
+- **Mapping:**
+  - `{{allowed_sides}}` and `{{allowed_zones}}` are now part of the `finding_concepts`
+    lines.
+  - The `allowed_sides` and `allowed_zones` fields are removed.
+  - The placeholder set gains `other_line: "OTHER"`, its concept line unchanged.
+- **Other effects:**
+  - The fragments changed, so every template's hash changed.
+  - This replaces the second "Still to tune" item.
+
+**2. Image processor.** This replaces "Still open" of the 2026-11-12 amendment.
+- **What ran:** the PIL processor, `Qwen2VLImageProcessor`. This was checked locally with
+  the locked transformers 4.57.6 and Qwen2.5-VL's processor files, not on Kaggle.
+  - The loader gets `Qwen2VLImageProcessor`, and the processor holds that object with the
+    fast tokenizer.
+  - The warning comes from a default fast image processor that `AutoProcessor` builds while
+    loading and then discards.
+  - `use_fast=False` on the processor itself would also give the slow tokenizer, so the
+    image processor is still loaded on its own.
+- **Chosen:** for each vision family, the PIL class its checkpoints were saved with
+  (`IMAGE_PROCESSORS`): `Qwen2VLImageProcessor` for Qwen2.5-VL, `Gemma3ImageProcessor` for
+  MedGemma. Why:
+  - The smoke runs and the watch items below were made with it.
+  - It runs on the CPU, so preparing an image does not depend on the device or the
+    torchvision version. transformers says the fast class "may produce slightly different
+    outputs".
+  - It is the class the checkpoint names.
+- **Rejected:** the fast (torchvision) class. Its gain is speed, and preparing an image
+  takes little time next to 7–15 seconds of generation per call.
+- **Every run uses the same one:**
+  - The engine refuses any other class (`BackendUnavailable`, naming both classes) and
+    checks that the processor holds the one it loaded.
+  - The settings come from the pinned revision.
+  - The run manifest records `models.vlm.image_processor` as `{"class", "settings"}`.
+  - The smoke script prints the class.
+
+**3. PILOT watch items.** These are smoke-test observations on eight public images, not
+results. No wording is changed on them: the wording is tuned on PILOT counts only (§9.4).
+They set what PILOT tuning checks first.
+
+| Watch item | Smoke test |
+|---|---|
+| Present-bias in region reads | Cardiomegaly present on 8 of 8; consolidation "present" in the yes/no answers on 8 of 8, both sides; enlarged cardiomediastinal silhouette on 8 of 8; pleural effusion indeterminate, bilateral, on 8 of 8. Arm A (the same model, free text) called the same images normal apart from devices |
+| Blank image | On one blank grey image, arm D gave negatives only ("No cardiomegaly. No consolidation. No pneumothorax. No pleural effusion."): the reads respond to the image |
+| Zooms | 20 of 20 indeterminate |
+| Writer-added negatives | 36 sentences the writer added, removed by the final check (`unsupported_negative`), over 8 studies |
+| Forced templates | 3 reports fell back to the code template after regeneration |
+| Contradiction flags | 5 not resolved |
+| Duplicate device sentences | "Support device is present." twice when there is a device on each side: the vocabulary's device sentence has no side |
+| Writer order | The writer did not follow the region order it was given |
+| Timing | About 3.5 minutes per study for arm D and 15 seconds for arm A, on two T4 GPUs in float16; peak GPU memory 20.3 GiB |
+
+**4. NIH label check:** `scripts/compare_smoke_labels.py`.
+- **What it does:** a one-off check that prints the eight images' public NIH labels next to:
+  - arm D's reads (concepts asserted present);
+  - arm D's report (concepts its finding sentences cite);
+  - arm A's text (the vocabulary's terms outside negated sentences, a keyword match).
+
+  It then counts each concept. NIH labels are mapped to concepts for this check only
+  (`NIH_TO_CONCEPT`); a label without a concept is listed, not counted.
+- **Limits:** it reads public data only, writes nothing and changes no prompt. Its output is
+  not a result and is not used to tune.
+
+**Pending, not changed: the writer.** A design decision on removing the writer's LLM call is
+pending. Under T2 and T3 the writer only orders the planned sentences, in a fixed order. Its
+wording, and the writer items above, wait for that decision.
+
+**Tests:**
+- `tests/unit/models/test_fields.py`, `test_backends.py`, `test_config.py`,
+  `test_engine.py`, `test_build.py`
+- `tests/integration/test_template_library.py`, `test_smoke_models.py`,
+  `test_compare_smoke_labels.py`
+- `tests/integration/test_real_models.py` (marked `gpu`)

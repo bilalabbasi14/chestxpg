@@ -1,8 +1,8 @@
 """The fields a template may use (spec v0.7 §4.2, §5.1; decisions 0016, 0017).
 
 What a role may see is what its request type carries: study content comes from the request
-alone. Fixed vocabulary text (display names, region scope, the sides and zones an answer may
-take) is looked up by the IDs the request carries. Line formats and optional blocks are
+alone. Fixed vocabulary text (display names, region scope, the sides and zones each concept
+may take) is looked up by the IDs the request carries. Line formats and optional blocks are
 fragments of the template set, so no prompt text is written here. Call IDs, image references,
 decoding and the raw quality flags are not content.
 
@@ -26,7 +26,7 @@ from chestxpg.backends.types import (
     VLMFreeTextRequest,
     VLMRequest,
 )
-from chestxpg.enums import Side, Zone
+from chestxpg.enums import Side
 from chestxpg.executor import PROCEED
 from chestxpg.models.errors import TemplateError
 from chestxpg.models.parsing import controller_schema
@@ -38,6 +38,7 @@ from chestxpg.vocab.vocabulary import Vocabulary
 # The fragments the builders render (decision 0017).
 QUALITY_NOTE = "quality_note"
 CONCEPT_LINE = "concept_line"
+OTHER_LINE = "other_line"
 YES_NO_QUESTION = "yes_no_question"
 REGION_HEADING = "region_heading"
 REGION_LINE = "region_line"
@@ -189,14 +190,30 @@ class _VLMRequestFields:
         return "\n\n".join(blocks)
 
     def concept_lines(self, region: str) -> list[str]:
-        return [
+        """The region's asked concepts, each with its own sides and zones, then OTHER's
+        sides (OTHER has no zone, and the template explains it apart): exactly what the
+        injected schema accepts for each. A combined listing per region offered values some
+        concepts do not take (decision 0017 amendment 2026-11-13)."""
+        v = self.vocabulary
+        crop = self.crop()
+        asked = self.findings_of(region)
+        lines = [
             self.templates.fragment(
                 CONCEPT_LINE,
-                {"concept_id": c, "concept_display": _display(self.vocabulary, c)},
+                {
+                    "concept_id": c,
+                    "concept_display": _display(v, c),
+                    "sides": _quoted(v.allowed_sides(region, c, crop_side=crop)),
+                    "zones": _quoted(v.allowed_zones(c)),
+                },
             )
-            for c in self.findings_of(region)
-            if c != OTHER_CONCEPT_ID  # the template explains OTHER apart
+            for c in asked
+            if c != OTHER_CONCEPT_ID
         ]
+        if OTHER_CONCEPT_ID in asked:
+            sides = v.allowed_sides(region, OTHER_CONCEPT_ID, crop_side=crop)
+            lines.append(self.templates.fragment(OTHER_LINE, {"sides": _quoted(sides)}))
+        return lines
 
     def question_lines(self, region: str) -> list[str]:
         concepts = self.vocabulary.question_set(region).yes_no_concepts
@@ -226,28 +243,6 @@ class _VLMRequestFields:
             return ""
         displays = ", ".join(self.vocabulary.region_display(r) for r in flagged)
         return self.templates.fragment(QUALITY_NOTE, {"flagged_region_displays": displays})
-
-    def allowed_sides(self) -> str:
-        """The region's combined listing: every side its findings branches allow (decision
-        0017 item 5); the schema keeps each concept's own."""
-        crop = self.crop()
-        sides = [
-            side
-            for region in self.covers("allowed_sides")
-            for concept in self.findings_of(region)
-            for side in self.vocabulary.allowed_sides(region, concept, crop_side=crop)
-        ]
-        return _quoted(_in_order(sides, [s.value for s in Side]))
-
-    def allowed_zones(self) -> str:
-        zones = [
-            zone
-            for region in self.covers("allowed_zones")
-            for concept in self.findings_of(region)
-            if concept != OTHER_CONCEPT_ID
-            for zone in self.vocabulary.allowed_zones(concept)
-        ]
-        return _quoted(_in_order(zones, [z.value for z in Zone]))
 
     def concept(self, name: str) -> str:
         if self.request.output_schema_id.startswith(OUTPUT_SCHEMA_PREFIX):
@@ -293,8 +288,6 @@ class _VLMRequestFields:
                     "yes_no_questions", self.question_lines
                 ),
                 "yes_no_part": lambda: self.yes_no_part(fields),
-                "allowed_sides": self.allowed_sides,
-                "allowed_zones": self.allowed_zones,
                 "other_max_tokens": lambda: str(v.other_max_tokens()),
                 "crop_side": self.crop_side,
                 "concept_id": lambda: self.concept("concept_id"),

@@ -78,8 +78,11 @@ fragments:
     - include both "findings" and the answers to every question.
     If you see no abnormalities, an empty findings list is a valid answer.
 
-  # line formats and fixed texts the field builders render
-  concept_line: "{concept_id}: {concept_display}"
+  # line formats and fixed texts the field builders render. A concept line gives the
+  # concept's own sides and zones, and OTHER's line its sides: exactly what the schema
+  # accepts for each (decision 0017 amendment 2026-11-13)
+  concept_line: "{concept_id}: {concept_display} (side: {sides}; zone: {zones})"
+  other_line: "OTHER (side: {sides})"
   yes_no_question: "{concept_id}: Is there {concept_display}?"
   region_heading: "Region {region_id} ({region_display}):"
   region_line: "{region_id}: {region_display}"
@@ -145,9 +148,9 @@ templates:
       For each finding give:
       - region: "{region_id}"
       - assertion: present_definite, present_probable or indeterminate
-      - side: one of {allowed_sides} (use "n/a" if the side is not applicable
-        or cannot be determined)
-      - zone: one of {allowed_zones} where it applies, otherwise "n/a"
+      - side: one of the sides listed with its concept; use "n/a", where it is listed,
+        if the side is not applicable or cannot be determined
+      - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
       - severity: "n/a"
       If there are no abnormalities, give an empty findings list.
 
@@ -177,9 +180,9 @@ templates:
       For each finding give:
       - region: the ID of the region it is in, from the headings above
       - assertion: present_definite, present_probable or indeterminate
-      - side: one of {allowed_sides} (use "n/a" if the side is not applicable
-        or cannot be determined)
-      - zone: one of {allowed_zones} where it applies, otherwise "n/a"
+      - side: one of the sides listed with its concept; use "n/a", where it is listed,
+        if the side is not applicable or cannot be determined
+      - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
       - severity: "n/a"
       If there are no abnormalities, give an empty findings list.
 
@@ -209,8 +212,8 @@ templates:
       For each finding give:
       - region: "{region_id}"
       - assertion: present_definite, present_probable or indeterminate
-      - side: one of {allowed_sides}
-      - zone: one of {allowed_zones} where it applies, otherwise "n/a"
+      - side: one of the sides listed with its concept
+      - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
       - severity: "n/a"
       If there are no abnormalities, give an empty findings list.
 

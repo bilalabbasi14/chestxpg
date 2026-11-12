@@ -17,6 +17,7 @@ fragments:
   strict_retry: "[SMOKE TEST PLACEHOLDER, STRICT RETRY] Your previous reply could not be read."
   quality_note: "Quality may limit: {flagged_region_displays}."
   concept_line: "{concept_id} ({concept_display})"
+  other_line: "OTHER"
   yes_no_question: "{concept_id} ({concept_display})?"
   region_heading: "[{region_id}]"
   region_line: "{region_id} ({region_display})"

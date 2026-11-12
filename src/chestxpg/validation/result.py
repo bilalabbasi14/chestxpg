@@ -9,7 +9,7 @@ class CheckId(StrEnum):
     I1 = "I1"  # coverage on every START->END path
     I2 = "I2"  # verification before report
     I3 = "I3"  # evidence-only report
-    I4 = "I4"  # final check with the minimum checks
+    I4 = "I4"  # final check with the minimum checks, after the report
     B1 = "B1"  # valid JSON; identifiers from fixed vocabularies
     B2 = "B2"  # endpoints exist; reachability
     B3 = "B3"  # optional nodes only after ASSESS_REGION or DECIDE

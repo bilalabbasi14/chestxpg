@@ -217,12 +217,6 @@ def verifier_v2(g: Graph) -> None:
     find(g, "verify")["variant"] = "V2_keep_full_read"
 
 
-def final_check_f2(g: Graph) -> None:
-    """§4.4: final check switched from F1 to F2 (no regeneration; the code template when a
-    code check fails, V7-4). The ID keeps its earlier "flag_only" suffix."""
-    find(g, "final")["variant"] = "F2_flag_only"
-
-
 def decide_zoom_record_loop(g: Graph) -> None:
     """B4 allows a cycle through DECIDE and RECORD together when it holds an optional node:
     decide_pleura -> ZOOM -> RECORD -> decide_pleura."""
@@ -249,7 +243,6 @@ VALID: dict[str, Change | None] = {
     "reordered_regions": reordered_regions,
     "no_quality_check": no_quality_check,
     "verifier_v2": verifier_v2,
-    "final_check_f2": final_check_f2,
     "decide_zoom_record_loop": decide_zoom_record_loop,
 }
 
@@ -315,6 +308,17 @@ def i4_final_check_deleted(g: Graph) -> None:
 def i4_variant_without_required_checks(g: Graph) -> None:
     """† A final-check variant without contradiction / negative-provenance checks."""
     find(g, "final")["variant"] = "F5_flag_only_no_provenance"
+
+
+def i4_removed_variant_f2(g: Graph) -> None:
+    """F2 (no regeneration, template fallback) is retired: with the report rendered in code
+    it behaves exactly like F1 (spec v0.7.3 §2.2). The earlier valid fixture's ID."""
+    find(g, "final")["variant"] = "F2_flag_only"
+
+
+def i4_removed_variant_f4(g: Graph) -> None:
+    """F4 (two regenerations) is retired, as F2 (spec v0.7.3 §2.2)."""
+    find(g, "final")["variant"] = "F4_two_regenerations"
 
 
 def i4_removed_variant_f3(g: Graph) -> None:
@@ -447,8 +451,8 @@ def b4_cycles_not_allowed(g: Graph) -> None:
 
 
 def b5_cap_too_low(g: Graph) -> None:
-    """Call cap below the worst case (22)."""
-    g["budget"]["max_calls"] = 20
+    """Call cap below the worst case (19)."""
+    g["budget"]["max_calls"] = 18
 
 
 def b5_placeholder_cap(g: Graph) -> None:
@@ -577,6 +581,8 @@ INVALID: dict[str, Change] = {
     "I4_final_check_deleted": i4_final_check_deleted,
     "I4_variant_without_required_checks": i4_variant_without_required_checks,
     "I4_removed_variant_f3": i4_removed_variant_f3,
+    "I4_removed_variant_f2": i4_removed_variant_f2,
+    "I4_removed_variant_f4": i4_removed_variant_f4,
     "B1_unknown_relation": b1_unknown_relation,
     "B1_unknown_verifier_variant": b1_unknown_verifier_variant,
     "B1_unknown_operation": b1_unknown_operation,

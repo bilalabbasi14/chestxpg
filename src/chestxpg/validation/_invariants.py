@@ -129,12 +129,12 @@ def check_i3(graph: Graph) -> list[CheckFailure]:
 
 
 def check_i4_variants(graph: Graph) -> list[CheckFailure]:
-    """Every FINAL_CHECK variant is in the whitelist F1, F2, F4 (all keep traceability,
-    contradiction and negative provenance, §5.5)."""
+    """Every FINAL_CHECK variant is in the whitelist, F1 alone (it keeps traceability,
+    contradiction and negative provenance, §5.5; spec v0.7.3 §2.2 retires F2 and F4)."""
     return [
         CheckFailure(
             check=C.I4,
-            message=f"final-check variant {n.variant!r} not in the whitelist F1, F2, F4",
+            message=f"final-check variant {n.variant!r} not in the whitelist F1",
             location=node_location(n.id),
         )
         for n in graph.nodes

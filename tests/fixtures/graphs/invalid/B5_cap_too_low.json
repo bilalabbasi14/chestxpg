@@ -1,7 +1,7 @@
 {
   "budget": {
-    "max_calls": 20,
-    "reserved_for_guaranteed": 13
+    "max_calls": 18,
+    "reserved_for_guaranteed": 10
   },
   "coverage_list": [
     "lung_right",

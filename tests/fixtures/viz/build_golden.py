@@ -20,7 +20,6 @@ NAMES = [
     "reordered_regions",
     "no_quality_check",
     "verifier_v2",
-    "final_check_f2",
     "decide_zoom_record_loop",
     "spec_3_1_example",  # a partial graph: dangling edge, no START/END
 ]

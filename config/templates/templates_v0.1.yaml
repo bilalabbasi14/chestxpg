@@ -92,19 +92,6 @@ fragments:
   proceed_action: "proceed: continue to the next step without an optional check"
   numbered_sentence: "{number}. {text}"
 
-parameters:
-  # the writer's fixed section order (open decision T3, adopted): the seed's region order
-  # (decision 0012 D1), a template parameter, so that evolution reordering regions (E4)
-  # does not change the report's order
-  report_region_order:
-    - airway_mediastinum
-    - lung_right
-    - lung_left
-    - pleura
-    - heart
-    - bones_soft_tissue
-    - devices
-
 tools:
   # SECOND_READ is the classifier, not a prompted model: no prompt text (template design
   # §10). Its configuration (model, label table, thresholds; spec §20 #39) is the run's.
@@ -302,28 +289,6 @@ templates:
       one-sentence reason:
       {output_schema}
 
-  # GENERATE_REPORT: order and grouping of the planned sentences only (template design §7;
-  # T2 and T3 adopted)
-  report_writer_v1:
-    system: |-
-      You arrange pre-written sentences into the Findings section of a chest
-      radiograph report. You must not write new sentences or change any wording.
-      Reply with JSON only.
-    user: |-
-      Here are the sentences for this report. Each has an id list and a kind; each
-      finding is listed with the region of its entries.
-      {planned_sentences}
-
-      Return every sentence exactly once, with its text and entry_ids copied
-      exactly, in this order:
-      1. findings, grouped by region in this order: {region_order_displays};
-      2. then negative statements;
-      3. then limitation sentences.
-      Within a group keep the given order.
-
-      Reply with JSON matching this schema:
-      {output_schema}
-
   # the advisory verifier review, one text for V1, V2 and V3 (template design §8; G7, T4)
   "verifier:*":
     system: |-
@@ -342,8 +307,10 @@ templates:
       {output_schema}
       Use an empty flags list if there are none.
 
-  # the advisory contradiction review, one text for F1, F2 and F4 (template design §9; G7, T4)
-  "final_check:*":
+  # the advisory contradiction review of the final check's single variant, F1 (template
+  # design §9; spec v0.7.3 §2.5 retires F2 and F4). GENERATE_REPORT has no template: the
+  # report is rendered in code (W-1)
+  final_check:F1:
     system: |-
       You check a chest radiograph Findings section for statements that contradict
       each other. You do not see the image. Reply with JSON only.

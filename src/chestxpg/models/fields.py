@@ -31,7 +31,7 @@ from chestxpg.executor import PROCEED
 from chestxpg.models.errors import TemplateError
 from chestxpg.models.parsing import controller_schema
 from chestxpg.models.templates import TemplateSet
-from chestxpg.state.models import OTHER_CONCEPT_ID, SentenceKind
+from chestxpg.state.models import OTHER_CONCEPT_ID
 from chestxpg.validation import COVERS_SEPARATOR, INPUT_CROP_SIDES, OUTPUT_SCHEMA_PREFIX
 from chestxpg.vocab.vocabulary import Vocabulary
 
@@ -50,12 +50,10 @@ NUMBERED_SENTENCE = "numbered_sentence"
 # Part 2 of a region read, left out when the read asks no yes/no question
 YES_NO_PART = "yes_no_part"
 YES_NO_PART_MERGED = "yes_no_part_merged"
-# The template parameter that fixes the writer's region order (decision 0017, T3).
-REPORT_REGION_ORDER = "report_region_order"
 
 T = TypeVar("T")
 ALIAS_PREFIX = "e"
-ENTRY_IDS = "entry_ids"  # the reply field that lists entries (writer, verifier)
+ENTRY_IDS = "entry_ids"  # the reply field that lists entries (the verifier's flags)
 
 
 class Fields(Mapping[str, str]):
@@ -310,32 +308,8 @@ def free_text_fields(request: VLMFreeTextRequest) -> Fields:
 
 
 # ---------------------------------------------------------------------------
-# the text LLM: writer, verifier, final check
+# the text LLM: the verifier's and the final check's reviews (no writer: spec v0.7.3 W-1)
 # ---------------------------------------------------------------------------
-
-
-def _planned_sentences(
-    request: TextLLMRequest, templates: TemplateSet, aliases: EntryAliases
-) -> list[dict[str, Any]]:
-    """Each planned sentence as plan_report made it, its entries as aliases, with the
-    region it is grouped under: a limitation's own; for a finding, the first region in the
-    fixed order among those of the entries it cites (decision 0017 item 3 (ii)); none for a
-    negative."""
-    order = templates.parameter(REPORT_REGION_ORDER)
-    rank = {region: n for n, region in enumerate(order)}
-    region_of = {e.entry_id: e.region for e in request.evidence}
-    items = []
-    for sentence in request.planned_sentences:
-        region = sentence.region if sentence.kind is SentenceKind.LIMITATION else None
-        if sentence.kind is SentenceKind.FINDING:
-            regions = [region_of[i] for i in sentence.entry_ids if i in region_of]
-            region = min(regions, key=lambda r: rank.get(r, len(order)), default=None)
-        item: dict[str, Any] = {} if region is None else {"region": region}
-        shown = sentence.model_dump(mode="json", exclude_none=True)
-        shown["entry_ids"] = [aliases.alias(i) for i in sentence.entry_ids]
-        item["sentence"] = shown
-        items.append(item)
-    return items
 
 
 def text_fields(
@@ -346,14 +320,6 @@ def text_fields(
 ) -> Fields:
     """`aliases` collects the entry aliases the prompt shows, for reading the reply."""
     shown_as = aliases if aliases is not None else EntryAliases()
-
-    def region_order() -> str:
-        return ", ".join(
-            templates.fragment(
-                REGION_LINE, {"region_id": r, "region_display": vocabulary.region_display(r)}
-            )
-            for r in templates.parameter(REPORT_REGION_ORDER)
-        )
 
     def evidence_table() -> str:
         lines = []
@@ -386,10 +352,6 @@ def text_fields(
 
     return Fields(
         {
-            "planned_sentences": lambda: json.dumps(
-                _planned_sentences(request, templates, shown_as), ensure_ascii=False
-            ),
-            "region_order_displays": region_order,
             "evidence_table": evidence_table,
             "numbered_sentences": numbered_sentences,
             "output_schema": output_schema,

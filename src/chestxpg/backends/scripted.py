@@ -9,14 +9,14 @@ one repeats:
 - `UNPARSABLE`: raw text that is not JSON (parsed None);
 - `EMPTY`: an empty reply (raw "", parsed None), i.e. a refusal;
 - an Exception: raised;
-- a callable(request) -> one of the above (e.g. a writer that answers with the plan).
+- a callable(request) -> one of the above (e.g. a reply built from the request).
 
 The guidance LLM and controller take scripted advice texts and actions (spec §4.3 two-step
 DECIDE).
 """
 
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from chestxpg.backends.types import (
@@ -140,28 +140,6 @@ class ScriptedClassifier:
     def predict(self, request: ClassifierRequest) -> ClassifierResponse:
         self.requests.append(request)
         return ClassifierResponse(probabilities=self.probabilities, meta=meta())
-
-
-def sentences_reply(sentences: Sequence[Any]) -> dict[str, Any]:
-    """A writer reply from ReportSentence-like objects."""
-    return {
-        "sentences": [
-            {"text": s.text, "entry_ids": list(s.entry_ids), "kind": s.kind.value}
-            | ({"region": s.region} if s.region else {})
-            for s in sentences
-        ]
-    }
-
-
-def perfect_writer(
-    plan: Callable[[TextLLMRequest], Sequence[Any]],
-) -> Callable[[Any], dict[str, Any]]:
-    """A writer that answers with exactly the code plan for the request's evidence."""
-
-    def write(request: TextLLMRequest) -> dict[str, Any]:
-        return sentences_reply(plan(request))
-
-    return write
 
 
 class ScriptedGuidance:

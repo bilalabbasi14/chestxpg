@@ -9,7 +9,7 @@ from chestxpg.executor.runners._quality import QualityRunner
 from chestxpg.executor.runners._reads import ProbeRunner, SecondReadRunner, ZoomRunner
 from chestxpg.executor.runners._record import RecordRunner
 from chestxpg.executor.runners._verify import VerifyRunner
-from chestxpg.executor.runners._writer import WriterRunner
+from chestxpg.executor.runners._writer import ReportRunner
 from chestxpg.graph.models import NodeType
 from chestxpg.vocab.vocabulary import Vocabulary
 
@@ -33,7 +33,7 @@ def standard_runners(vocabulary: Vocabulary, config: RunnerConfig | None = None)
         NodeType.ZOOM: ZoomRunner,
         NodeType.PROBE: probe,
         NodeType.VERIFY_EVIDENCE: VerifyRunner,
-        NodeType.GENERATE_REPORT: WriterRunner,
+        NodeType.GENERATE_REPORT: ReportRunner,  # rendered in code (spec v0.7.3 W-1)
         NodeType.FINAL_CHECK: FinalCheckRunner,
     }
     if config.classifier_table is not None:

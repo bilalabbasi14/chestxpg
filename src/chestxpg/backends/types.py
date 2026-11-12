@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from chestxpg.enums import Assertion, RegionStatus, Side
-from chestxpg.state.models import EvidenceEntry, PathStep, Report, ReportSentence
+from chestxpg.state.models import EvidenceEntry, PathStep, Report
 
 
 class _BackendModel(BaseModel):
@@ -157,15 +157,16 @@ class ClassifierResponse(_BackendModel):
 
 
 class TextLLMRole(StrEnum):
-    REPORT_WRITER = "report_writer"
+    """The text LLM's roles: the two advisory reviews. The report is rendered in code, with
+    no writer model (spec v0.7.3 W-1)."""
+
     VERIFIER = "verifier"
     FINAL_CHECK = "final_check"
 
 
 class TextLLMRequest(_BackendModel):
-    """Evidence-only input: there is no image field (I3, spec §5.1). The writer also gets
-    the planned sentences, whose order and grouping it chooses (decision 0017, T2); each role
-    gets the JSON schema of its reply, generated next to the reply's parser."""
+    """Evidence-only input: there is no image field (I3, spec §5.1). Each role gets the
+    JSON schema of its reply, generated next to the reply's parser (decision 0017)."""
 
     call_id: str
     role: TextLLMRole
@@ -174,7 +175,6 @@ class TextLLMRequest(_BackendModel):
     not_assessed_regions: list[str] = Field(default_factory=list)
     quality_flags: list[str] = Field(default_factory=list)
     report: Report | None = None  # final check only
-    planned_sentences: list[ReportSentence] = Field(default_factory=list)  # writer only
     output_schema_id: str | None = None
     output_schema: dict[str, Any] | None = None
     decoding: DecodingParams

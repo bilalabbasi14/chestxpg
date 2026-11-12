@@ -1,6 +1,7 @@
 """The text-model backends (spec v0.7 §2, §4.3, §5.4, §5.5; decision 0016) behind the existing
-protocols: guidance, controller, and the text LLM of the report writer and the verifier and
-final-check reviews. Each is given the engine of its role's model; several roles may share one
+protocols: guidance, controller, and the text LLM of the verifier and final-check reviews
+(no writer: the report is rendered in code, spec v0.7.3 W-1). Each is given the engine of
+its role's model; several roles may share one
 engine. Text models never see an image (I3). The text LLM names entries and regions with the
 vocabulary's display names (decision 0017).
 """

@@ -7,7 +7,7 @@ part of the pin, as is a vision family's image processor (`IMAGE_PROCESSORS`). D
 not: it comes with each request (temperature 0 except PROBE, §9.2).
 
 The VLM is Qwen2.5-VL (primary) or MedGemma (alternative). The text roles (guidance,
-controller, report writer, verifier and final-check reviews) each name a model: the VLM's
+controller, verifier and final-check reviews) each name a model: the VLM's
 language model in text mode (`vlm`) or one of `text_models`. One model may serve every role;
 each role is recorded separately for the run manifest (§12.1, §12.3).
 """
@@ -26,6 +26,8 @@ from chestxpg.models.errors import ModelConfigError
 REVISION_PATTERN = r"^[0-9a-f]{40}$"
 DEVICE_PATTERN = r"^(auto|cpu|cuda(:[0-9]+)?)$"
 VLM_ROLE_MODEL = "vlm"  # a role served by the VLM's language model in text mode
+# The role spec v0.7.3 W-1 retired, named in the error for a configuration that still has it.
+RETIRED_WRITER_ROLE = "report_writer"
 
 
 class ModelFamily(StrEnum):
@@ -47,11 +49,11 @@ IMAGE_PROCESSORS = {
 
 
 class TextRole(StrEnum):
-    """The text-model roles (spec §2); the refiner comes with evolution (M7)."""
+    """The text-model roles (spec §2); the refiner comes with evolution (M7). No model
+    writes the report: it is rendered in code (spec v0.7.3 W-1)."""
 
     GUIDANCE = "guidance"
     CONTROLLER = "controller"
-    REPORT_WRITER = "report_writer"
     VERIFIER = "verifier"
     FINAL_CHECK = "final_check"
 
@@ -122,6 +124,12 @@ class BackendsConfig(BaseModel):
 
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any]) -> "BackendsConfig":
+        roles = data.get("roles")
+        if isinstance(roles, Mapping) and RETIRED_WRITER_ROLE in roles:
+            raise ModelConfigError(
+                f"roles: {RETIRED_WRITER_ROLE} is not a role any more: the report is rendered "
+                "in code, with no model (spec v0.7.3 W-1); remove it"
+            )
         try:
             config = cls.model_validate(dict(data))
         except ValidationError as error:

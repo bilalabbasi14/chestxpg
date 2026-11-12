@@ -3,21 +3,20 @@
 # The arms' templates are in graphs/arm_templates.txt (decision 0017).
 # One ID per line. Naming convention: decision 0009, amendment 2026-10-20.
 
-# Quality check, DECIDE two-step, second read, writer (runner IDs, decisions 0007, 0010).
+# Quality check, DECIDE two-step, second read (runner IDs, decisions 0007, 0010).
 # second_read_v1 names the second-read classifier, a tool without a prompt (decision 0017).
+# GENERATE_REPORT has no template: the report is rendered in code (spec v0.7.3 W-1).
 quality_v1
 guidance_v1
 controller_v1
 second_read_v1
-report_writer_v1
 
-# Verifier and final-check variants (verifier:<code>, final_check:<code>)
+# Verifier variants (verifier:<code>) and the final check's single variant (spec v0.7.3
+# §2.5 retires final_check:F2 and final_check:F4)
 verifier:V1
 verifier:V2
 verifier:V3
 final_check:F1
-final_check:F2
-final_check:F4
 
 # ASSESS_REGION, single regions on the full image (assess_region:<region>)
 assess_region:airway_mediastinum

@@ -7,7 +7,6 @@ Prompt text lives in a template-set file, never in code (hard rule 3). A set has
 - `fragments`: named text, inserted into a template with `{@name}` when the set loads, or
   rendered by the field builders (line formats, the quality note, the stricter-retry block).
   A fragment never inserts another;
-- `parameters`: named lists of IDs (the writer's region order);
 - `tools`: IDs that name a tool, not a prompt (the second-read classifier).
 
 Finding a template: the exact ID; else the longest matching pattern. A pattern matches a
@@ -44,6 +43,9 @@ from chestxpg.models.errors import TemplateError
 PLACEHOLDER = "placeholder"
 WILDCARD = "*"
 STRICT_FRAGMENT = "strict_retry"
+# The key that held the writer's region order (decision 0017, T3), refused since spec v0.7.3
+# moved that order into code.
+RETIRED_PARAMETERS = "parameters"
 PARTS = frozenset({"system", "user"})
 _FRAGMENT_REF = re.compile(r"\{@([A-Za-z_][A-Za-z0-9_]*)\}")
 _BLANK_RUN = re.compile(r"\n{3,}")
@@ -75,7 +77,6 @@ class TemplateSet(BaseModel):
     sha256: str  # of the file
     templates: dict[str, Template]
     fragments: dict[str, str] = Field(default_factory=dict)
-    parameters: dict[str, list[str]] = Field(default_factory=dict)
     tools: dict[str, str] = Field(default_factory=dict)
 
     def is_tool(self, template_id: str) -> bool:
@@ -129,11 +130,6 @@ class TemplateSet(BaseModel):
         if missing:
             raise TemplateError(f"fragment {name!r} uses fields {missing} that were not given")
         return text.format_map(given)
-
-    def parameter(self, name: str) -> list[str]:
-        if name not in self.parameters:
-            raise TemplateError(f"template set {self.id!r} has no parameter {name!r}")
-        return list(self.parameters[name])
 
     def render(self, template_id: str, fields: Mapping[str, str]) -> RenderedPrompt:
         """Render with `fields`, read only for the placeholders the template uses."""
@@ -206,16 +202,6 @@ def _fragments(data: dict[str, Any]) -> dict[str, str]:
     return fragments
 
 
-def _parameters(data: dict[str, Any]) -> dict[str, list[str]]:
-    value = data.get("parameters", {})
-    if not isinstance(value, dict):
-        raise TemplateError("parameters: not a mapping")
-    for name, ids in value.items():
-        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
-            raise TemplateError(f"parameters: {name!r} is not a list of IDs")
-    return value
-
-
 def _template(key: Any, value: Any, fragments: Mapping[str, str]) -> Template:
     if not isinstance(key, str):
         raise TemplateError(f"templates: {key!r} is not a template ID")
@@ -255,6 +241,11 @@ def load_template_set(path: Path, *, allow_placeholder: bool = False) -> Templat
         raise TemplateError("the template set is not YAML") from None
     if not isinstance(data, dict):
         raise TemplateError("the template set is not a mapping")
+    if RETIRED_PARAMETERS in data:
+        raise TemplateError(
+            f"{RETIRED_PARAMETERS}: a set no longer has them; the report's section order is "
+            "set in code (spec v0.7.3 W-1 §2.1)"
+        )
     texts = data.get("templates")
     if not isinstance(texts, dict) or not texts:
         raise TemplateError("templates: none given")
@@ -271,7 +262,6 @@ def load_template_set(path: Path, *, allow_placeholder: bool = False) -> Templat
             sha256=hashlib.sha256(raw).hexdigest(),
             templates=templates,
             fragments=fragments,
-            parameters=_parameters(data),
             tools=tools,
         )
     except ValidationError as error:

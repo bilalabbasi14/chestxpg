@@ -290,3 +290,16 @@ frontend types and the web app fixtures are regenerated.
 
 **Tests:** `tests/unit/models/`, `tests/integration/test_template_library.py`,
 `tests/integration/test_smoke_models.py`.
+
+### 2026-11-13 — The image processor pinned and recorded (decision 0017)
+- **A16 made explicit:** each vision family pins its PIL image processor class
+  (`IMAGE_PROCESSORS`): `Qwen2VLImageProcessor` for Qwen2.5-VL, `Gemma3ImageProcessor` for
+  MedGemma. The engine refuses any other class, with `BackendUnavailable`.
+- **The manifest** also records the VLM's image processor, `models.vlm.image_processor`:
+  its class and settings.
+- **The smoke script** prints the class.
+- **Why:** see decision 0017, amendment 2026-11-13, item 2.
+
+**Tests:** `tests/unit/models/test_config.py`, `test_engine.py`, `test_build.py`,
+`tests/integration/test_smoke_models.py`, `tests/integration/test_real_models.py` (marked
+`gpu`).

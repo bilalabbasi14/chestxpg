@@ -528,3 +528,19 @@ With vocabulary v0.2 (spec v0.7 §4.5, V7-9) the B8 blockable-term table holds 1
 **Tests:** `tests/unit/validation/test_validator.py`, `test_templates.py`,
 `tests/unit/webapi/test_graphs.py`, `test_helpers.py`,
 `tests/integration/test_code_report.py` (statement 4).
+
+### 2026-11-13 — I4: no FINAL_CHECK before the report (researcher decision)
+- **The rule:** on every START->END path, every FINAL_CHECK comes after a GENERATE_REPORT. A
+  FINAL_CHECK before it has no report to check. Since spec v0.7.3 W-1 there is no template
+  fallback for that case, so the validator refuses it rather than the run failing.
+- **Part of I4:** it is reported as I4, next to I4's whitelist and its "whitelisted
+  FINAL_CHECK after the report" path rule.
+  - One failure per offending node, located at it, with the first path that shows it.
+  - A path without any GENERATE_REPORT fails I2 as before, and now also I4 for each
+    FINAL_CHECK on it.
+- **Fixture:** `I4_final_check_before_report`, the backbone with a second FINAL_CHECK between
+  the verifier and the report. The one after the report stays, so only the new rule fails.
+- **The runner's guard stays:** a FINAL_CHECK without a report still raises, for an
+  unvalidated graph (decision 0010 amendment 2026-11-13).
+
+**Tests:** `tests/unit/validation/test_validator.py`, `test_fixtures.py`.

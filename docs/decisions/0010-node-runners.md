@@ -524,9 +524,9 @@ Nothing regenerates, there is no template fallback, and FINAL_CHECK never logs
 - **The variant:** every FINAL_CHECK node runs F1 with `final_check:F1`, whatever its variant
   string; I4 refuses the others.
 - **No report to check:** the runner raises, an executor error logged `system_fail` after the
-  rerun. I2 puts GENERATE_REPORT on every path and it always writes a report, but no check
-  stops a graph placing a FINAL_CHECK before it. Before, a forced template with cause
-  `final_check` covered this.
+  rerun. GENERATE_REPORT always writes a report, and I4 refuses a graph that places a
+  FINAL_CHECK before it (decision 0009 amendment 2026-11-13), so only an unvalidated graph
+  gets here. Before, a forced template with cause `final_check` covered this.
 - **The forced template:** the budget's forced template is checked as in F1
   (`check_template`) and logs `final_check_failed`.
 

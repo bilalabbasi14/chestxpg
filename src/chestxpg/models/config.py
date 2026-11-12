@@ -3,7 +3,8 @@
 A model is pinned by a Hugging Face revision: a commit hash, never a branch or tag, since those
 move. It loads from a local copy (`path`, recorded as made from that revision) or from the hub
 at that revision, downloaded at run time. dtype, quantisation, the token cap and the device are
-part of the pin. Decoding is not: it comes with each request (temperature 0 except PROBE, §9.2).
+part of the pin, as is a vision family's image processor (`IMAGE_PROCESSORS`). Decoding is
+not: it comes with each request (temperature 0 except PROBE, §9.2).
 
 The VLM is Qwen2.5-VL (primary) or MedGemma (alternative). The text roles (guidance,
 controller, report writer, verifier and final-check reviews) each name a model: the VLM's
@@ -34,6 +35,15 @@ class ModelFamily(StrEnum):
 
 
 VISION_FAMILIES = frozenset({ModelFamily.QWEN2_5_VL, ModelFamily.MEDGEMMA})
+
+# The image processor each vision family loads (decision 0017 amendment 2026-11-13): the PIL
+# class its checkpoints were saved with, never the torchvision ("fast") class that
+# transformers now loads by default. Every run then prepares images on one code path, on the
+# CPU, whatever the device and the torchvision version; it is the one the smoke tests ran.
+IMAGE_PROCESSORS = {
+    ModelFamily.QWEN2_5_VL: "Qwen2VLImageProcessor",
+    ModelFamily.MEDGEMMA: "Gemma3ImageProcessor",
+}
 
 
 class TextRole(StrEnum):
@@ -78,6 +88,11 @@ class ModelConfig(BaseModel):
     @property
     def is_vision(self) -> bool:
         return self.family in VISION_FAMILIES
+
+    @property
+    def image_processor(self) -> str | None:
+        """The image processor class the model loads; None for a text model."""
+        return IMAGE_PROCESSORS.get(self.family)
 
     @property
     def precision(self) -> str:

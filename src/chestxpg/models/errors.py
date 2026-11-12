@@ -11,4 +11,5 @@ class TemplateError(ValueError):
 
 
 class BackendUnavailable(RuntimeError):
-    """A real model cannot load: the `models` extra is not installed in this environment."""
+    """A real model cannot load as pinned: the `models` extra is not installed in this
+    environment, or it loads another image processor than the pinned one."""

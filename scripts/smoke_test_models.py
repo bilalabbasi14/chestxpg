@@ -8,9 +8,9 @@
 Runs the seed graph (arm D) and arm A on every image of the folder, with the models of the
 configuration (see config/models.example.yaml) and, by default, the placeholder template set,
 which is for smoke tests only; --templates config/templates/templates_v0.1.yaml runs the draft
-set instead (decision 0017). Then prints, per arm, the parse failures per node, the calls per
-study and the seconds per call, and the peak GPU memory. It prints counts and timings only:
-report text only with --show-output.
+set instead (decision 0017). Then prints the VLM's image processor class, per arm the parse
+failures per node, the calls per study and the seconds per call, and the peak GPU memory. It
+prints counts and timings only: report text only with --show-output.
 
 **Public images only.** The folder must not hold MIMIC-CXR or any credentialed data: the script
 refuses a folder whose files are laid out like MIMIC-CXR or whose names mention it. Each image
@@ -276,6 +276,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("SIMULATED: scripted backends")
     vlm = backends.manifest_config()["models"]["vlm"]
     print(f"vlm: {vlm.get('model_id')} @ {str(vlm.get('revision', 'n/a'))[:12]}")
+    print(f"image processor: {(vlm.get('image_processor') or {}).get('class', 'n/a')}")
     print(f"images: {len(refs)}")
     if "D" in args.arms:
         _report_graph(_run_graph(backends, vocabulary, images, out, refs), args.show_output, refs)

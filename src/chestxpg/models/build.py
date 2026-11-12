@@ -87,10 +87,12 @@ class ModelBackends:
         )
 
     def manifest_config(self) -> dict[str, Any]:
-        """For the run manifest's `config`: every role's model, with what ran it, the template
-        set, and the classifier."""
+        """For the run manifest's `config`: every role's model, with what ran it, the VLM's
+        image processor (class and settings; decision 0017 amendment 2026-11-13), the
+        template set, and the classifier."""
         models = self.config.manifest()
         models["vlm"]["implementation"] = self.vlm.engine.implementation
+        models["vlm"]["image_processor"] = self.vlm.engine.image_processor
         for role in TextRole:
             models[role.value]["implementation"] = self.engine_for(role).implementation
         return {

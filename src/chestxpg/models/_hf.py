@@ -2,9 +2,15 @@
 environment; never at package import, never in CI.
 
 A vision model (Qwen2.5-VL, MedGemma) loads with `AutoModelForImageTextToText` and its
-processor, with the PIL image processor (`use_fast=False`, so that every image takes one code
-path) and the fast tokenizer; a text model with `AutoModelForCausalLM` and its tokenizer. Both
-load from the local copy, offline, or from the hub at the pinned revision. Qwen2.5-VL's
+processor, with the fast tokenizer and the PIL image processor its family pins
+(`IMAGE_PROCESSORS`; decision 0017 amendment 2026-11-13). The image processor is loaded on
+its own with `use_fast=False` and handed to the processor: `use_fast=False` on the
+processor itself would also give the slow tokenizer. While it loads, the processor builds
+a default fast image processor and warns that the fast one is now the default; that one is
+discarded, and the engine checks that the processor holds the pinned one, refuses any
+other class, and records the class and its settings for the run manifest. A text model
+loads with `AutoModelForCausalLM` and its tokenizer. Both load from the local copy,
+offline, or from the hub at the pinned revision. Qwen2.5-VL's
 processor also builds a video processor, which needs torchvision (in the extra; no video is
 ever given). The template's system part, when it has one, is the system turn; one user turn
 holds the images, then the prompt, through the model's own chat template (decision 0017). The
@@ -24,7 +30,8 @@ import torch
 import transformers
 
 from chestxpg.models.config import ModelConfig
-from chestxpg.models.engine import Generation
+from chestxpg.models.engine import Generation, image_processor_record
+from chestxpg.models.errors import BackendUnavailable
 
 _DTYPES = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}
 
@@ -39,13 +46,19 @@ class TransformersEngine:
         )
         device_map: Any = "auto" if model.device == "auto" else {"": model.device}
         dtype = _DTYPES[model.dtype]
+        self.image_processor: dict[str, Any] | None = None
         if model.is_vision:
             image_processor = transformers.AutoImageProcessor.from_pretrained(
                 source, use_fast=False, **pinned
             )
+            self.image_processor = image_processor_record(model, image_processor)
             self._processor = transformers.AutoProcessor.from_pretrained(
                 source, image_processor=image_processor, **pinned
             )
+            if self._processor.image_processor is not image_processor:
+                raise BackendUnavailable(
+                    f"{model.model_id}: the processor did not take the pinned image processor"
+                )
             self._model = transformers.AutoModelForImageTextToText.from_pretrained(
                 source, dtype=dtype, device_map=device_map, **pinned
             )

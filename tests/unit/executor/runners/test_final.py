@@ -239,8 +239,8 @@ def test_every_node_gets_the_single_variant(vocab: Vocabulary, graph: Graph, var
 
 
 def test_without_a_report_the_node_raises(vocab: Vocabulary, graph: Graph) -> None:
-    """GENERATE_REPORT always writes one (I2 puts it on every path); a FINAL_CHECK before it
-    is an executor error, not a template fallback."""
+    """GENERATE_REPORT always writes one, and I4 refuses a FINAL_CHECK before it; one in an
+    unvalidated graph is an executor error, not a template fallback."""
     llm = ScriptedTextLLM()
     node = FinalCheckNode(id="final", type=NodeType.FINAL_CHECK, variant="F1_full")
 

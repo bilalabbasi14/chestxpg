@@ -305,6 +305,15 @@ def i4_final_check_deleted(g: Graph) -> None:
     g["edges"].append(edge("generate", "end"))
 
 
+def i4_final_check_before_report(g: Graph) -> None:
+    """A FINAL_CHECK before GENERATE_REPORT, which has no report to check (decision 0009
+    amendment 2026-11-13). The final check after the report stays, so the path still has
+    its whitelisted check after the report."""
+    g["nodes"].append(node("final_early", "FINAL_CHECK", variant="F1_full"))
+    retarget(g, "verify", "generate", "final_early")
+    g["edges"].append(edge("final_early", "generate"))
+
+
 def i4_variant_without_required_checks(g: Graph) -> None:
     """† A final-check variant without contradiction / negative-provenance checks."""
     find(g, "final")["variant"] = "F5_flag_only_no_provenance"
@@ -579,6 +588,7 @@ INVALID: dict[str, Change] = {
     "I2_verify_before_last_assess": i2_verify_before_last_assess,
     "I3_writer_given_image": i3_writer_given_image,
     "I4_final_check_deleted": i4_final_check_deleted,
+    "I4_final_check_before_report": i4_final_check_before_report,
     "I4_variant_without_required_checks": i4_variant_without_required_checks,
     "I4_removed_variant_f3": i4_removed_variant_f3,
     "I4_removed_variant_f2": i4_removed_variant_f2,

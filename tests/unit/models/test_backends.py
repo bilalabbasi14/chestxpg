@@ -104,7 +104,8 @@ def test_a_region_read_renders_its_template_and_gives_the_image(
     (call,) = engine.calls
     assert call["system"] == "READER"
     assert call["prompt"] == (
-        "ASSESS pleura: PLEURAL_FLUID=pleural fluid\nAIR_LEAK=air leak | "
+        'ASSESS pleura: PLEURAL_FLUID=pleural fluid <"left"|"n/a">\n'
+        'AIR_LEAK=air leak <"left"|"upper", "lower", "n/a">\nOTHER <"left", "n/a"> | '
         "PLEURAL_FLUID?\nAIR_LEAK? NOTE pleura"
     )
     assert call["images"] == ["image eeee crop:left"]

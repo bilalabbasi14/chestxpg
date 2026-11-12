@@ -83,6 +83,20 @@ def test_precision_is_what_the_call_log_records_as_quantisation() -> None:
     assert ModelConfig.from_mapping(vlm()).precision == "none/bfloat16"
 
 
+@pytest.mark.parametrize(
+    ("family", "expected"),
+    [
+        ("qwen2.5-vl", "Qwen2VLImageProcessor"),
+        ("medgemma", "Gemma3ImageProcessor"),
+        ("causal-lm", None),
+    ],
+)
+def test_each_vision_family_pins_its_pil_image_processor(family: str, expected: str | None) -> None:
+    """The class its checkpoints were saved with, never the "fast" torchvision one
+    (decision 0017 amendment 2026-11-13); a text model takes none."""
+    assert ModelConfig.from_mapping(vlm(family=family)).image_processor == expected
+
+
 def test_the_manifest_description_has_no_path(tmp_path: Path) -> None:
     described = ModelConfig.from_mapping(vlm(path=str(tmp_path))).describe()
 

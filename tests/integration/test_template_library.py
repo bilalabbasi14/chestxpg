@@ -460,9 +460,11 @@ def test_a_single_region_read_follows_the_design(reads: dict[str, Read]) -> None
     for concept in ("PLEURAL_EFFUSION", "PNEUMOTHORAX"):
         assert f"{concept}: {VOCAB.concept(concept).display}" in prompt
         assert f"{concept}: Is there {VOCAB.concept(concept).display}?" in prompt
-    assert "OTHER:" not in prompt  # OTHER is explained, not listed
+    # OTHER is explained apart; its line gives its sides only (amendment 2026-11-13)
+    assert '\nOTHER (side: "right", "left", "bilateral", "n/a")\n' in prompt
     assert '- region: "pleura"' in prompt  # decision 0017, implementation item a
-    assert 'use "n/a" if the side is not applicable' in prompt
+    assert "- side: one of the sides listed with its concept" in prompt
+    assert 'use "n/a", where it is listed,' in prompt
     assert "at most 8 words" in prompt  # the vocabulary's OTHER limit
     assert _schema_in(prompt) == VOCAB.region_output_schema(["pleura"])
 
@@ -501,8 +503,90 @@ def test_a_crop_read_names_the_patient_s_side_and_drops_the_n_a_line(
 
     assert "This image shows only the patient's left hemithorax" in prompt
     assert 'Use side "left"\nfor every finding.' in prompt
-    assert 'use "n/a" if the side is not applicable' not in prompt  # implementation item b
+    assert 'use "n/a", where it is listed,' not in prompt  # implementation item b
     assert '- region: "lung_left"' in prompt
+
+
+# sides and zones per concept (decision 0017 amendment 2026-11-13)
+_HEADING = re.compile(r"^Region ([a-z_]+) \(.+\):$")
+_CONCEPT_LINE = re.compile(r"^([A-Z_]+): .+ \(side: (.+); zone: (.+)\)$")
+_OTHER_LINE = re.compile(r"^OTHER \(side: (.+)\)$")
+_QUOTED = re.compile(r'"([^"]+)"')
+Offered = dict[tuple[str, str], tuple[list[str], list[str] | None]]
+
+
+def _offered(prompt: str, covers: list[str]) -> Offered:
+    """Part 1's lines: (region, concept) -> the sides and zones each offers (none for
+    OTHER, which has no zone)."""
+    part_1 = prompt[prompt.index("Part 1") :].split("Part 2")[0]
+    region = covers[0]
+    offered: Offered = {}
+    for line in part_1.splitlines():
+        if heading := _HEADING.match(line):
+            region = heading[1]
+        elif concept := _CONCEPT_LINE.match(line):
+            sides, zones = _QUOTED.findall(concept[2]), _QUOTED.findall(concept[3])
+            offered[(region, concept[1])] = (sides, zones)
+        elif other := _OTHER_LINE.match(line):
+            offered[(region, "OTHER")] = (_QUOTED.findall(other[1]), None)
+    return offered
+
+
+def _accepted(schema: dict[str, Any]) -> Offered:
+    """The findings branches: (region, concept) -> the sides and zones each accepts. Where
+    the side is optional (OTHER), the item parser reads "n/a" as no side."""
+    accepted: Offered = {}
+    for branch in schema["properties"]["findings"]["items"]["anyOf"]:
+        p = branch["properties"]
+        sides = list(p["side"]["enum"])
+        if "side" not in branch["required"] and "n/a" not in sides:
+            sides.append("n/a")
+        zones = p["zone"]["enum"] if "zone" in p else None
+        accepted[(p["region"]["const"], p["concept"]["const"])] = (sides, zones)
+    return accepted
+
+
+def test_every_region_read_offers_each_concept_its_own_sides_and_zones(
+    reads: dict[str, Read],
+) -> None:
+    """Each line offers exactly what the injected schema accepts for its concept, in every
+    region read: single, merged and crop variants, strict retries included. The combined
+    listing offered values some concepts do not take."""
+    checked = 0
+    for key, read in reads.items():
+        if not key.startswith("assess_region:"):
+            continue
+        covers = assess_node(key).covers
+        for template_id, call in read.calls.items():
+            prompt = call["prompt"]
+            assert _offered(prompt, covers) == _accepted(_schema_in(prompt)), template_id
+            checked += 1
+
+    assert checked == 2 * len(_base_assess_ids())  # each base read and its strict retry
+
+
+def test_the_values_the_smoke_test_dropped_are_no_longer_offered(
+    reads: dict[str, Read],
+) -> None:
+    """The smoke test of 2026-11-12 dropped pleural effusions given a zone ("upper",
+    "lower") and enlarged cardiomediastinal silhouettes given the side "midline": the
+    combined listings offered both."""
+    pleura = reads["assess_region:pleura"].calls["assess_region:pleura"]["prompt"]
+    airway_id = "assess_region:airway_mediastinum"
+    airway = reads[airway_id].calls[airway_id]["prompt"]
+    effusion = VOCAB.concept("PLEURAL_EFFUSION").display
+    silhouette = VOCAB.concept("ENLARGED_CARDIOMEDIASTINUM").display
+
+    assert (
+        f'PLEURAL_EFFUSION: {effusion} (side: "right", "left", "bilateral", "n/a"; zone: "n/a")'
+    ) in pleura
+    assert f'ENLARGED_CARDIOMEDIASTINUM: {silhouette} (side: "n/a"; zone: "n/a")' in airway
+
+
+def test_every_concept_s_zones_include_n_a_as_the_zone_wording_says() -> None:
+    """The region templates ask for a zone "where it applies, otherwise "n/a""."""
+    for concept in VOCAB.active_concept_ids():
+        assert "n/a" in VOCAB.allowed_zones(concept), concept
 
 
 def test_a_strict_retry_is_the_base_prompt_after_the_strict_block(

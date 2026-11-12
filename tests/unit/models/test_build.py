@@ -98,6 +98,13 @@ def test_the_manifest_config_records_each_role_the_templates_and_the_classifier(
     assert set(config["models"]) == {"vlm", *(r.value for r in TextRole)}
     assert config["models"]["report_writer"]["model_id"] == "Qwen/Qwen2.5-7B-Instruct"
     assert config["models"]["vlm"]["implementation"] == "fake engine"
+    # the image processor that ran, class and settings (decision 0017 amendment
+    # 2026-11-13); the text roles take no image
+    assert config["models"]["vlm"]["image_processor"] == {
+        "class": "Qwen2VLImageProcessor",
+        "settings": {"fake": True},
+    }
+    assert not any("image_processor" in config["models"][r.value] for r in TextRole)
     assert config["templates"] == {
         "id": "fixture-set",
         "status": "draft",

@@ -1,7 +1,8 @@
 """The fields a template may use (spec v0.7 §3.2, §4.2, §5.1; decision 0017). Study content
-comes from the request only; fixed vocabulary text (display names, scope, sides, zones) is
-looked up by the IDs the request carries; line formats and optional blocks are fragments of
-the template set. A field the request cannot give is an error when a template uses it."""
+comes from the request only; fixed vocabulary text (display names, scope, each concept's
+sides and zones) is looked up by the IDs the request carries; line formats and optional
+blocks are fragments of the template set. A field the request cannot give is an error when
+a template uses it."""
 
 import json
 from pathlib import Path
@@ -100,25 +101,41 @@ def test_a_single_region_read_names_its_region_concepts_and_questions(
     assert fields["region_id"] == "lung_right"
     assert fields["region_display"] == fields["region_displays"] == "right lung"
     assert fields["region_scope"] == ""  # the fixture vocabulary lists no scope
-    # OTHER is not a listed concept: the template explains it apart
-    assert fields["finding_concepts"] == "LUNG_SPOT=lung spot\nAIR_LEAK=air leak"
+    # each concept with its own sides and zones; OTHER, which the template explains apart,
+    # with its sides only (decision 0017 amendment 2026-11-13)
+    assert fields["finding_concepts"] == (
+        'LUNG_SPOT=lung spot <"right"|"upper", "middle", "lower", "n/a">\n'
+        'AIR_LEAK=air leak <"right"|"upper", "lower", "n/a">\n'
+        'OTHER <"right", "n/a">'
+    )
     assert fields["yes_no_questions"] == "AIR_LEAK?"
     assert fields["other_max_tokens"] == "8"
     assert json.loads(fields["output_schema"]) == vocab.region_output_schema(["lung_right"])
 
 
-def test_sides_and_zones_are_combined_over_the_region_s_findings(
+def test_each_concept_lists_its_own_sides_and_zones(
     vocab: Vocabulary, templates: TemplateSet
 ) -> None:
-    """The region's combined listing (decision 0017, item 5); the injected schema keeps
-    each concept's own sides and zones."""
-    right = vlm_fields(region_request(vocab, ["lung_right"]), vocab, templates)
+    """Exactly the values of the concept's schema branch (decision 0017 amendment
+    2026-11-13). A region's combined listing offered values some of its concepts do not
+    take, and the schema dropped the items that used them."""
     pleura = vlm_fields(region_request(vocab, ["pleura"]), vocab, templates)
+    heart = vlm_fields(region_request(vocab, ["heart"]), vocab, templates)
 
-    assert right["allowed_sides"] == '"right", "n/a"'  # n/a: OTHER's optional side
-    assert right["allowed_zones"] == '"upper", "middle", "lower", "n/a"'
-    assert pleura["allowed_sides"] == '"right", "left", "bilateral", "n/a"'
-    assert pleura["allowed_zones"] == '"upper", "lower", "n/a"'
+    assert pleura["finding_concepts"] == (
+        'PLEURAL_FLUID=pleural fluid <"right", "left", "bilateral", "n/a"|"n/a">\n'
+        'AIR_LEAK=air leak <"right", "left", "bilateral", "n/a"|"upper", "lower", "n/a">\n'
+        'OTHER <"right", "left", "bilateral", "n/a">'
+    )
+    assert heart["finding_concepts"] == 'BIG_HEART=big heart <"n/a"|"n/a">\nOTHER <"n/a">'
+
+
+def test_no_combined_side_or_zone_listing_is_given(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    fields = vlm_fields(region_request(vocab, ["pleura"]), vocab, templates)
+
+    assert "allowed_sides" not in fields and "allowed_zones" not in fields
 
 
 def test_a_merged_read_lists_concepts_and_questions_per_region(
@@ -127,9 +144,16 @@ def test_a_merged_read_lists_concepts_and_questions_per_region(
     fields = vlm_fields(region_request(vocab, ["lung_right", "lung_left"]), vocab, templates)
 
     assert fields["region_displays"] == "right lung, left lung"
+    # each region's concepts with that region's sides (decision 0017 amendment 2026-11-13)
     assert fields["finding_concepts"] == (
-        "[lung_right|right lung]\nLUNG_SPOT=lung spot\nAIR_LEAK=air leak\n\n"
-        "[lung_left|left lung]\nLUNG_SPOT=lung spot\nAIR_LEAK=air leak"
+        "[lung_right|right lung]\n"
+        'LUNG_SPOT=lung spot <"right"|"upper", "middle", "lower", "n/a">\n'
+        'AIR_LEAK=air leak <"right"|"upper", "lower", "n/a">\n'
+        'OTHER <"right", "n/a">\n\n'
+        "[lung_left|left lung]\n"
+        'LUNG_SPOT=lung spot <"left"|"upper", "middle", "lower", "n/a">\n'
+        'AIR_LEAK=air leak <"left"|"upper", "lower", "n/a">\n'
+        'OTHER <"left", "n/a">'
     )
     # a question asked in two regions is asked once per region (§3.2)
     assert (
@@ -150,7 +174,12 @@ def test_a_crop_names_its_side_and_restricts_the_sides(
     fields = vlm_fields(request, vocab, templates)
 
     assert fields["crop_side"] == "left"
-    assert fields["allowed_sides"] == '"left", "n/a"'
+    # each concept on the crop's side; OTHER also without a side
+    assert fields["finding_concepts"] == (
+        'PLEURAL_FLUID=pleural fluid <"left"|"n/a">\n'
+        'AIR_LEAK=air leak <"left"|"upper", "lower", "n/a">\n'
+        'OTHER <"left", "n/a">'
+    )
     with pytest.raises(TemplateError, match="crop_side"):
         vlm_fields(region_request(vocab, ["pleura"]), vocab, templates)["crop_side"]
 
@@ -164,8 +193,13 @@ def test_the_lists_hold_only_the_concepts_the_request_asks(
     )
 
     fields = vlm_fields(request, vocab, templates)
+    without_other = vlm_fields(
+        request.model_copy(update={"finding_concepts": ["LUNG_SPOT"]}), vocab, templates
+    )
 
-    assert fields["finding_concepts"] == "LUNG_SPOT=lung spot"
+    spot = 'LUNG_SPOT=lung spot <"right"|"upper", "middle", "lower", "n/a">'
+    assert fields["finding_concepts"] == spot + '\nOTHER <"right", "n/a">'
+    assert without_other["finding_concepts"] == spot  # no OTHER line unless asked
     assert fields["yes_no_questions"] == ""
 
 
@@ -260,8 +294,6 @@ def test_the_vlm_fields_are_these(vocab: Vocabulary, templates: TemplateSet) -> 
         "finding_concepts",
         "yes_no_questions",
         "yes_no_part",
-        "allowed_sides",
-        "allowed_zones",
         "other_max_tokens",
         "crop_side",
         "concept_id",

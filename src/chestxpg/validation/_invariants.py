@@ -163,13 +163,39 @@ def check_i4_paths(topo: Topology, paths: list[list[str]]) -> list[CheckFailure]
     ]
 
 
+def check_i4_order(topo: Topology, paths: list[list[str]]) -> list[CheckFailure]:
+    """On every path, every FINAL_CHECK comes after a GENERATE_REPORT: one before it has no
+    report to check (decision 0009 amendment 2026-11-13). Since spec v0.7.3 W-1 there is no
+    template fallback for that, so it is refused here rather than at run time. One failure
+    per such node, with the first path that shows it."""
+    early: dict[str, list[str]] = {}
+    for path in paths:
+        reported = False
+        for node_id in path:
+            node_type = topo.nodes[node_id].type
+            if node_type is NodeType.GENERATE_REPORT:
+                reported = True
+            elif node_type is NodeType.FINAL_CHECK and not reported:
+                early.setdefault(node_id, path)
+    return [
+        CheckFailure(
+            check=C.I4,
+            message=f"FINAL_CHECK {node_id!r} before any GENERATE_REPORT: {_show(path)}",
+            location=node_location(node_id),
+        )
+        for node_id, path in early.items()
+    ]
+
+
 def _whitelisted(node: object) -> bool:
     return isinstance(node, FinalCheckNode) and bool(r.FINAL_CHECK_VARIANT.fullmatch(node.variant))
 
 
 def path_checks(topo: Topology, vocabulary: Vocabulary) -> Iterable[CheckFailure]:
-    """I1 (paths), I2 and I4 (paths) over every simple START->END path."""
+    """I1 (paths), I2 and I4 (paths: a whitelisted FINAL_CHECK after the report, and no
+    FINAL_CHECK before it) over every simple START->END path."""
     paths = list(topo.simple_paths())
     yield from check_i1_paths(topo, paths, vocabulary)
     yield from check_i2(topo, paths)
     yield from check_i4_paths(topo, paths)
+    yield from check_i4_order(topo, paths)

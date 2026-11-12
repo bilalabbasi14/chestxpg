@@ -79,8 +79,9 @@ class FinalCheckRunner:
         ctx = self.ctx
         vocab = ctx.vocabulary
         if state.report is None:
-            # I2 puts GENERATE_REPORT on every path, and it always writes a report; there is
-            # no template fallback (spec v0.7.3 §2.2), so this is an executor error
+            # I4 refuses a FINAL_CHECK before GENERATE_REPORT, which always writes a report;
+            # only an unvalidated graph gets here, and there is no template fallback (spec
+            # v0.7.3 §2.2), so this is an executor error
             raise RuntimeError("FINAL_CHECK reached with no report to check")
         current, removed = _repair(state, vocab)
         for text in removed:

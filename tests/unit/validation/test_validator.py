@@ -111,6 +111,43 @@ def test_removed_variants_fail_i4(
     assert "whitelist F1" in at_node.message
 
 
+def test_a_final_check_before_the_report_fails_i4(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    """I4 (decision 0009 amendment 2026-11-13): on every START->END path, every FINAL_CHECK
+    comes after a GENERATE_REPORT. One before it has no report to check, even when a
+    whitelisted one follows the report."""
+    result = validate_file(INVALID_DIR / "I4_final_check_before_report.json", vocab, templates)
+
+    (failure,) = result.failed
+    assert failure.check is C.I4
+    assert failure.location == "node:final_early"
+    assert failure.message.startswith("FINAL_CHECK 'final_early' before any GENERATE_REPORT")
+    assert "verify -> final_early -> generate" in failure.message
+
+
+def test_a_final_check_on_a_path_without_a_report_fails_i4_as_well_as_i2(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    data = backbone_data()
+    data["nodes"] = [n for n in data["nodes"] if n["id"] != "generate"]
+    data["edges"] = [e for e in data["edges"] if e["source"] != "generate"]
+    find_edge(data, "verify", "generate")["target"] = "final"
+    own_reserve(data, vocab)
+
+    failed = _validate(data, vocab, templates).failed
+
+    assert {f.check for f in failed} == {C.I2, C.I4}
+    (i4,) = [f for f in failed if f.check is C.I4]
+    assert i4.location == "node:final"
+
+
+def test_the_backbone_s_final_check_follows_its_report(
+    vocab: Vocabulary, templates: frozenset[str]
+) -> None:
+    assert C.I4 not in failed_checks(_validate(backbone_data(), vocab, templates))
+
+
 def test_i3_cannot_fire_for_a_model_valid_graph(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:

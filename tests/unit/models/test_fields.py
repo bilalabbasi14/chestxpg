@@ -317,63 +317,19 @@ def test_the_single_pass_sees_the_image_and_the_template_only() -> None:
 # ---------------------------------------------------------------------------
 
 
-def _writer_request(vocab: Vocabulary) -> TextLLMRequest:
-    pleura = entry(eid(1), "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.RIGHT)
-    lung = entry(eid(2), "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
-    negative = entry(eid(3), "BIG_HEART", A.ABSENT, "heart", Side.NA)
-    planned = [
-        ReportSentence(
-            text="Right air leak.", entry_ids=[eid(1), eid(2)], kind=SentenceKind.FINDING
-        ),
-        ReportSentence(text="No big heart.", entry_ids=[eid(3)], kind=SentenceKind.NEGATIVE),
-        ReportSentence(
-            text="The left lung is not adequately assessed.",
-            kind=SentenceKind.LIMITATION,
-            region="lung_left",
-        ),
-    ]
+def _verifier_request() -> TextLLMRequest:
     return TextLLMRequest(
-        call_id="w",
-        role=TextLLMRole.REPORT_WRITER,
-        template_id="report_writer_v1",
-        evidence=[pleura, lung, negative],
-        planned_sentences=planned,
+        call_id="v",
+        role=TextLLMRole.VERIFIER,
+        template_id="verifier:V1",
+        evidence=[
+            entry(eid(2), "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.RIGHT),
+            entry(eid(1), "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
+            entry(eid(3), "BIG_HEART", A.ABSENT, "heart", Side.NA),
+        ],
         output_schema={"type": "object"},
         decoding=ZERO,
     )
-
-
-def test_the_writer_sees_each_planned_sentence_with_its_region(
-    vocab: Vocabulary, templates: TemplateSet
-) -> None:
-    """Decision 0017 items 3 (i)-(ii): the planned sentences as plan_report made them; a
-    finding is listed with the first region, in the fixed order, of the entries it cites.
-    Entry IDs are shown as aliases (amendment 2026-11-10)."""
-    aliases = EntryAliases()
-    fields = text_fields(_writer_request(vocab), vocab, templates, aliases)
-
-    assert json.loads(fields["planned_sentences"]) == [
-        {
-            "region": "lung_right",  # cites pleura and lung_right: lung_right comes first
-            "sentence": {"text": "Right air leak.", "entry_ids": ["e1", "e2"], "kind": "finding"},
-        },
-        {"sentence": {"text": "No big heart.", "entry_ids": ["e3"], "kind": "negative"}},
-        {
-            "region": "lung_left",
-            "sentence": {
-                "text": "The left lung is not adequately assessed.",
-                "entry_ids": [],
-                "kind": "limitation",
-                "region": "lung_left",
-            },
-        },
-    ]
-    # region IDs with their display names, so each listed region can be placed in the order
-    assert fields["region_order_displays"] == (
-        "lung_right=right lung, lung_left=left lung, pleura=pleura, heart=heart"
-    )
-    assert fields["output_schema"] == '{"type": "object"}'
-    assert aliases.mapping == {"e1": eid(1), "e2": eid(2), "e3": eid(3)}
 
 
 def test_the_verifier_sees_one_line_per_entry(vocab: Vocabulary, templates: TemplateSet) -> None:
@@ -440,9 +396,8 @@ def test_the_final_check_sees_numbered_sentences_only(
     fields = text_fields(request, vocab, templates)
 
     assert fields["numbered_sentences"] == "1) A.\n2) B."
+    # no writer fields: the report is rendered in code (spec v0.7.3 W-1)
     assert set(fields) == {
-        "planned_sentences",
-        "region_order_displays",
         "evidence_table",
         "numbered_sentences",
         "output_schema",
@@ -459,29 +414,18 @@ def test_the_final_check_sees_numbered_sentences_only(
 def test_aliases_follow_the_order_the_prompt_first_shows_the_entries(
     vocab: Vocabulary, templates: TemplateSet
 ) -> None:
-    planned = [
-        ReportSentence(text="A.", entry_ids=[eid(2), eid(1)], kind=SentenceKind.FINDING),
-        ReportSentence(text="B.", entry_ids=[eid(1), eid(3)], kind=SentenceKind.FINDING),
-    ]
-    request = TextLLMRequest(
-        call_id="w",
-        role=TextLLMRole.REPORT_WRITER,
-        template_id="report_writer_v1",
-        planned_sentences=planned,
-        decoding=ZERO,
-    )
     aliases = EntryAliases()
 
-    shown = json.loads(text_fields(request, vocab, templates, aliases)["planned_sentences"])
+    table = text_fields(_verifier_request(), vocab, templates, aliases)["evidence_table"]
 
-    assert [item["sentence"]["entry_ids"] for item in shown] == [["e1", "e2"], ["e2", "e3"]]
+    assert [json.loads(line)["entry_id"] for line in table.splitlines()] == ["e1", "e2", "e3"]
     assert aliases.mapping == {"e1": eid(2), "e2": eid(1), "e3": eid(3)}
 
 
 def test_no_entry_id_reaches_a_text_prompt(vocab: Vocabulary, templates: TemplateSet) -> None:
-    fields = text_fields(_writer_request(vocab), vocab, templates, EntryAliases())
+    fields = text_fields(_verifier_request(), vocab, templates, EntryAliases())
 
-    assert STUDY_HASH not in fields["planned_sentences"] + fields["evidence_table"]
+    assert STUDY_HASH not in fields["evidence_table"]
 
 
 def test_a_reply_s_aliases_become_the_real_ids_and_an_unknown_one_stays_unknown() -> None:

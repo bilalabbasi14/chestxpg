@@ -1,13 +1,15 @@
-"""FINAL_CHECK runner, variants F1, F2, F4 (spec v0.7 §5.5, F3 removed by V7-5; R3;
-decision 0010 answers 3 and 4)."""
+"""FINAL_CHECK runner, the single variant F1 (spec v0.7 §5.5; v0.7.3 W-1 §2.2; R3; decision
+0010). One pass: code repairs, the code checks and one advisory LLM review. Nothing
+regenerates and nothing replaces the report: a failing code check keeps it and is logged
+`final_check_failed`; an LLM flag is logged `contradiction_unresolved`."""
 
 import pytest
 
-from chestxpg.backends.scripted import ScriptedTextLLM, sentences_reply
+from chestxpg.backends.scripted import ScriptedTextLLM
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Assertion, RegionStatus, Side
-from chestxpg.executor.runners import TemplateWriter, plan_report, standard_runners
-from chestxpg.executor.scripted import make_backends, plan_writer
+from chestxpg.executor.runners import plan_report, standard_runners
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import FinalCheckNode, Graph, NodeType
 from chestxpg.state import (
     EvidenceEntry,
@@ -24,7 +26,6 @@ from tests.unit.executor.runners.test_writer import _normal
 
 A = Assertion
 F = SentenceKind.FINDING
-WORST = {"F1": 3, "F2": 1, "F4": 5}  # decision 0009 cost table
 ALL_ASSESSED = {r: RegionStatus.ASSESSED for r in ["lung_right", "lung_left", "pleura", "heart"]}
 
 
@@ -52,18 +53,18 @@ def _check(
     state: State,
     variant: str = "F1_full",
     *,
-    writer: list | None = None,
     flagged: bool = False,
 ) -> tuple[Ran, ScriptedTextLLM]:
-    llm = ScriptedTextLLM(
-        {
-            TextLLMRole.REPORT_WRITER: writer or [plan_writer(vocab)],  # writes the plan
-            TextLLMRole.FINAL_CHECK: [review(flagged)],
-        }
-    )
+    """One FINAL_CHECK visit. Every visit makes exactly one call, the LLM review, and keeps
+    the report's version (spec v0.7.3 C.6 statement 2)."""
+    llm = ScriptedTextLLM({TextLLMRole.FINAL_CHECK: [review(flagged)]})
     node = FinalCheckNode(id="final", type=NodeType.FINAL_CHECK, variant=variant)
     ran = run_node(vocab, graph, node, state, make_backends(text_llm=llm))
-    assert len(ran.ctx.calls) <= WORST[variant[:2]]  # within the B5 worst case
+    assert [c.template_id for c in ran.ctx.calls] == ["final_check:F1"]
+    assert [r.role for r in llm.requests] == [TextLLMRole.FINAL_CHECK]
+    assert ran.state.report is not None and state.report is not None
+    assert ran.state.report.version == state.report.version
+    assert len(ran.state.report_versions) == len(state.report_versions)
     return ran, llm
 
 
@@ -72,28 +73,37 @@ def _texts(ran: Ran) -> list[str]:
     return [s.text for s in ran.state.report.sentences]
 
 
-def test_clean_report_passes_every_check(vocab: Vocabulary, graph: Graph) -> None:
-    state = _normal()
-    state = _with_report(state, *plan_report(state, vocab))
-    ran, llm = _check(vocab, graph, state)
-
-    assert ran.failures == []
-    assert ran.state.report.sentences == state.report.sentences  # type: ignore[union-attr]
-    result = ran.state.report.final_check  # type: ignore[union-attr]
-    assert (
+def _fields(result: FinalCheckResult | None) -> tuple[bool | None, ...]:
+    assert result is not None
+    return (
         result.coverage,
         result.traceability,
         result.contradiction,
         result.laterality,
         result.negative_provenance,
-    ) == (True, True, True, True, True)
-    assert len(llm.calls(TextLLMRole.FINAL_CHECK)) == 1
-    assert llm.calls(TextLLMRole.REPORT_WRITER) == []
+    )
+
+
+def test_clean_report_passes_every_check(vocab: Vocabulary, graph: Graph) -> None:
+    state = _normal()
+    state = _with_report(state, *plan_report(state, vocab))
+    ran, _ = _check(vocab, graph, state)
+
+    assert ran.failures == []
+    assert ran.state.report.sentences == state.report.sentences  # type: ignore[union-attr]
+    assert _fields(ran.state.report.final_check) == (True, True, True, True, True)  # type: ignore[union-attr]
+    assert ran.state.report.source is ReportSource.WRITER  # type: ignore[union-attr]
+
+
+# ---------------------------------------------------------------------------
+# code repairs
+# ---------------------------------------------------------------------------
 
 
 @pytest.mark.integrity
 def test_unsupported_negative_is_removed_and_logged(vocab: Vocabulary, graph: Graph) -> None:
-    """R3: a negative must trace to the absent entries of every asker."""
+    """R3: a negative must trace to the absent entries of every asker. The repaired report
+    passes; the removal is logged and recorded, not a `final_check_failed`."""
     state = _normal()
     planned = plan_report(state, vocab)
     bogus = ReportSentence(text="No lung spot.", entry_ids=["n1"], kind=SentenceKind.NEGATIVE)
@@ -122,54 +132,25 @@ def test_missing_limitation_sentence_is_added(vocab: Vocabulary, graph: Graph) -
     assert ran.failures == []
 
 
-def _untraced_state(vocab: Vocabulary) -> tuple[State, ReportSentence]:
+# ---------------------------------------------------------------------------
+# a failing code check keeps the report and is logged (spec v0.7.3 §2.2)
+# ---------------------------------------------------------------------------
+
+
+def test_an_untraced_sentence_is_kept_and_logged(vocab: Vocabulary, graph: Graph) -> None:
     state = state_with(
         ALL_ASSESSED, [entry("s", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)]
     )
     bad = ReportSentence(text="There is a large right lung spot.", entry_ids=["s"], kind=F)
-    return _with_report(state, bad), bad
+    ran, _ = _check(vocab, graph, _with_report(state, bad))
+
+    assert _texts(ran) == ["There is a large right lung spot."]  # kept, never regenerated
+    assert ran.failures == [("final_check_failed", "traceability")]
+    assert _fields(ran.state.report.final_check) == (True, False, True, True, True)  # type: ignore[union-attr]
 
 
-def test_untraced_sentence_is_regenerated(vocab: Vocabulary, graph: Graph) -> None:
-    state, _ = _untraced_state(vocab)
-    ran, llm = _check(vocab, graph, state)
-
-    assert _texts(ran) == ["There is right lung spot."]
-    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1
-    assert ran.state.report.version == 2  # type: ignore[union-attr]
-    assert [r.version for r in ran.state.report_versions] == [1, 2]
-    assert ran.failures == []
-
-
-@pytest.mark.parametrize(
-    ("variant", "regenerations"),
-    [("F1_full", 1), ("F4_two_regenerations", 2)],
-)
-def test_still_untraced_after_the_variants_limit_uses_the_template(
-    vocab: Vocabulary, graph: Graph, variant: str, regenerations: int
-) -> None:
-    state, bad = _untraced_state(vocab)
-    ran, llm = _check(vocab, graph, state, variant, writer=[sentences_reply([bad])])
-
-    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == regenerations
-    assert _texts(ran) == ["There is right lung spot."]  # the code template
-    assert ran.codes == ["forced_template"]
-    assert ran.causes == ["final_check"]
-
-
-@pytest.mark.parametrize(
-    "sentences",
-    [
-        # (b) the same concept written right and bilateral
-        [
-            ReportSentence(text="There is right lung spot.", entry_ids=["r"], kind=F),
-            ReportSentence(text="There is bilateral lung spot.", entry_ids=["m"], kind=F),
-        ],
-    ],
-)
-def test_contradiction_rule_triggers_a_regeneration(
-    vocab: Vocabulary, graph: Graph, sentences: list[ReportSentence]
-) -> None:
+def test_a_contradiction_rule_failure_is_kept_and_logged(vocab: Vocabulary, graph: Graph) -> None:
+    """Rule (b): the same concept written right and bilateral."""
     right = entry("r", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
     left = entry("l", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_left", Side.LEFT)
     merged = entry(
@@ -181,11 +162,41 @@ def test_contradiction_rule_triggers_a_regeneration(
         call_id=None,
         derived_from=["r", "l"],
     )
+    sentences = [
+        ReportSentence(text="There is right lung spot.", entry_ids=["r"], kind=F),
+        ReportSentence(text="There is bilateral lung spot.", entry_ids=["m"], kind=F),
+    ]
     state = state_with(ALL_ASSESSED, [right, left, merged])
-    ran, llm = _check(vocab, graph, _with_report(state, *sentences))
+    ran, _ = _check(vocab, graph, _with_report(state, *sentences))
 
-    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1
-    assert _texts(ran) == ["There is bilateral lung spot."]
+    assert _texts(ran) == ["There is right lung spot.", "There is bilateral lung spot."]
+    assert ran.failures == [("final_check_failed", "contradiction")]
+
+
+def _side_inconsistent() -> State:
+    """AIR_LEAK right from the right lung, bilateral from the pleura: the rendered report
+    writes both sentences and rule (b) fails it (CC-3), the expected cause of
+    `final_check_failed`."""
+    return state_with(
+        ALL_ASSESSED,
+        [
+            entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
+            entry("b", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.BILATERAL),
+        ],
+    )
+
+
+def test_side_inconsistent_evidence_keeps_the_rendered_report(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    state = _side_inconsistent()
+    plan = plan_report(state, vocab)
+    ran, _ = _check(vocab, graph, _with_report(state, *plan))
+
+    assert _texts(ran) == [s.text for s in plan]
+    assert ran.failures == [("final_check_failed", "contradiction")]
+    assert ran.causes == [None]
+    assert _fields(ran.state.report.final_check) == (True, True, False, True, True)  # type: ignore[union-attr]
 
 
 def _other(entry_id: str, text: str, side: Side) -> EvidenceEntry:
@@ -198,10 +209,9 @@ def test_rule_b_tells_different_other_findings_apart(vocab: Vocabulary, graph: G
         ALL_ASSESSED,
         [_other("r", "rib notch", Side.RIGHT), _other("b", "skin fold", Side.BILATERAL)],
     )
-    ran, llm = _check(vocab, graph, _with_report(state, *plan_report(state, vocab)))
+    ran, _ = _check(vocab, graph, _with_report(state, *plan_report(state, vocab)))
 
     assert _texts(ran) == ["There is right rib notch.", "There is bilateral skin fold."]
-    assert llm.calls(TextLLMRole.REPORT_WRITER) == []
     assert ran.codes == []
     assert ran.state.report.final_check.contradiction is True  # type: ignore[union-attr]
 
@@ -213,223 +223,63 @@ def test_rule_b_flags_one_other_text_written_one_sided_and_bilateral(
         ALL_ASSESSED,
         [_other("r", "skin fold", Side.RIGHT), _other("b", "skin fold", Side.BILATERAL)],
     )
-    ran, llm = _check(vocab, graph, _with_report(state, *plan_report(state, vocab)))
+    ran, _ = _check(vocab, graph, _with_report(state, *plan_report(state, vocab)))
 
-    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1  # one regeneration, same plan
-    assert ran.codes[0] == "forced_template"
-
-
-# ---------------------------------------------------------------------------
-# the code template's output is checked (CC-1, B2.21)
-# ---------------------------------------------------------------------------
+    assert ran.failures == [("final_check_failed", "contradiction")]
 
 
-def _side_inconsistent() -> State:
-    """AIR_LEAK right from the right lung, bilateral from the pleura: the template writes
-    both sentences and rule (b) fails it (CC-3)."""
-    return state_with(
-        ALL_ASSESSED,
-        [
-            entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
-            entry("b", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.BILATERAL),
-        ],
-    )
-
-
-def _fields(result: FinalCheckResult | None) -> tuple[bool | None, ...]:
-    assert result is not None
-    return (
-        result.coverage,
-        result.traceability,
-        result.contradiction,
-        result.laterality,
-        result.negative_provenance,
-    )
-
-
-def test_template_failing_a_check_is_kept_and_logged(vocab: Vocabulary, graph: Graph) -> None:
+@pytest.mark.parametrize("variant", ["F2_flag_only", "F4_two_regenerations", "F1"])
+def test_every_node_gets_the_single_variant(vocab: Vocabulary, graph: Graph, variant: str) -> None:
+    """F2 and F4 are retired (I4 refuses them); a graph that reaches the runner unvalidated
+    still gets F1: one review, no regeneration, no template."""
     state = _side_inconsistent()
-    plan = plan_report(state, vocab)
-    ran, llm = _check(vocab, graph, _with_report(state, *plan))
+    ran, _ = _check(vocab, graph, _with_report(state, *plan_report(state, vocab)), variant)
 
-    assert _texts(ran) == [s.text for s in plan]  # no further fallback
-    assert ran.failures == [
-        ("forced_template", "still failing after regeneration"),
-        ("template_check_failed", "contradiction"),
-    ]
-    assert ran.causes == ["final_check", None]
-    assert _fields(ran.state.report.final_check) == (True, True, False, True, True)  # type: ignore[union-attr]
-    assert len(llm.calls(TextLLMRole.FINAL_CHECK)) == 2  # the template is never LLM-reviewed
+    assert ran.failures == [("final_check_failed", "contradiction")]
 
 
-@pytest.mark.parametrize("variant", ["F1_full", "F4_two_regenerations"])
-def test_passing_template_records_the_measured_results(
-    vocab: Vocabulary, graph: Graph, variant: str
-) -> None:
-    state, bad = _untraced_state(vocab)
-    ran, _ = _check(vocab, graph, state, variant, writer=[sentences_reply([bad])])
+def test_without_a_report_the_node_raises(vocab: Vocabulary, graph: Graph) -> None:
+    """GENERATE_REPORT always writes one (I2 puts it on every path); a FINAL_CHECK before it
+    is an executor error, not a template fallback."""
+    llm = ScriptedTextLLM()
+    node = FinalCheckNode(id="final", type=NodeType.FINAL_CHECK, variant="F1_full")
 
-    assert ran.codes == ["forced_template"]
-    assert _fields(ran.state.report.final_check) == (True, True, True, True, True)  # type: ignore[union-attr]
-
-
-# ---------------------------------------------------------------------------
-# F2: no regeneration; the checked code template when a code check fails (V7-4, B2.5)
-# ---------------------------------------------------------------------------
-
-F2_GIVE_UP = ("forced_template", "still failing (F2: no regeneration)")
-
-
-def test_f2_replaces_a_failing_report_with_the_checked_template(
-    vocab: Vocabulary, graph: Graph
-) -> None:
-    state, _ = _untraced_state(vocab)
-    ran, llm = _check(vocab, graph, state, "F2")
-
-    assert llm.calls(TextLLMRole.REPORT_WRITER) == []  # no regeneration
-    assert _texts(ran) == ["There is right lung spot."]  # the code template keeps the finding
-    assert ran.state.report.source is ReportSource.TEMPLATE  # type: ignore[union-attr]
-    assert ran.failures == [F2_GIVE_UP]
-    assert ran.causes == ["final_check"]
-    assert _fields(ran.state.report.final_check) == (True, True, True, True, True)  # type: ignore[union-attr]
-    assert len(llm.calls(TextLLMRole.FINAL_CHECK)) == 1  # the template is never LLM-reviewed
-
-
-def test_f2_never_deletes_finding_sentences(vocab: Vocabulary, graph: Graph) -> None:
-    """V7-4: removing a failing sentence would turn a writer fault into an omission error;
-    the template writes every finding of the evidence."""
-    state = state_with(
-        ALL_ASSESSED,
-        [
-            entry("s", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
-            entry("f", "PLEURAL_FLUID", A.PRESENT_PROBABLE, "pleura", Side.LEFT),
-        ],
-    )
-    (fluid,) = [x for x in plan_report(state, vocab) if x.entry_ids == ["f"]]
-    bad = ReportSentence(text="There is a large right lung spot.", entry_ids=["s"], kind=F)
-    ran, _ = _check(vocab, graph, _with_report(state, fluid, bad), "F2")
-
-    template = TemplateWriter(vocab).write(state).report
-    assert template is not None
-    assert _texts(ran) == [x.text for x in template.sentences]
-    assert {"s", "f"} <= {i for x in ran.state.report.sentences for i in x.entry_ids}  # type: ignore[union-attr]
-
-
-def test_f2_template_failing_a_check_is_kept_and_logged(vocab: Vocabulary, graph: Graph) -> None:
-    """CC-1: the template is checked as in F1; a failing check keeps it and is logged."""
-    state = _side_inconsistent()
-    plan = plan_report(state, vocab)
-    ran, llm = _check(vocab, graph, _with_report(state, *plan), "F2")
-
-    assert _texts(ran) == [x.text for x in plan]  # the template writes the same sentences
-    assert ran.failures == [F2_GIVE_UP, ("template_check_failed", "contradiction")]
-    assert ran.causes == ["final_check", None]
-    assert _fields(ran.state.report.final_check) == (True, True, False, True, True)  # type: ignore[union-attr]
-    assert llm.calls(TextLLMRole.REPORT_WRITER) == []
-    assert len(llm.calls(TextLLMRole.FINAL_CHECK)) == 1
-
-
-def test_f2_keeps_a_report_only_the_llm_review_flags(vocab: Vocabulary, graph: Graph) -> None:
-    """As in F1 (V7-6): a regeneration could not clear an LLM-only flag."""
-    state = _normal()
-    plan = plan_report(state, vocab)
-    ran, llm = _check(vocab, graph, _with_report(state, *plan), "F2", flagged=True)
-
-    assert _texts(ran) == [x.text for x in plan]
-    assert ran.codes == ["contradiction_unresolved"]
-    assert ran.state.report.source is ReportSource.WRITER  # type: ignore[union-attr]
-    assert ran.state.report.final_check.contradiction is False  # type: ignore[union-attr]
-    assert llm.calls(TextLLMRole.REPORT_WRITER) == []
-
-
-def test_f2_repair_still_removes_an_unsupported_negative(vocab: Vocabulary, graph: Graph) -> None:
-    """The R3 repair is a code repair as in F1: the report is repaired, not replaced."""
-    state = _normal()
-    bogus = ReportSentence(text="No lung spot.", entry_ids=["n1"], kind=SentenceKind.NEGATIVE)
-    ran, _ = _check(vocab, graph, _with_report(state, *plan_report(state, vocab), bogus), "F2")
-
-    assert "No lung spot." not in _texts(ran)
-    assert ran.codes == ["unsupported_negative"]
-    assert ran.state.report.source is ReportSource.WRITER  # type: ignore[union-attr]
-    assert ran.state.report.final_check.negative_provenance is False  # type: ignore[union-attr]
-
-
-def test_template_after_an_unusable_regeneration_is_checked(
-    vocab: Vocabulary, graph: Graph
-) -> None:
-    state = _side_inconsistent()
-    ran, _ = _check(
-        vocab, graph, _with_report(state, *plan_report(state, vocab)), writer=[{"nope": 1}]
-    )
-
-    assert ran.failures == [
-        ("forced_template", "regeneration unusable"),
-        ("template_check_failed", "contradiction"),
-    ]
-    assert ran.state.report.final_check.contradiction is False  # type: ignore[union-attr]
-
-
-def test_template_without_a_report_to_check_is_checked(vocab: Vocabulary, graph: Graph) -> None:
-    ran, llm = _check(vocab, graph, _side_inconsistent())
-
-    assert ran.codes == ["forced_template", "template_check_failed"]
-    assert _fields(ran.state.report.final_check) == (True, True, False, True, True)  # type: ignore[union-attr]
+    with pytest.raises(RuntimeError, match="no report"):
+        run_node(vocab, graph, node, _side_inconsistent(), make_backends(text_llm=llm))
     assert llm.requests == []
-
-
-def test_template_report_gets_the_code_checks_only(vocab: Vocabulary, graph: Graph) -> None:
-    """CC-1: the writer's template fallback reaches FINAL_CHECK as a template report: code
-    checks only, no LLM review, no regeneration; a failing check keeps it and is logged."""
-    state = TemplateWriter(vocab).write(_side_inconsistent())
-    plan = [s.text for s in plan_report(state, vocab)]
-    ran, llm = _check(vocab, graph, state, flagged=True)
-
-    assert llm.requests == []
-    assert _texts(ran) == plan
-    assert ran.failures == [("template_check_failed", "contradiction")]
-    assert _fields(ran.state.report.final_check) == (True, True, False, True, True)  # type: ignore[union-attr]
-    assert ran.state.report.source == "template"  # type: ignore[union-attr]
-    assert len(ran.state.report_versions) == 1
-
-
-def test_passing_template_report_records_its_results_without_calls(
-    vocab: Vocabulary, graph: Graph
-) -> None:
-    state = TemplateWriter(vocab).write(_normal())
-    ran, llm = _check(vocab, graph, state, "F4_two_regenerations")
-
-    assert llm.requests == []
-    assert ran.failures == []
-    assert _fields(ran.state.report.final_check) == (True, True, True, True, True)  # type: ignore[union-attr]
 
 
 def test_forced_template_writer_records_measured_results(vocab: Vocabulary) -> None:
-    """§5.2 budget exhaustion: the executor's forced template is checked as in F1."""
+    """§5.2 budget exhaustion: the executor's forced template is checked as in F1 (CC-1)."""
     pending = state_with(None, _side_inconsistent().evidence)
     written = standard_runners(vocab).forced_template.write(pending)
 
     assert written.report is not None
+    assert written.report.source is ReportSource.TEMPLATE
     # regions still pending fail coverage; the two AIR_LEAK sentences fail rule (b)
     assert _fields(written.report.final_check) == (False, True, False, True, True)
 
 
-def test_llm_contradiction_that_regeneration_cannot_clear(vocab: Vocabulary, graph: Graph) -> None:
-    """Answer 4: an identical regeneration ends the loop; the report is kept and the flag
-    is logged as contradiction_unresolved, not forced_template."""
-    state = _normal()
-    state = _with_report(state, *plan_report(state, vocab))
-    ran, llm = _check(
-        vocab,
-        graph,
-        state,
-        "F4_two_regenerations",
-        flagged=True,
-    )
+# ---------------------------------------------------------------------------
+# the advisory LLM review (V7-6): never changes the report
+# ---------------------------------------------------------------------------
 
-    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1  # stopped at the identical version
-    assert _texts(ran) == [s.text for s in state.report.sentences]  # type: ignore[union-attr]
-    assert ran.codes == ["contradiction_unresolved"]
+
+def test_an_llm_flag_keeps_the_report_and_is_logged(vocab: Vocabulary, graph: Graph) -> None:
+    state = _normal()
+    plan = plan_report(state, vocab)
+    ran, _ = _check(vocab, graph, _with_report(state, *plan), flagged=True)
+
+    assert _texts(ran) == [s.text for s in plan]
+    assert ran.failures == [("contradiction_unresolved", "advisory LLM flag")]
     assert ran.state.report.final_check.contradiction is False  # type: ignore[union-attr]
+
+
+def test_a_code_failure_and_an_llm_flag_are_both_logged(vocab: Vocabulary, graph: Graph) -> None:
+    state = _side_inconsistent()
+    ran, _ = _check(vocab, graph, _with_report(state, *plan_report(state, vocab)), flagged=True)
+
+    assert ran.codes == ["final_check_failed", "contradiction_unresolved"]
 
 
 # ---------------------------------------------------------------------------
@@ -450,19 +300,18 @@ UNSIDED_INDETERMINATE = entry("u", "AIR_LEAK", A.INDETERMINATE, "pleura", Side.N
 def test_joined_sentence_is_traced(vocab: Vocabulary, graph: Graph) -> None:
     state = _air_leak(SIDED_DEFINITE, UNSIDED_INDETERMINATE)
     joined = ReportSentence(text="There is right air leak.", entry_ids=["s", "u"], kind=F)
-    ran, llm = _check(vocab, graph, _with_report(state, joined))
+    ran, _ = _check(vocab, graph, _with_report(state, joined))
 
-    assert ran.failures == [] and llm.calls(TextLLMRole.REPORT_WRITER) == []
+    assert ran.failures == []
 
 
 @pytest.mark.integrity
 def test_joining_a_more_certain_unsided_entry_is_untraced(vocab: Vocabulary, graph: Graph) -> None:
     state = _air_leak(SIDED_INDETERMINATE, UNSIDED_DEFINITE)
     joined = ReportSentence(text="Possible right air leak.", entry_ids=["s", "u"], kind=F)
-    ran, llm = _check(vocab, graph, _with_report(state, joined))
+    ran, _ = _check(vocab, graph, _with_report(state, joined))
 
-    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1  # regenerated
-    assert _texts(ran) == ["Possible right air leak.", "There is air leak."]
+    assert ran.failures == [("final_check_failed", "traceability")]
 
 
 @pytest.mark.integrity
@@ -473,14 +322,9 @@ def test_joining_when_both_sides_are_written_is_untraced(vocab: Vocabulary, grap
         ReportSentence(text="There is right air leak.", entry_ids=["s", "u"], kind=F),
         ReportSentence(text="There is left air leak.", entry_ids=["l"], kind=F),
     ]
-    ran, llm = _check(vocab, graph, _with_report(state, *sentences))
+    ran, _ = _check(vocab, graph, _with_report(state, *sentences))
 
-    assert len(llm.calls(TextLLMRole.REPORT_WRITER)) == 1
-    assert _texts(ran) == [
-        "There is right air leak.",
-        "There is left air leak.",
-        "There is air leak.",
-    ]
+    assert ran.failures == [("final_check_failed", "traceability")]
 
 
 # ---------------------------------------------------------------------------
@@ -491,10 +335,8 @@ def test_joining_when_both_sides_are_written_is_untraced(vocab: Vocabulary, grap
 def _review(vocab: Vocabulary, graph: Graph, reply: object) -> tuple[Ran, ScriptedTextLLM]:
     state = _normal()
     state = _with_report(state, *plan_report(state, vocab))
-    llm = ScriptedTextLLM(
-        {TextLLMRole.REPORT_WRITER: [plan_writer(vocab)], TextLLMRole.FINAL_CHECK: [reply]}
-    )
-    node = FinalCheckNode(id="final", type=NodeType.FINAL_CHECK, variant="F2")
+    llm = ScriptedTextLLM({TextLLMRole.FINAL_CHECK: [reply]})
+    node = FinalCheckNode(id="final", type=NodeType.FINAL_CHECK, variant="F1_full")
     return run_node(vocab, graph, node, state, make_backends(text_llm=llm)), llm
 
 
@@ -506,6 +348,7 @@ def test_the_review_request_carries_its_generated_schema(vocab: Vocabulary, grap
     _, llm = _review(vocab, graph, review(False))
 
     (request,) = llm.calls(TextLLMRole.FINAL_CHECK)
+    assert request.template_id == "final_check:F1"
     assert request.output_schema == FINAL_CHECK_SCHEMA
     assert set(FINAL_CHECK_SCHEMA["properties"]) == {"contradiction", "sentence_indices", "reason"}
     Draft202012Validator(FINAL_CHECK_SCHEMA).validate(review(True, [1, 2]))

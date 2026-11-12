@@ -92,11 +92,15 @@ def test_failure_locations_name_the_node_or_edge(
     assert (C.B1, "edge:verify->generate") in locations
 
 
-@pytest.mark.parametrize("variant", ["F3", "F3_no_laterality"])
-def test_removed_variant_f3_fails_i4(
+@pytest.mark.parametrize(
+    "variant",
+    ["F3", "F3_no_laterality", "F2", "F2_flag_only", "F4", "F4_two_regenerations"],
+)
+def test_removed_variants_fail_i4(
     vocab: Vocabulary, templates: frozenset[str], variant: str
 ) -> None:
-    """V7-5: F3 behaved exactly like F1, so it is not in the whitelist (F1, F2, F4)."""
+    """The whitelist is F1 alone. V7-5: F3 behaved exactly like F1. Spec v0.7.3 §2.2: with
+    the report rendered in code, F2 and F4 behave exactly like F1 too (C.6 statement 4)."""
     data = backbone_data()
     find_node(data, "final")["variant"] = variant
     own_reserve(data, vocab)  # an unknown variant costs the most, which moves the reserve
@@ -104,7 +108,7 @@ def test_removed_variant_f3_fails_i4(
     failed = _validate(data, vocab, templates).failed
     assert {f.check for f in failed} == {C.I4}  # the variant, and the path it leaves unchecked
     (at_node,) = [f for f in failed if f.location == "node:final"]
-    assert "F1, F2, F4" in at_node.message
+    assert "whitelist F1" in at_node.message
 
 
 def test_i3_cannot_fire_for_a_model_valid_graph(
@@ -118,20 +122,18 @@ def test_i3_cannot_fire_for_a_model_valid_graph(
 # B5 worst-case calls (cost table, decision 0009)
 # ---------------------------------------------------------------------------
 # backbone worst walk: QC 1 + 4 x ASSESS 2 + ZOOM 1 + DECIDE 2 x 2 (only decide_pleura has an
-# OPTION edge; visited twice, once around the PROBE loop) + PROBE 3 + VERIFY 1 + GENERATE 1
-# + FINAL_CHECK F1 3 = 22
+# OPTION edge; visited twice, once around the PROBE loop) + PROBE 3 + VERIFY 1 + GENERATE 0
+# + FINAL_CHECK F1 1 = 19 (spec v0.7.3 §2.3: the report is rendered in code)
 
 
 @pytest.mark.parametrize(
     ("edit", "worst"),
     [
-        (lambda d: None, 22),
-        (lambda d: find_node(d, "final").update(variant="F2_flag_only"), 20),
-        (lambda d: find_node(d, "final").update(variant="F4_two_regenerations"), 24),
-        (lambda d: find_node(d, "probe_pleura").update(k=5), 24),
-        (lambda d: find_node(d, "assess_heart").update(max_calls=4), 24),
+        (lambda d: None, 19),
+        (lambda d: find_node(d, "probe_pleura").update(k=5), 21),
+        (lambda d: find_node(d, "assess_heart").update(max_calls=4), 21),
     ],
-    ids=["backbone-F1", "F2", "F4", "probe-k5", "assess-max-calls-4"],
+    ids=["backbone-F1", "probe-k5", "assess-max-calls-4"],
 )
 def test_call_cap_boundary_is_the_worst_case_walk(
     vocab: Vocabulary, templates: frozenset[str], edit: Any, worst: int
@@ -145,7 +147,7 @@ def test_call_cap_boundary_is_the_worst_case_walk(
 def test_merged_and_split_graphs_count_their_own_nodes(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
-    for name, worst in [("merged_lungs", 20), ("split_pleura", 24)]:
+    for name, worst in [("merged_lungs", 17), ("split_pleura", 21)]:
         path = VALID_DIR / f"{name}.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         capped = _capped(data, vocab, worst)
@@ -165,7 +167,7 @@ def test_decide_without_option_edges_costs_nothing(
         {"source": "decide_heart", "target": "probe_heart", "relation": "OPTION"},
         {"source": "probe_heart", "target": "decide_heart", "relation": "NEXT"},
     ]
-    worst = 22 + 2 * 2 + 3  # decide_heart now calls, twice around its PROBE loop (k = 3)
+    worst = 19 + 2 * 2 + 3  # decide_heart now calls, twice around its PROBE loop (k = 3)
     assert C.B5 not in failed_checks(_validate(_capped(data, vocab, worst), vocab, templates))
     assert C.B5 in failed_checks(_validate(_capped(data, vocab, worst - 1), vocab, templates))
 
@@ -184,7 +186,7 @@ def test_every_triggered_side_trip_counts_in_the_worst_case(
             {**find_edge(data, *ZOOM_EDGE), "target": f"zoom_lung_right_{i}"},
             {"source": f"zoom_lung_right_{i}", "target": "decide_lung_right", "relation": "NEXT"},
         ]
-    worst = 21 + n_triggers  # backbone 22 counts one ZOOM (1 call)
+    worst = 18 + n_triggers  # backbone 19 counts one ZOOM (1 call)
     assert C.B5 not in failed_checks(_validate(_capped(data, vocab, worst), vocab, templates))
     assert C.B5 in failed_checks(_validate(_capped(data, vocab, worst - 1), vocab, templates))
 
@@ -204,7 +206,7 @@ def test_walk_limit_fails_b5_instead_of_guessing(
 # ---------------------------------------------------------------------------
 # B5 reserve at START (V7-13)
 # ---------------------------------------------------------------------------
-# backbone reserve: 4 x ASSESS 2 + VERIFY 1 + GENERATE 1 + FINAL_CHECK F1 3 = 13
+# backbone reserve: 4 x ASSESS 2 + VERIFY 1 + GENERATE 0 + FINAL_CHECK F1 1 = 10
 
 
 @pytest.mark.parametrize("name", VALID_GRAPHS)
@@ -217,15 +219,16 @@ def test_builder_writes_the_executors_reserve_at_start(vocab: Vocabulary, name: 
 
 def test_reserve_counts_only_guaranteed_nodes(vocab: Vocabulary) -> None:
     """QUALITY_CHECK, DECIDE and optional nodes are not reserved (§4.3): the backbone holds
-    13; an F2 final check reserves 1 call instead of 3, F4 5."""
-    assert reserve_at_start(graph_from(backbone_data()), vocab) == 4 * 2 + 1 + 1 + 3 == 13
-    for variant, reserve in [("F2_flag_only", 11), ("F4_two_regenerations", 15)]:
+    10. GENERATE_REPORT costs nothing and FINAL_CHECK one call (spec v0.7.3 §2.3); a
+    retired variant costs what F1 does, and fails I4."""
+    assert reserve_at_start(graph_from(backbone_data()), vocab) == 4 * 2 + 1 + 0 + 1 == 10
+    for variant in ("F2_flag_only", "F4_two_regenerations"):
         data = backbone_data()
         find_node(data, "final")["variant"] = variant
-        assert reserve_at_start(graph_from(data), vocab) == reserve, variant
+        assert reserve_at_start(graph_from(data), vocab) == 10, variant
 
 
-@pytest.mark.parametrize("reserved", [0, 12, 14])
+@pytest.mark.parametrize("reserved", [0, 9, 11])
 def test_reserve_other_than_the_computed_value_fails_b5(
     vocab: Vocabulary, templates: frozenset[str], reserved: int
 ) -> None:
@@ -235,7 +238,7 @@ def test_reserve_other_than_the_computed_value_fails_b5(
 
     failed = _validate(data, vocab, templates).failed
     assert [(f.check, f.message) for f in failed] == [
-        (C.B5, f"reserved_for_guaranteed is {reserved}; the reserve at START is 13 calls")
+        (C.B5, f"reserved_for_guaranteed is {reserved}; the reserve at START is 10 calls")
     ]
 
 
@@ -248,7 +251,7 @@ def test_placeholder_reserve_fails_b5(vocab: Vocabulary, templates: frozenset[st
         (
             C.B5,
             "reserved_for_guaranteed is the placeholder '<computed>'; "
-            "the reserve at START is 13 calls",
+            "the reserve at START is 10 calls",
         )
     ]
 

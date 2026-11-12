@@ -17,7 +17,6 @@ from chestxpg.backends.scripted import (
     ScriptedTextLLM,
     ScriptedVLM,
 )
-from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Arm, Split
 from chestxpg.executor import ExecutorConfig, StudyInput, execute
 from chestxpg.executor.runners import (
@@ -26,7 +25,7 @@ from chestxpg.executor.runners import (
     load_classifier_table,
     standard_runners,
 )
-from chestxpg.executor.scripted import make_backends, plan_writer
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
 from chestxpg.tracing import BACKEND_KIND, BackendKind, JsonlTracer, RunManifest
 from chestxpg.vocab import load_vocabulary
@@ -81,7 +80,7 @@ def scripted_run(
                 ScriptedGuidance(["Suggested action: none"]),
                 ScriptedController(["proceed"]),
                 vlm=ScriptedVLM(scripts),
-                text_llm=ScriptedTextLLM({TextLLMRole.REPORT_WRITER: [plan_writer(vocabulary)]}),
+                text_llm=ScriptedTextLLM(),
                 classifier=ScriptedClassifier({}),
             )
             execute(

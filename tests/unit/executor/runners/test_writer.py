@@ -1,15 +1,16 @@
-"""GENERATE_REPORT runner and the code template writer (spec §4.5 lexicon, R5; §5.1;
-decisions 0005, 0010 answer 3)."""
+"""GENERATE_REPORT: the report rendered in code (spec v0.7.3 W-1; §4.5 lexicon, R5; §5.1;
+decisions 0005, 0010). No model call: `plan_report`, the vocabulary lexicon and a fixed
+section order (findings by region in the coverage-list order, then negatives, then
+limitations)."""
 
 import pytest
 
-from chestxpg.backends.scripted import UNPARSABLE, ScriptedTextLLM, sentences_reply
-from chestxpg.backends.types import TextLLMRole
+from chestxpg.backends.scripted import ScriptedTextLLM
 from chestxpg.enums import Assertion, RegionStatus, Side, Zone
 from chestxpg.executor.runners import TemplateWriter, plan_report
 from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import Graph
-from chestxpg.state import SentenceKind, State
+from chestxpg.state import EvidenceEntry, ReportSource, SentenceKind, State
 from chestxpg.vocab import Vocabulary
 from tests.unit.executor.runners.conftest import Ran, entry, node_of, run_node, state_with
 
@@ -162,7 +163,12 @@ def test_negative_blocked_by_a_finding_elsewhere(vocab: Vocabulary) -> None:
     assert "No air leak." not in texts and "Possible left air leak." in texts
 
 
-def test_canonical_order_findings_negatives_limitations(vocab: Vocabulary) -> None:
+# ---------------------------------------------------------------------------
+# the fixed section order (spec v0.7.3 W-1 §2.1)
+# ---------------------------------------------------------------------------
+
+
+def test_sections_are_findings_then_negatives_then_limitations(vocab: Vocabulary) -> None:
     state = _normal()
     state.evidence = [
         *state.evidence,
@@ -177,102 +183,141 @@ def test_canonical_order_findings_negatives_limitations(vocab: Vocabulary) -> No
     assert kinds == sorted(
         kinds, key=[SentenceKind.FINDING, SentenceKind.NEGATIVE, SentenceKind.LIMITATION].index
     )
+    assert set(kinds) == set(SentenceKind)
+
+
+def test_findings_are_grouped_by_region_in_the_coverage_list_order(vocab: Vocabulary) -> None:
+    """The vocabulary's region order (lung_right, lung_left, pleura, heart here), not the
+    order the evidence was recorded in."""
+    state = state_with(
+        ASSESSED,
+        [
+            entry("h", "BIG_HEART", A.PRESENT_DEFINITE, "heart", Side.NA),
+            entry("p", "PLEURAL_FLUID", A.PRESENT_DEFINITE, "pleura", Side.LEFT),
+            entry("l", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_left", Side.LEFT),
+            entry("r", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
+        ],
+    )
+
+    assert [s.entry_ids for s in plan_report(state, vocab)] == [["r"], ["l"], ["p"], ["h"]]
+    assert vocab.region_ids() == ["lung_right", "lung_left", "pleura", "heart"]
+
+
+def test_a_finding_from_several_regions_comes_under_the_first_of_them(vocab: Vocabulary) -> None:
+    """One sentence for a concept and side read in two regions: its section is the first of
+    their regions in the coverage-list order."""
+    state = state_with(
+        ASSESSED,
+        [
+            entry("s", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_left", Side.LEFT),
+            entry("p", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.RIGHT),
+            entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
+        ],
+    )
+
+    assert [s.entry_ids for s in plan_report(state, vocab)] == [["p", "r"], ["s"]]
+
+
+def test_within_a_region_findings_keep_the_evidence_order(vocab: Vocabulary) -> None:
+    spot = entry("s", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    leak = entry("a", "AIR_LEAK", A.INDETERMINATE, "lung_right", Side.RIGHT)
+
+    assert [s.entry_ids for s in plan_report(state_with(ASSESSED, [spot, leak]), vocab)] == [
+        ["s"],
+        ["a"],
+    ]
+    assert [s.entry_ids for s in plan_report(state_with(ASSESSED, [leak, spot]), vocab)] == [
+        ["a"],
+        ["s"],
+    ]
+
+
+def _by_region(entries: list[EvidenceEntry], regions: list[str]) -> list[EvidenceEntry]:
+    """`entries` recorded region by region in `regions` order, as a graph reading the
+    regions in that order records them."""
+    return [e for r in regions for e in entries if e.region == r]
+
+
+def test_the_order_does_not_depend_on_the_graph_s_region_order(vocab: Vocabulary) -> None:
+    """Evolution may reorder the region reads (E4); the report's order stays the same."""
+    entries = [
+        entry("r", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
+        entry("a", "AIR_LEAK", A.INDETERMINATE, "lung_right", Side.RIGHT),
+        entry("l", "LUNG_SPOT", A.PRESENT_PROBABLE, "lung_left", Side.LEFT),
+        entry("p", "PLEURAL_FLUID", A.PRESENT_DEFINITE, "pleura", Side.BILATERAL),
+        entry("h", "BIG_HEART", A.PRESENT_DEFINITE, "heart", Side.NA),
+    ]
+    seed_order = _by_region(entries, ["lung_right", "lung_left", "pleura", "heart"])
+    heart_first = _by_region(entries, ["heart", "pleura", "lung_left", "lung_right"])
+    regions = {**ASSESSED, "pleura": RegionStatus.NOT_ASSESSED}
+
+    first = plan_report(state_with(regions, seed_order), vocab)
+    second = plan_report(state_with(regions, heart_first), vocab)
+
+    assert first == second
+    assert [s.entry_ids for s in first if s.kind is SentenceKind.FINDING] == [
+        ["r"],
+        ["a"],
+        ["l"],
+        ["p"],
+        ["h"],
+    ]
+
+
+def test_limitations_follow_the_coverage_list_order(vocab: Vocabulary) -> None:
+    state = state_with(
+        {**ASSESSED, "heart": RegionStatus.NOT_ASSESSED, "lung_right": RegionStatus.NOT_ASSESSED}
+    )
+
+    assert [s.region for s in plan_report(state, vocab)] == ["lung_right", "heart"]
 
 
 # ---------------------------------------------------------------------------
-# the runner: TextLLM writer, template fallback, report versions
+# the runner: no model call (spec v0.7.3 W-1)
 # ---------------------------------------------------------------------------
 
 
-def _write(
-    vocab: Vocabulary, graph: Graph, state: State, script: list
-) -> tuple[Ran, ScriptedTextLLM]:
-    llm = ScriptedTextLLM({TextLLMRole.REPORT_WRITER: script})
+def _write(vocab: Vocabulary, graph: Graph, state: State) -> tuple[Ran, ScriptedTextLLM]:
+    llm = ScriptedTextLLM()
     node = node_of(graph, "generate")
     return run_node(vocab, graph, node, state, make_backends(text_llm=llm)), llm
 
 
-def test_writer_reply_becomes_the_report(vocab: Vocabulary, graph: Graph) -> None:
+def test_generate_report_renders_the_plan_without_a_model_call(
+    vocab: Vocabulary, graph: Graph
+) -> None:
     state = _normal()
-    planned = plan_report(state, vocab)
-    ran, llm = _write(vocab, graph, state, [sentences_reply(list(reversed(planned)))])
+    ran, llm = _write(vocab, graph, state)
 
     report = ran.state.report
+    assert ran.ctx.calls == [] and llm.requests == []
     assert report is not None and report.version == 1
-    assert [s.text for s in report.sentences] == [s.text for s in reversed(planned)]  # its order
-    assert report.text == " ".join(s.text for s in reversed(planned))
+    assert report.sentences == plan_report(state, vocab)
+    assert report.text == " ".join(s.text for s in plan_report(state, vocab))
+    assert report.source is ReportSource.WRITER
     assert ran.state.report_versions == [report]
-    (request,) = llm.calls(TextLLMRole.REPORT_WRITER)
-    assert request.template_id == "report_writer_v1"
-    assert {e.entry_id for e in request.evidence} == {"n1", "n2", "n3", "n4", "n5"}
     assert ran.failures == []
 
 
-def test_writer_sees_only_what_section_5_1_allows(vocab: Vocabulary, graph: Graph) -> None:
-    state = _normal()
-    state.evidence = [
-        *state.evidence,
-        entry("np", "LUNG_SPOT", A.ABSENT, "lung_right", Side.RIGHT),
-    ]  # not pertinent
-    state.regions = {
-        **state.regions,
-        "heart": state.regions["heart"].model_copy(update={"status": RegionStatus.NOT_ASSESSED}),
-    }
-    _, llm = _write(vocab, graph, state, [{"sentences": []}])
-    (request,) = llm.calls(TextLLMRole.REPORT_WRITER)
+def test_the_forced_template_renders_the_same_report(vocab: Vocabulary, graph: Graph) -> None:
+    """The executor's forced template (budget exhaustion, §5.2) is the same rendering; only
+    the recorded source differs."""
+    state = state_with(
+        {**ASSESSED, "heart": RegionStatus.NOT_ASSESSED},
+        [
+            entry("l", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_left", Side.LEFT, zone=Zone.UPPER),
+            entry("r", "AIR_LEAK", A.INDETERMINATE, "lung_right", Side.RIGHT),
+        ],
+    )
+    rendered, _ = _write(vocab, graph, state)
+    forced = TemplateWriter(vocab).write(state)
 
-    assert "np" not in {e.entry_id for e in request.evidence}
-    assert request.not_assessed_regions == ["heart"]
-
-
-def test_the_writer_is_given_the_planned_sentences(vocab: Vocabulary, graph: Graph) -> None:
-    """Decision 0017 item 3 (i), T2: the writer orders the planned sentences; it does not
-    render entries."""
-    state = _normal()
-    _, llm = _write(vocab, graph, state, [{"sentences": []}])
-
-    (request,) = llm.calls(TextLLMRole.REPORT_WRITER)
-    assert request.planned_sentences == plan_report(state, vocab)
-
-
-def test_the_writer_s_schema_is_generated_from_the_sentence_model(
-    vocab: Vocabulary, graph: Graph
-) -> None:
-    """Decision 0017 item 3 (iii): injected, never hand-written; a reply of the plan
-    validates against it."""
-    from jsonschema import Draft202012Validator
-
-    from chestxpg.executor.runners._writer import WRITER_SCHEMA
-
-    state = _normal()
-    _, llm = _write(vocab, graph, state, [{"sentences": []}])
-
-    (request,) = llm.calls(TextLLMRole.REPORT_WRITER)
-    assert request.output_schema == WRITER_SCHEMA
-    Draft202012Validator(WRITER_SCHEMA).validate(sentences_reply(plan_report(state, vocab)))
-
-
-def test_unparsable_writer_reply_falls_back_to_the_template(
-    vocab: Vocabulary, graph: Graph
-) -> None:
-    state = _normal()
-    ran, _ = _write(vocab, graph, state, [UNPARSABLE])
-
-    assert ran.state.report is not None
-    assert [s.text for s in ran.state.report.sentences] == _texts(state, vocab)
-    assert ran.codes == ["forced_template"]
-    assert ran.causes == ["writer"]
-
-
-def test_report_source_says_who_wrote_the_report(vocab: Vocabulary, graph: Graph) -> None:
-    state = _normal()
-    by_llm, _ = _write(vocab, graph, state, [sentences_reply(plan_report(state, vocab))])
-    fallback, _ = _write(vocab, graph, state, [UNPARSABLE])
-
-    assert by_llm.state.report is not None and by_llm.state.report.source == "writer"
-    assert fallback.state.report is not None and fallback.state.report.source == "template"
-    written = TemplateWriter(vocab).write(state).report
-    assert written is not None and written.source == "template"
+    assert rendered.state.report is not None and forced.report is not None
+    assert rendered.state.report.sentences == forced.report.sentences
+    assert (rendered.state.report.source, forced.report.source) == (
+        ReportSource.WRITER,
+        ReportSource.TEMPLATE,
+    )
 
 
 def test_template_writer_writes_the_plan_without_calls(vocab: Vocabulary) -> None:
@@ -383,10 +428,10 @@ def test_separate_unsided_sentence_is_logged(
     vocab: Vocabulary, graph: Graph, entries: list
 ) -> None:
     state = state_with(ASSESSED, entries)
-    ran, _ = _write(vocab, graph, state, [UNPARSABLE])  # template path
-    llm_ran, _ = _write(vocab, graph, state, [{"sentences": []}])  # writer path
+    ran, _ = _write(vocab, graph, state)
+    forced = TemplateWriter(vocab).write(state)
 
-    for result in (ran.state, llm_ran.state):
+    for result in (ran.state, forced):
         (logged,) = [c for c in result.conflicts if c.type == "unsided_written_separately"]
         assert logged.entry_ids == ["u"]
     assert "There is air leak." in [s.text for s in ran.state.report.sentences]  # type: ignore[union-attr]
@@ -399,7 +444,7 @@ def test_joined_or_lone_unsided_entries_are_not_logged(vocab: Vocabulary, graph:
     ]
     lone = [entry("h", "BIG_HEART", A.PRESENT_DEFINITE, "heart", Side.NA)]
     for entries in (joined, lone):
-        ran, _ = _write(vocab, graph, state_with(ASSESSED, entries), [{"sentences": []}])
+        ran, _ = _write(vocab, graph, state_with(ASSESSED, entries))
         assert ran.state.conflicts == []
 
 
@@ -414,74 +459,3 @@ def test_template_writer_logs_once(vocab: Vocabulary) -> None:
     twice = TemplateWriter(vocab).write(TemplateWriter(vocab).write(state))
 
     assert len([c for c in twice.conflicts if c.type == "unsided_written_separately"]) == 1
-
-
-# ---------------------------------------------------------------------------
-# region only on limitation sentences (decision 0017 amendment 2026-11-12)
-# ---------------------------------------------------------------------------
-
-
-def _with_a_finding() -> State:
-    state = _normal()
-    state.evidence = [
-        *state.evidence,
-        entry("f1", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT, zone=Zone.UPPER),
-    ]
-    state.regions = {
-        **state.regions,
-        "heart": state.regions["heart"].model_copy(update={"status": RegionStatus.NOT_ASSESSED}),
-    }
-    return state
-
-
-def test_a_region_on_a_finding_or_negative_sentence_is_ignored(
-    vocab: Vocabulary, graph: Graph
-) -> None:
-    """The first smoke test: the writer copied each finding's listed region into its
-    sentence, and the whole reply was refused."""
-    state = _with_a_finding()
-    planned = plan_report(state, vocab)
-    kinds = {s.kind for s in planned}
-    assert kinds == {SentenceKind.FINDING, SentenceKind.NEGATIVE, SentenceKind.LIMITATION}
-    reply = sentences_reply(planned)
-    for sentence in reply["sentences"]:
-        sentence.setdefault("region", "lung_right")  # a limitation keeps its own
-
-    ran, _ = _write(vocab, graph, state, [reply])
-
-    assert ran.failures == []
-    report = ran.state.report
-    assert report is not None and report.source == "writer"
-    assert [s.text for s in report.sentences] == [s.text for s in planned]
-    assert [s.region for s in report.sentences] == [s.region for s in planned]
-
-
-def test_the_writer_s_schema_allows_a_region_only_on_a_limitation() -> None:
-    from jsonschema import Draft202012Validator
-
-    from chestxpg.executor.runners._writer import WRITER_SCHEMA
-
-    validator = Draft202012Validator(WRITER_SCHEMA)
-    finding = {"text": "A.", "entry_ids": ["e1"], "kind": "finding"}
-    limitation = {"text": "B.", "entry_ids": [], "kind": "limitation", "region": "heart"}
-
-    assert validator.is_valid({"sentences": [finding, limitation]})
-    assert not validator.is_valid({"sentences": [finding | {"region": "heart"}]})
-    assert not validator.is_valid({"sentences": [{**finding, "kind": "negative", "region": "x"}]})
-    assert not validator.is_valid({"sentences": [{**limitation, "region": None}]})
-    assert not validator.is_valid(
-        {"sentences": [{k: v for k, v in limitation.items() if k != "region"}]}
-    )
-
-
-def test_the_writer_s_schema_is_flat() -> None:
-    """No $defs or $ref: the model echoed the $defs block into its reply."""
-    import json
-
-    from chestxpg.executor.runners._writer import WRITER_SCHEMA
-
-    text = json.dumps(WRITER_SCHEMA)
-    assert "$defs" not in text and "$ref" not in text
-    branches = WRITER_SCHEMA["properties"]["sentences"]["items"]["anyOf"]
-    kinds = sorted(v for b in branches for v in b["properties"]["kind"]["enum"])
-    assert kinds == sorted(k.value for k in SentenceKind)

@@ -27,9 +27,9 @@ from chestxpg.executor.runners import (
     DEFAULT_CLASSIFIER_TABLE,
     RunnerConfig,
     load_classifier_table,
+    plan_report,
     standard_runners,
 )
-from chestxpg.executor.runners._final import FINAL_CHECK_SCHEMA
 from chestxpg.executor.runners._verify import VERIFIER_SCHEMA
 from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import (
@@ -310,7 +310,7 @@ class SeedStudy:
         graph: Graph = SEED.model_copy(
             update={
                 "budget": SEED.budget.model_copy(
-                    update={"max_calls": 33, "reserved_for_guaranteed": 19}
+                    update={"max_calls": 30, "reserved_for_guaranteed": 16}
                 )
             }
         )
@@ -350,10 +350,6 @@ class SeedStudy:
             action = next((o for o in options if o != "proceed"), "proceed")
             reply = {"action": action, "reason": "An optional check is available."}
             return self._checked(prompt, reply)
-        if "Here are the sentences" in prompt:
-            planned = next(line for line in prompt.splitlines() if line.startswith("["))
-            sentences = [item["sentence"] for item in json.loads(planned)]
-            return self._checked(prompt, {"sentences": sentences})
         if "inconsistent with each other" in prompt:
             return self._checked(prompt, {"flags": []})
         if "contradict each other" in prompt:
@@ -423,11 +419,23 @@ def test_arm_b_s_provisional_ids_have_no_template_yet(templates: TemplateSet) ->
             templates.template(template_id)
 
 
-def test_the_writer_s_region_order_is_the_seed_s(templates: TemplateSet) -> None:
-    """Decision 0017 item 3 (iv), T3: a fixed template parameter, not a graph parameter."""
+@pytest.mark.parametrize("template_id", ["report_writer_v1", "final_check:F2", "final_check:F4"])
+def test_the_retired_templates_are_gone(templates: TemplateSet, template_id: str) -> None:
+    """Spec v0.7.3 §2.5: no writer template (the report is rendered in code), and the
+    final check's single variant F1."""
+    assert template_id not in GRAPH_IDS
+    with pytest.raises(TemplateError):
+        templates.template(template_id)
+
+
+def test_the_report_s_region_order_is_the_seed_s() -> None:
+    """Spec v0.7.3 §2.1: the fixed section order is the coverage list (DR-0012 D1), the
+    vocabulary's region order, which the seed reads in; no template carries it (T3 is
+    superseded)."""
     seed_order = [n.covers[0] for n in SEED.nodes if isinstance(n, AssessRegionNode)]
 
-    assert templates.parameter("report_region_order") == seed_order == VOCAB.region_ids()
+    assert seed_order == VOCAB.region_ids() == SEED.coverage_list
+    assert "report_region_order" not in DRAFT.read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -649,8 +657,9 @@ def test_the_seed_study_runs_on_the_draft_set_and_every_example_parses(study: Se
     assert study.invalid == []
     assert {c.status for c in study.tracer.calls} == {Outcome.OK}
     assert study.state.report is not None and study.state.report.source == "writer"
-    # the writer replied with aliases: the report cites the real entries and traces
+    # rendered in code from the evidence: the report cites the real entries and traces
     assert study.state.report.final_check.traceability is True
+    assert study.state.report.sentences == plan_report(study.state, VOCAB)
     cited = {i for s in study.state.report.sentences for i in s.entry_ids}
     assert cited and cited <= {e.entry_id for e in study.state.evidence}
     assert "zoom_consolidation_right" in [s.node_id for s in study.state.path]
@@ -672,14 +681,13 @@ def test_no_read_in_the_study_sees_an_earlier_answer(study: SeedStudy) -> None:
 TEXT_ROLE_MARKS = (
     "Procedure map",
     "Available actions:",
-    "Here are the sentences",
     "inconsistent with each other",
     "contradict each other",
 )
 
 
 def test_text_models_never_see_an_image(study: SeedStudy) -> None:
-    """I3: the guidance, controller, writer, verifier and final-check calls carry no image."""
+    """I3: the guidance, controller, verifier and final-check calls carry no image."""
     text_calls = [
         c for c in study.engine.calls if any(mark in c["prompt"] for mark in TEXT_ROLE_MARKS)
     ]
@@ -703,35 +711,34 @@ def test_guidance_and_controller_see_what_the_design_gives_them(study: SeedStudy
     ]
 
 
-def test_the_writer_sees_planned_sentences_in_the_fixed_region_order(study: SeedStudy) -> None:
-    writer = next(c for c in study.engine.calls if "Here are the sentences" in c["prompt"])
+def test_no_call_is_made_for_the_report(study: SeedStudy) -> None:
+    """Spec v0.7.3 W-1: the seed study's only report-stage call is the final check's
+    review."""
+    stages = [c.node_id for c in study.tracer.calls]
 
-    assert "airway_mediastinum: airway and mediastinum, lung_right: right lung" in writer["prompt"]
-    assert writer["images"] == []
+    assert "generate_report" not in stages
+    assert stages.count("final_check") == 1
 
 
-@pytest.mark.parametrize("family", ["verifier", "final_check"])
-def test_variants_share_one_text(study: SeedStudy, templates: TemplateSet, family: str) -> None:
-    """G7: V1-V3 and F1, F2, F4 differ in code rules only."""
-    codes = ["V1", "V2", "V3"] if family == "verifier" else ["F1", "F2", "F4"]
-    role = TextLLMRole.VERIFIER if family == "verifier" else TextLLMRole.FINAL_CHECK
-    schema = VERIFIER_SCHEMA if family == "verifier" else FINAL_CHECK_SCHEMA
+def test_verifier_variants_share_one_text(study: SeedStudy, templates: TemplateSet) -> None:
+    """G7: V1-V3 differ in code rules only. The final check has one variant left, F1
+    (spec v0.7.3 §2.5: G7 is moot for it)."""
     rendered = set()
-    for code in codes:
+    for code in ("V1", "V2", "V3"):
         request = TextLLMRequest(
             call_id="x",
-            role=role,
-            template_id=f"{family}:{code}",
+            role=TextLLMRole.VERIFIER,
+            template_id=f"verifier:{code}",
             evidence=study.state.evidence,
-            report=study.state.report,
-            output_schema=schema,
+            output_schema=VERIFIER_SCHEMA,
             decoding=DecodingParams(temperature=0),
         )
         prompt = templates.render(request.template_id, text_fields(request, VOCAB, templates))
         rendered.add((prompt.system, prompt.user, prompt.template_sha256))
-        assert templates.template(request.template_id).key == f"{family}:*"
+        assert templates.template(request.template_id).key == "verifier:*"
 
     assert len(rendered) == 1
+    assert templates.template("final_check:F1").key == "final_check:F1"
 
 
 def test_arm_a_s_single_pass_is_the_design_s_free_text_prompt(templates: TemplateSet) -> None:
@@ -819,17 +826,13 @@ def test_no_injected_schema_carries_code_text(reads: dict[str, Read], study: See
 
 
 def test_no_rendered_prompt_holds_a_64_hex_string(reads: dict[str, Read], study: SeedStudy) -> None:
-    """No study hash, entry ID or call ID reaches a model: the writer and verifier prompts
-    show entry aliases."""
+    """No study hash, entry ID or call ID reaches a model: the verifier prompt shows entry
+    aliases (spec v0.7.3 §2.5 keeps them for it)."""
     calls = [call for _, call in _vlm_prompts(reads)] + study.engine.calls
-    writer_and_verifier = [
-        c
-        for c in study.engine.calls
-        if "Here are the sentences" in c["prompt"] or "inconsistent with each other" in c["prompt"]
-    ]
+    verifier = [c for c in study.engine.calls if "inconsistent with each other" in c["prompt"]]
 
-    assert len(writer_and_verifier) >= 2
-    assert all(re.search(r'"e1"', c["prompt"]) for c in writer_and_verifier)
+    assert len(verifier) >= 1
+    assert all(re.search(r'"e1"', c["prompt"]) for c in verifier)
     for call in calls:
         assert HEX64.search((call["system"] or "") + call["prompt"]) is None
 

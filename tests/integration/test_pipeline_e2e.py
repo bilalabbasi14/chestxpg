@@ -30,8 +30,8 @@ from chestxpg.backends.scripted import (
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Arm, RegionStatus, Split
 from chestxpg.executor import ExecutorConfig, NodeRunners, StudyInput, execute
-from chestxpg.executor.runners import standard_runners
-from chestxpg.executor.scripted import make_backends, plan_writer
+from chestxpg.executor.runners import plan_report, standard_runners
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import Graph
 from chestxpg.state import SentenceKind, State, StudyNormal, SupportSource, stateable_negatives
 from chestxpg.tracing import Tracer
@@ -125,7 +125,6 @@ class Study:
         runners: NodeRunners | None = None,
         tracer: Tracer | None = None,
         study_id: str = "study",
-        writer: list[Any] | None = None,
         **reads: Any,
     ) -> None:
         scripts: dict[str, list] = {"quality_v1": [QUALITY]}
@@ -136,7 +135,7 @@ class Study:
         if zoom is not None:
             scripts["zoom:AIR_LEAK"] = zoom
         self.vlm = ScriptedVLM(scripts)
-        self.text_llm = ScriptedTextLLM({TextLLMRole.REPORT_WRITER: writer or [plan_writer(VOCAB)]})
+        self.text_llm = ScriptedTextLLM()  # the verifier's and the final check's reviews
         self.tracer: Tracer = tracer if tracer is not None else StepRecordingTracer()
         self.state: State = execute(
             _graph(cap),
@@ -306,27 +305,37 @@ def test_zoom_support_on_an_indeterminate_entry() -> None:
     assert "No air leak." not in study.texts
 
 
-def test_unusable_writer_reply_gives_a_template_report_checked_without_the_llm() -> None:
-    """CC-1: the writer's template fallback is checked by FINAL_CHECK with the code checks
-    only: no LLM review, no regeneration."""
-    study = Study(writer=[UNPARSABLE])
+def test_the_report_is_rendered_in_code_and_reviewed_once() -> None:
+    """Spec v0.7.3 W-1 (C.6 statements 1 and 2): GENERATE_REPORT makes no model call and its
+    report is `plan_report` in the fixed section order; FINAL_CHECK makes one call, the
+    advisory review, and keeps the report."""
+    tracer = StepRecordingTracer()
+    left = {
+        "findings": [f("lung_left", "LUNG_SPOT", side="left")],
+        "yes_no": [yn("lung_left", "AIR_LEAK")],
+    }
+    study = Study(tracer=tracer, lung_left=left)
     report = study.state.report
     assert report is not None
 
-    assert study.texts == NEGATIVES
-    assert report.source == "template"
-    assert study.text_llm.calls(TextLLMRole.FINAL_CHECK) == []
-    assert len(study.text_llm.calls(TextLLMRole.REPORT_WRITER)) == 1
-    assert [(f.code.value, f.cause) for f in study.state.failures] == [
-        ("forced_template", "writer")
+    assert [c.node_id for c in tracer.calls if c.node_id in ("generate", "final")] == ["final"]
+    assert [r.role for r in study.text_llm.requests] == [
+        TextLLMRole.VERIFIER,
+        TextLLMRole.FINAL_CHECK,
     ]
-    assert report.final_check.traceability is True and report.final_check.contradiction is True
+    assert report.sentences == plan_report(study.state, VOCAB)
+    assert report.source == "writer" and report.version == 1
+    assert study.state.report_versions == [report]
+    assert study.state.failures == []
 
 
 def test_budget_exhaustion_uses_the_forced_template() -> None:
-    """Exhaustion needs a cap below the B5 worst case, so this graph would not pass B5."""
-    study = Study(cap=6, runners=standard_runners(VOCAB))
+    """Exhaustion needs a cap below the B5 worst case, so this graph would not pass B5.
+    The heart read needs its retry, so the six calls run out at the verifier: the report
+    is not reached (GENERATE_REPORT itself costs nothing, spec v0.7.3 W-1)."""
+    study = Study(cap=6, runners=standard_runners(VOCAB), heart=[UNPARSABLE, NORMAL["heart"]])
 
-    assert study.codes == ["forced_template"]
+    assert study.codes == ["forced_template"]  # the retry parsed: no parse failure
     assert study.texts == NEGATIVES
-    assert "final" not in [s.node_id for s in study.state.path]
+    assert study.state.report is not None and study.state.report.source == "template"
+    assert [s.node_id for s in study.state.path][-1] == "verify"

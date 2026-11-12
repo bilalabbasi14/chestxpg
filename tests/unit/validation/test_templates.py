@@ -96,10 +96,9 @@ def _expected(vocab: Vocabulary) -> set[str]:
             _decide.GUIDANCE_TEMPLATE_ID,
             _decide.CONTROLLER_TEMPLATE_ID,
             _config.SECOND_READ_TEMPLATE_ID,
-            _config.WRITER_TEMPLATE_ID,
+            _config.FINAL_CHECK_TEMPLATE_ID,  # F1 alone (spec v0.7.3 §2.5)
         }
         | {_config.VERIFIER_TEMPLATE_PREFIX + v for v in ("V1", "V2", "V3")}
-        | {_config.FINAL_CHECK_TEMPLATE_PREFIX + v for v in ("F1", "F2", "F4")}
     )
 
 

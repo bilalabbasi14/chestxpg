@@ -78,9 +78,8 @@ TEMPLATES: dict[str, Any] = {
     "arm_a_findings_v1": {"system": "RADIOLOGIST", "user": "FINDINGS"},
     "guidance_v1": "GUIDE {current_node} {subgraph_text}",
     "controller_v1": "CONTROL {advice} | {admissible_actions} | {calls_available}",
-    "report_writer_v1": "WRITE {planned_sentences}",
     "verifier:*": "VERIFY {evidence_table}",
-    "final_check:*": "CHECK {numbered_sentences}",
+    "final_check:F1": "CHECK {numbered_sentences}",
 }
 
 # The fragments the field builders render (decision 0017), in a form the tests can read.
@@ -101,16 +100,12 @@ FRAGMENTS = {
     "yes_no_part_merged": "Q2M: {yes_no_questions}",
 }
 
-# The fixture vocabulary's regions (tests/fixtures/vocab/validator.yaml), in file order.
-PARAMETERS = {"report_region_order": ["lung_right", "lung_left", "pleura", "heart"]}
-
 
 def template_set_file(path: Path, *, status: str = "draft") -> Path:
     content = {
         "id": "fixture-set",
         "status": status,
         "fragments": FRAGMENTS,
-        "parameters": PARAMETERS,
         "tools": {"second_read_v1": "classifier"},
         "templates": TEMPLATES,
     }

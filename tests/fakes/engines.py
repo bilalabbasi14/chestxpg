@@ -21,6 +21,11 @@ class FakeEngine:
     ):
         self.model = model
         self.device = "cuda:0" if gpu else "cpu"
+        self.image_processor: dict[str, Any] | None = (
+            {"class": model.image_processor, "settings": {"fake": True}}
+            if model.is_vision
+            else None
+        )
         self._replies = list(replies)
         self._gpu = gpu
         self.calls: list[dict[str, Any]] = []
@@ -82,7 +87,8 @@ TEMPLATES: dict[str, Any] = {
 FRAGMENTS = {
     "quality_note": "NOTE {flagged_region_displays}",
     "strict_retry": "STRICT",
-    "concept_line": "{concept_id}={concept_display}",
+    "concept_line": "{concept_id}={concept_display} <{sides}|{zones}>",
+    "other_line": "OTHER <{sides}>",
     "yes_no_question": "{concept_id}?",
     "region_heading": "[{region_id}|{region_display}]",
     "region_line": "{region_id}={region_display}",

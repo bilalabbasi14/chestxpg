@@ -9,6 +9,7 @@ unless pytest runs with --gpu, in the models environment, with a model configura
 The image is a grey square drawn here: no dataset image is used. A configuration that names a
 hub revision without a local path downloads that revision first."""
 
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -103,6 +104,15 @@ def test_a_text_role_answers_without_an_image(backends: Any) -> None:
     response = backends.text_llm.generate(request)
 
     assert response.meta.tokens_out > 0
+
+
+def test_the_vlm_runs_its_family_s_pil_image_processor(backends: Any) -> None:
+    """The pinned class, recorded with its settings (decision 0017 amendment 2026-11-13)."""
+    record = backends.manifest_config()["models"]["vlm"]["image_processor"]
+
+    assert record["class"] == backends.config.vlm.image_processor
+    assert record["settings"]
+    assert json.loads(json.dumps(record)) == record
 
 
 def test_peak_gpu_memory_is_reported_on_a_gpu(backends: Any) -> None:

@@ -114,7 +114,12 @@ def test_the_runs_are_marked_smoke_tests_with_their_backends(setup: Setup) -> No
     for config in (graph_manifest.config, single_manifest.config):
         assert config["smoke_test"] is True
         assert config["backend_kind"] == "scripted"
-        assert config["models"] == {"vlm": {"model_id": "fake-model"}}
+        assert config["models"] == {
+            "vlm": {
+                "model_id": "fake-model",
+                "image_processor": {"class": "FakeImageProcessor", "settings": {}},
+            }
+        }
 
 
 def test_the_runs_and_every_record_use_the_smoke_split(setup: Setup) -> None:
@@ -137,6 +142,7 @@ def test_the_script_prints_counts_and_timings_only(
     text = capsys.readouterr().out
     assert "PLACEHOLDER TEMPLATES" in text and "SIMULATED" in text
     assert "images: 2" in text
+    assert "image processor: FakeImageProcessor" in text
     assert "arm D (seed graph): studies 2" in text
     assert "parse failures per node: none" in text
     assert "calls per study:" in text and "seconds per call:" in text

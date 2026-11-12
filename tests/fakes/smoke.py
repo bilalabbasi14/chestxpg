@@ -50,7 +50,11 @@ class ScriptedSmokeBackends:
         )
 
     def manifest_config(self) -> dict[str, Any]:
-        return {"models": {"vlm": {"model_id": "fake-model"}}, "templates": {"id": "scripted"}}
+        vlm = {
+            "model_id": "fake-model",
+            "image_processor": {"class": "FakeImageProcessor", "settings": {}},
+        }
+        return {"models": {"vlm": vlm}, "templates": {"id": "scripted"}}
 
     def peak_gpu_memory_bytes(self) -> int | None:
         return None

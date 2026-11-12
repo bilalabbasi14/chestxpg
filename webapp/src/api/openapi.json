@@ -1099,7 +1099,7 @@
           "system_fail",
           "unsupported_negative",
           "contradiction_unresolved",
-          "template_check_failed"
+          "final_check_failed"
         ],
         "title": "FailureCode",
         "type": "string"
@@ -1270,7 +1270,7 @@
       },
       "GenerateReportNode": {
         "additionalProperties": false,
-        "description": "No input field: the writer reads the evidence record only (I3).",
+        "description": "No input field: the report is rendered from the evidence record only (I3), in code\n(spec v0.7.3 W-1).",
         "properties": {
           "id": {
             "title": "Id",
@@ -1819,6 +1819,16 @@
             "title": "Failures By Node",
             "type": "object"
           },
+          "final_check_failed": {
+            "$ref": "#/components/schemas/Rate"
+          },
+          "final_check_failed_by_check": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Final Check Failed By Check",
+            "type": "object"
+          },
           "forced_template_by_cause": {
             "additionalProperties": {
               "$ref": "#/components/schemas/CodeCount"
@@ -1934,16 +1944,6 @@
             "title": "Study Normal",
             "type": "object"
           },
-          "template_check_failed": {
-            "$ref": "#/components/schemas/Rate"
-          },
-          "template_check_failed_by_check": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "title": "Template Check Failed By Check",
-            "type": "object"
-          },
           "tokens_in_per_study": {
             "$ref": "#/components/schemas/Stats"
           },
@@ -1992,8 +1992,8 @@
           "budget_floor_by_trigger",
           "decide_visits",
           "forced_template_by_cause",
-          "template_check_failed",
-          "template_check_failed_by_check",
+          "final_check_failed",
+          "final_check_failed_by_check",
           "certainty_mismatch",
           "side_inconsistency",
           "side_inconsistency_by_concept",
@@ -2706,7 +2706,7 @@
         "type": "object"
       },
       "ReportSource": {
-        "description": "What wrote a report's text: the writer LLM, or the code template (§5.2 forced\ntemplate). FINAL_CHECK gives a template report the code checks only (CC-1).",
+        "description": "Who rendered a report: GENERATE_REPORT, or the executor's forced template at budget\nexhaustion (§5.2). Both render it in code, the same way (spec v0.7.3 W-1); the value\n`writer` names the node, which no longer calls a model.",
         "enum": [
           "writer",
           "template"
@@ -2982,7 +2982,7 @@
       },
       "RunManifest": {
         "additionalProperties": false,
-        "description": "One per run directory (§12.3, §12.4). `code_version` is passed in by the caller: the\ntracer never runs git. `node_types` maps node IDs to types for per-node measures.",
+        "description": "One per run directory (§12.3, §12.4). `code_version` is passed in by the caller: the\ntracer never runs git. `node_types` maps node IDs to types for per-node measures.\n`report_region_order` is the reports' fixed section order, the vocabulary's coverage\nlist (spec v0.7.3 §2.1); empty in manifests written before it.",
         "properties": {
           "arm": {
             "$ref": "#/components/schemas/Arm"
@@ -3043,6 +3043,13 @@
             "default": "manifest",
             "title": "Record Type",
             "type": "string"
+          },
+          "report_region_order": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Report Region Order",
+            "type": "array"
           },
           "run_id": {
             "title": "Run Id",

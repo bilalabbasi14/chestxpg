@@ -241,14 +241,14 @@ function failures(g: GroupMeasures): MeasureSection {
         null,
         "No causes recorded.",
       ),
-      block("Checks of the code template's output", [
+      block("Code checks of the kept report", [
         row(
-          "template_check_failed",
-          "Studies with a failing check / studies with a forced template",
-          formatRate(g.template_check_failed),
+          "final_check_failed",
+          "Studies with a failing check / studies with a report",
+          formatRate(g.final_check_failed),
         ),
-        ...Object.entries(g.template_check_failed_by_check).map(([check, n]) =>
-          row("template_check_failed_by_check", `failing: ${check}`, String(n), check),
+        ...Object.entries(g.final_check_failed_by_check).map(([check, n]) =>
+          row("final_check_failed_by_check", `failing: ${check}`, String(n), check),
         ),
       ]),
     ],

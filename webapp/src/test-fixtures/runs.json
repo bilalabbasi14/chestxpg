@@ -6,13 +6,13 @@
       "code_version": "fixtures",
       "config": {
         "backend_kind": "scripted",
-        "demo_max_calls": 33,
-        "demo_reserved_for_guaranteed": 19,
-        "registered_graph_sha256": "66d9dd5f7bcf835a1aad0fb6d924ceeb537c152d95a3d1794b63614496942b6b"
+        "demo_max_calls": 30,
+        "demo_reserved_for_guaranteed": 16,
+        "registered_graph_sha256": "8784aac35be3a1571cb8934cfacea0be5c0aa9f617297d118791c823cc843f86"
       },
-      "ended_at": "2026-10-20T00:03:46Z",
+      "ended_at": "2026-10-20T00:03:41Z",
       "graph_id": "seed-v0-draft",
-      "graph_sha256": "c706b4b6036f596cfc9e313641a4f9fb5e0eb5b8148980782c3cc0b5d4a0c1d2",
+      "graph_sha256": "91acb5cdc150989faaa4d8fa87cdfa517f5e4e3ff2045b7c77d7b6f9ff0f863d",
       "log_schema": 2,
       "node_types": {
         "assess_airway_mediastinum": "ASSESS_REGION",
@@ -47,6 +47,15 @@
         "zoom_pneumothorax_right": "ZOOM"
       },
       "record_type": "manifest",
+      "report_region_order": [
+        "airway_mediastinum",
+        "lung_right",
+        "lung_left",
+        "pleura",
+        "heart",
+        "bones_soft_tissue",
+        "devices"
+      ],
       "run_id": "demo-20261020T000000Z",
       "split": "DEV",
       "started_at": "2026-10-20T00:00:01Z",
@@ -132,11 +141,11 @@
           },
           "budget_floor_by_trigger": {},
           "calls_per_study": {
-            "max": 14.0,
-            "mean": 12.8,
-            "median": 13.0,
+            "max": 13.0,
+            "mean": 11.8,
+            "median": 12.0,
             "n": 5,
-            "total": 64.0
+            "total": 59.0
           },
           "certainty_mismatch": {
             "per_study": 0.0,
@@ -207,6 +216,15 @@
               },
               "total": 0
             },
+            "final_check_failed": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
             "forced_template": {
               "per_study": 0.0,
               "studies": {
@@ -261,15 +279,6 @@
               },
               "total": 0
             },
-            "template_check_failed": {
-              "per_study": 0.0,
-              "studies": {
-                "denominator": 5,
-                "numerator": 0,
-                "value": 0.0
-              },
-              "total": 0
-            },
             "unsupported_negative": {
               "per_study": 0.0,
               "studies": {
@@ -281,6 +290,18 @@
             }
           },
           "failures_by_node": {},
+          "final_check_failed": {
+            "denominator": 5,
+            "numerator": 0,
+            "value": 0.0
+          },
+          "final_check_failed_by_check": {
+            "contradiction": 0,
+            "coverage": 0,
+            "laterality": 0,
+            "negative_provenance": 0,
+            "traceability": 0
+          },
           "forced_template_by_cause": {
             "budget": {
               "per_study": 0.0,
@@ -291,25 +312,7 @@
               },
               "total": 0
             },
-            "final_check": {
-              "per_study": 0.0,
-              "studies": {
-                "denominator": 5,
-                "numerator": 0,
-                "value": 0.0
-              },
-              "total": 0
-            },
             "unknown": {
-              "per_study": 0.0,
-              "studies": {
-                "denominator": 5,
-                "numerator": 0,
-                "value": 0.0
-              },
-              "total": 0
-            },
-            "writer": {
               "per_study": 0.0,
               "studies": {
                 "denominator": 5,
@@ -344,11 +347,11 @@
             "run_id": "demo-20261020T000000Z"
           },
           "latency_s_per_study": {
-            "max": 0.13999999999999999,
-            "mean": 0.12799999999999997,
-            "median": 0.12999999999999998,
+            "max": 0.12999999999999998,
+            "mean": 0.11799999999999997,
+            "median": 0.11999999999999998,
             "n": 5,
-            "total": 0.64
+            "total": 0.59
           },
           "limitation_sentence_rate": {
             "denominator": 0,
@@ -546,13 +549,6 @@
               "tokens_in": 50,
               "tokens_out": 25
             },
-            "generate_report": {
-              "calls": 5,
-              "calls_per_study": 1.0,
-              "latency_s": 0.05,
-              "tokens_in": 50,
-              "tokens_out": 25
-            },
             "quality_check": {
               "calls": 5,
               "calls_per_study": 1.0,
@@ -649,31 +645,19 @@
             "true": 1,
             "undetermined": 0
           },
-          "template_check_failed": {
-            "denominator": 0,
-            "numerator": 0,
-            "value": null
-          },
-          "template_check_failed_by_check": {
-            "contradiction": 0,
-            "coverage": 0,
-            "laterality": 0,
-            "negative_provenance": 0,
-            "traceability": 0
-          },
           "tokens_in_per_study": {
-            "max": 140.0,
-            "mean": 128.0,
-            "median": 130.0,
+            "max": 130.0,
+            "mean": 118.0,
+            "median": 120.0,
             "n": 5,
-            "total": 640.0
+            "total": 590.0
           },
           "tokens_out_per_study": {
-            "max": 70.0,
-            "mean": 64.0,
-            "median": 65.0,
+            "max": 65.0,
+            "mean": 59.0,
+            "median": 60.0,
             "n": 5,
-            "total": 320.0
+            "total": 295.0
           },
           "traceability_structural": {
             "denominator": 20,
@@ -720,7 +704,7 @@
     "studies": [
       {
         "attempts": 1,
-        "calls": 11,
+        "calls": 10,
         "failure_codes": [],
         "final_outcome": "ok",
         "graph_id": "seed-v0-draft",
@@ -733,7 +717,7 @@
       },
       {
         "attempts": 1,
-        "calls": 12,
+        "calls": 11,
         "failure_codes": [],
         "final_outcome": "ok",
         "graph_id": "seed-v0-draft",
@@ -746,7 +730,7 @@
       },
       {
         "attempts": 1,
-        "calls": 13,
+        "calls": 12,
         "failure_codes": [],
         "final_outcome": "ok",
         "graph_id": "seed-v0-draft",
@@ -759,7 +743,7 @@
       },
       {
         "attempts": 1,
-        "calls": 14,
+        "calls": 13,
         "failure_codes": [],
         "final_outcome": "ok",
         "graph_id": "seed-v0-draft",
@@ -772,7 +756,7 @@
       },
       {
         "attempts": 1,
-        "calls": 14,
+        "calls": 13,
         "failure_codes": [],
         "final_outcome": "ok",
         "graph_id": "seed-v0-draft",

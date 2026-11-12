@@ -30,7 +30,6 @@ from chestxpg.backends.scripted import (
     ScriptedTextLLM,
     ScriptedVLM,
 )
-from chestxpg.backends.types import TextLLMRole
 from chestxpg.data import TEST_HASH_KEY, study_hash
 from chestxpg.enums import Arm, Split
 from chestxpg.executor import ExecutorConfig, StudyInput, execute
@@ -40,7 +39,7 @@ from chestxpg.executor.runners import (
     load_classifier_table,
     standard_runners,
 )
-from chestxpg.executor.scripted import make_backends, plan_writer
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import Graph
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
 from chestxpg.tracing import (
@@ -62,8 +61,8 @@ GRAPH_ID = "seed-v0-draft"
 
 # DEMO-ONLY call cap: the seed's B5 worst case (decision 0012). The real cap is set from P0
 # (spec §3.1); this value is applied to an in-memory copy only and never registered.
-DEMO_MAX_CALLS = 33
-DEMO_RESERVED_FOR_GUARANTEED = 19  # the executor's reserve at START (decision 0012)
+DEMO_MAX_CALLS = 30  # 33 before spec v0.7.3 W-1 (no writer call)
+DEMO_RESERVED_FOR_GUARANTEED = 16  # the executor's reserve at START (decision 0012)
 
 Clock = Callable[[], str]
 
@@ -291,7 +290,7 @@ def run_demo(
                 ScriptedGuidance(list(scenario.guidance)),
                 ScriptedController(list(scenario.controller)),
                 vlm=ScriptedVLM(scripts),
-                text_llm=ScriptedTextLLM({TextLLMRole.REPORT_WRITER: [plan_writer(vocabulary)]}),
+                text_llm=ScriptedTextLLM(),  # the reviews; the report is rendered in code
                 classifier=ScriptedClassifier(scenario.probabilities),
             )
             state = execute(

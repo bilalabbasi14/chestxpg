@@ -29,14 +29,15 @@ INPUT_CROP_SIDES: dict[str, Side | None] = {
 }
 CROP_NAMES = frozenset(name for name, side in INPUT_CROP_SIDES.items() if side is not None)
 
-# DRAFT(spec§20#22): variant IDs. The leading code fixes the variant (V1-V3 §5.4; F1, F2,
-# F4 §5.5); an optional lowercase suffix describes it. VERIFY_EVIDENCE variants are B1;
-# FINAL_CHECK variants are I4's whitelist (F1, F2 and F4 all keep traceability,
-# contradiction and negative provenance, §5.5). F3 is removed: it behaved exactly like F1
-# (spec v0.7 V7-5).
+# DRAFT(spec§20#22): variant IDs. The leading code fixes the variant (V1-V3 §5.4; F1
+# §5.5); an optional lowercase suffix describes it. VERIFY_EVIDENCE variants are B1;
+# FINAL_CHECK variants are I4's whitelist, F1 alone (it keeps traceability, contradiction
+# and negative provenance, §5.5). F3 is removed: it behaved exactly like F1 (spec v0.7
+# V7-5). F2 and F4 are removed too: with the report rendered in code, a regeneration
+# reproduces it, so they behaved exactly like F1 (spec v0.7.3 §2.2, §2.4).
 VERIFY_VARIANT = re.compile(r"(V[1-3])(?:_[a-z0-9_]+)?")
-FINAL_CHECK_VARIANT = re.compile(r"(F[124])(?:_[a-z0-9_]+)?")
-VARIANT_CODES = frozenset({"V1", "V2", "V3", "F1", "F2", "F4"})
+FINAL_CHECK_VARIANT = re.compile(r"(F1)(?:_[a-z0-9_]+)?")
+VARIANT_CODES = frozenset({"V1", "V2", "V3", "F1"})
 
 # Probe repetitions allowed by the edit grammar (§7.3 E6: k in {3, 5}).
 PROBE_K = frozenset({3, 5})
@@ -68,9 +69,9 @@ CROP_TEMPLATE_SUFFIX = ":crop_"
 # DRAFT(spec§3.4 B5): worst-case model calls per node visit, from the §3.2 table. These are
 # upper bounds for B5, not the realised calls used for budget matching (§9.3).
 # ASSESS_REGION: the node's own `max_calls` (1 + 1 parse retry in §3.1); PROBE: k.
-# FINAL_CHECK: 1 check call, and each regeneration re-runs the writer AND the check
-# (GENERATE_REPORT 1 + FINAL_CHECK 1): F2 = 1 (no regeneration), F1 = 1 + 1 x 2 = 3,
-# F4 = 1 + 2 x 2 = 5 (§5.5). An unknown variant counts as the most expensive (I4 rejects it).
+# GENERATE_REPORT: 0, the report is rendered in code; FINAL_CHECK F1: 1, its advisory
+# review, with no regeneration (spec v0.7.3 §2.3). An unknown variant counts as the most
+# expensive (I4 rejects it).
 FIXED_CALLS: dict[NodeType, int] = {
     NodeType.START: 0,
     NodeType.END: 0,
@@ -80,9 +81,9 @@ FIXED_CALLS: dict[NodeType, int] = {
     NodeType.ZOOM: 1,
     NodeType.SECOND_READ: 1,
     NodeType.VERIFY_EVIDENCE: 1,
-    NodeType.GENERATE_REPORT: 1,
+    NodeType.GENERATE_REPORT: 0,
 }
-FINAL_CHECK_CALLS: dict[str, int] = {"F1": 3, "F2": 1, "F4": 5}
+FINAL_CHECK_CALLS: dict[str, int] = {"F1": 1}
 
 # DRAFT(spec§3.1): the invariant-guaranteed steps the reserve protects: the nodes I1-I4
 # require on every path (§3.2 "Protected by"). QUALITY_CHECK and optional nodes are not.

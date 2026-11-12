@@ -2,11 +2,11 @@
 
 - `graph_id`: verifier-v2
 - `parent_id`: none
-- graph sha256: eb12ed3e2714411eff6c62d8f00ed78d72143fdb265da57c9d67ca6537784fca
+- graph sha256: b5dc637c87404e1bf71059a373a4dd258cd183b703a7edd8601d84904d242b2d
 - `schema_version`: 1.1
 - `vocabulary_version`: fixture-validator-vocab 0.0.1-fixture
 - `vocabulary_sha256`: 0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b
-- budget: `max_calls` 40, `reserved_for_guaranteed` 13
+- budget: `max_calls` 40, `reserved_for_guaranteed` 10
 - cycle policy: `allow_cycles` true, `max_revisits_per_node` 1
 - coverage list: lung&#95;right, lung&#95;left, pleura, heart
 

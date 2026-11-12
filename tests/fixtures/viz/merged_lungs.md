@@ -2,11 +2,11 @@
 
 - `graph_id`: merged-lungs
 - `parent_id`: none
-- graph sha256: 1e76f489975f578d26c0b1d7e14364bac9b8a18ee6d16d3ee9dca93e41bb8d5b
+- graph sha256: ef50f4aaefc965b1e2d02b87ab68779cd633f30837d80a5772e51944211669aa
 - `schema_version`: 1.1
 - `vocabulary_version`: fixture-validator-vocab 0.0.1-fixture
 - `vocabulary_sha256`: 0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b
-- budget: `max_calls` 40, `reserved_for_guaranteed` 11
+- budget: `max_calls` 40, `reserved_for_guaranteed` 8
 - cycle policy: `allow_cycles` true, `max_revisits_per_node` 1
 - coverage list: lung&#95;right, lung&#95;left, pleura, heart
 

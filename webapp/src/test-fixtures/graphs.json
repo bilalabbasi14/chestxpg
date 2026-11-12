@@ -3,8 +3,8 @@
     "b5-cap-too-low": {
       "graph": {
         "budget": {
-          "max_calls": 20,
-          "reserved_for_guaranteed": 13
+          "max_calls": 18,
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -266,8 +266,8 @@
       },
       "header": {
         "budget": {
-          "max_calls": 20,
-          "reserved_for_guaranteed": 13
+          "max_calls": 18,
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -282,7 +282,7 @@
         "graph_id": "b5-cap-too-low",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "35b7326d98924f3633ecba3810faacd13917fc05fed6847d8b2f0a97615ae8c2",
+        "sha256": "2239e4896ecf49c244702c2a3c8d5aae11f1089d21be5e32c79a6a161f5f9d85",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -292,7 +292,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -555,7 +555,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -570,7 +570,7 @@
         "graph_id": "b6-condition-syntax",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "39a6b01308f8edb88957876a85d5e39a0f061bae96e4f841b02bf4a41a20b7a9",
+        "sha256": "493a173b4094afd7a36524729011d831ec18523298ad13e229fa44a8e7a3f373",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -580,7 +580,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -843,7 +843,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -858,7 +858,7 @@
         "graph_id": "b7-template-missing",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "3f49ac45c9865b1efcc32f86564c24f668a25b0bb7d8dc13f8eb9f430422594c",
+        "sha256": "baef7201910bbf0a2135719d4305a9937cd7f98d0e0101ca15ec6434532f5f49",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -868,7 +868,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -1131,7 +1131,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -1146,7 +1146,7 @@
         "graph_id": "backbone",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "a6d0f703d887bca65d964daa1f71c2ed29e57424e9de40cf0c05cf0ff1c0c512",
+        "sha256": "0594a705d5d4cd6c0d6879ce0c2aee094d81b92a641d7072f2a3285c6b4ccad7",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -1156,7 +1156,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -1419,7 +1419,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -1434,7 +1434,7 @@
         "graph_id": "backbone-guidance-changed",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "056e6bed5764dde1992c8e1a26f2a778e8fe08b421c8dffb5a81c60c4b2f193d",
+        "sha256": "a5d4e5c455db683cc388af6633ba94fc32aef84e745d875c75667d859bee1bac",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -1444,7 +1444,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -1741,7 +1741,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -1756,295 +1756,7 @@
         "graph_id": "decide-zoom-record-loop",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "4701289141cddd094b9853cf87fde234c9400c140a88aef1fb1eef1ba1ba2c27",
-        "status": "draft",
-        "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
-        "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
-      }
-    },
-    "final-check-f2": {
-      "graph": {
-        "budget": {
-          "max_calls": 40,
-          "reserved_for_guaranteed": 11
-        },
-        "coverage_list": [
-          "lung_right",
-          "lung_left",
-          "pleura",
-          "heart"
-        ],
-        "cycle_policy": {
-          "allow_cycles": true,
-          "max_revisits_per_node": 1
-        },
-        "edges": [
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "start",
-            "target": "quality"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "quality",
-            "target": "assess_lung_right"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "assess_lung_right",
-            "target": "decide_lung_right"
-          },
-          {
-            "condition": "any(e.concept=='AIR_LEAK' and e.side=='right' and e.assertion=='indeterminate')",
-            "guidance": "Re-examine the right lung for air leak on the right crop before recording.",
-            "pitfalls": "Do not change an entry unless an independent read agrees.",
-            "relation": "TRIGGERS",
-            "source": "assess_lung_right",
-            "target": "zoom_lung_right"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "zoom_lung_right",
-            "target": "decide_lung_right"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "decide_lung_right",
-            "target": "assess_lung_left"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "assess_lung_left",
-            "target": "decide_lung_left"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "decide_lung_left",
-            "target": "assess_pleura"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "assess_pleura",
-            "target": "decide_pleura"
-          },
-          {
-            "condition": "any(e.concept=='PLEURAL_FLUID' and e.assertion=='indeterminate')",
-            "guidance": "If pleural fluid is uncertain, prefer a repeated read.",
-            "pitfalls": null,
-            "relation": "OPTION",
-            "source": "decide_pleura",
-            "target": "probe_pleura"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "probe_pleura",
-            "target": "decide_pleura"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "decide_pleura",
-            "target": "assess_heart"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "assess_heart",
-            "target": "decide_heart"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "decide_heart",
-            "target": "verify"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "verify",
-            "target": "generate"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "generate",
-            "target": "final"
-          },
-          {
-            "condition": null,
-            "guidance": null,
-            "pitfalls": null,
-            "relation": "NEXT",
-            "source": "final",
-            "target": "end"
-          }
-        ],
-        "graph_id": "final-check-f2",
-        "nodes": [
-          {
-            "id": "start",
-            "type": "START"
-          },
-          {
-            "id": "quality",
-            "type": "QUALITY_CHECK"
-          },
-          {
-            "covers": [
-              "lung_right"
-            ],
-            "id": "assess_lung_right",
-            "input": "full_image",
-            "max_calls": 2,
-            "operation": "vlm_query",
-            "output_schema": "region_findings_v2:lung_right",
-            "prompt_template": "assess_region:lung_right",
-            "type": "ASSESS_REGION"
-          },
-          {
-            "concept": "AIR_LEAK",
-            "crop": "crop:right",
-            "id": "zoom_lung_right",
-            "type": "ZOOM"
-          },
-          {
-            "id": "decide_lung_right",
-            "type": "DECIDE"
-          },
-          {
-            "covers": [
-              "lung_left"
-            ],
-            "id": "assess_lung_left",
-            "input": "full_image",
-            "max_calls": 2,
-            "operation": "vlm_query",
-            "output_schema": "region_findings_v2:lung_left",
-            "prompt_template": "assess_region:lung_left",
-            "type": "ASSESS_REGION"
-          },
-          {
-            "id": "decide_lung_left",
-            "type": "DECIDE"
-          },
-          {
-            "covers": [
-              "pleura"
-            ],
-            "id": "assess_pleura",
-            "input": "full_image",
-            "max_calls": 2,
-            "operation": "vlm_query",
-            "output_schema": "region_findings_v2:pleura",
-            "prompt_template": "assess_region:pleura",
-            "type": "ASSESS_REGION"
-          },
-          {
-            "id": "decide_pleura",
-            "type": "DECIDE"
-          },
-          {
-            "concept": "PLEURAL_FLUID",
-            "id": "probe_pleura",
-            "k": 3,
-            "type": "PROBE"
-          },
-          {
-            "covers": [
-              "heart"
-            ],
-            "id": "assess_heart",
-            "input": "full_image",
-            "max_calls": 2,
-            "operation": "vlm_query",
-            "output_schema": "region_findings_v2:heart",
-            "prompt_template": "assess_region:heart",
-            "type": "ASSESS_REGION"
-          },
-          {
-            "id": "decide_heart",
-            "type": "DECIDE"
-          },
-          {
-            "id": "verify",
-            "type": "VERIFY_EVIDENCE",
-            "variant": "V1_independent_support"
-          },
-          {
-            "id": "generate",
-            "type": "GENERATE_REPORT"
-          },
-          {
-            "id": "final",
-            "type": "FINAL_CHECK",
-            "variant": "F2_flag_only"
-          },
-          {
-            "id": "end",
-            "type": "END"
-          }
-        ],
-        "parent_id": null,
-        "schema_version": "1.1",
-        "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
-        "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
-      },
-      "header": {
-        "budget": {
-          "max_calls": 40,
-          "reserved_for_guaranteed": 11
-        },
-        "coverage_list": [
-          "lung_right",
-          "lung_left",
-          "pleura",
-          "heart"
-        ],
-        "cycle_policy": {
-          "allow_cycles": true,
-          "max_revisits_per_node": 1
-        },
-        "graph_id": "final-check-f2",
-        "parent_id": null,
-        "schema_version": "1.1",
-        "sha256": "14de920a1142725695a2e550c0956d5215f09132cf5a30223c1596cc82ad739a",
+        "sha256": "d85947d3fbc08c47d339281363f3e4194138a481a29c01bacfd363155247209b",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -2054,7 +1766,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 11
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -2286,7 +1998,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 11
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -2301,7 +2013,7 @@
         "graph_id": "merged-lungs",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "1e76f489975f578d26c0b1d7e14364bac9b8a18ee6d16d3ee9dca93e41bb8d5b",
+        "sha256": "ef50f4aaefc965b1e2d02b87ab68779cd633f30837d80a5772e51944211669aa",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -2311,7 +2023,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -2562,7 +2274,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -2577,7 +2289,7 @@
         "graph_id": "no-quality-check",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "5f2736811d76af8a73f75457b378fcf9609f53c645aff46f4ee7883c1f7567a1",
+        "sha256": "a00f58447c724e38b6b684990b19a18e7fa7c0eba5942ddb0d2bede967acc1b5",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -2587,7 +2299,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -2850,7 +2562,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -2865,7 +2577,7 @@
         "graph_id": "reordered-regions",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "970832d954b1c62718db9987f4e792220f558ff1c59424ef5b2209f27a778f2f",
+        "sha256": "817068660eb70e7eb50a4555e5bec729b67858fb963a11eee9395df1818c0a92",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -2875,7 +2587,7 @@
       "graph": {
         "budget": {
           "max_calls": "<set from P0>",
-          "reserved_for_guaranteed": 19
+          "reserved_for_guaranteed": 16
         },
         "coverage_list": [
           "airway_mediastinum",
@@ -3401,7 +3113,7 @@
       "header": {
         "budget": {
           "max_calls": "<set from P0>",
-          "reserved_for_guaranteed": 19
+          "reserved_for_guaranteed": 16
         },
         "coverage_list": [
           "airway_mediastinum",
@@ -3419,7 +3131,7 @@
         "graph_id": "seed-v0-draft",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "66d9dd5f7bcf835a1aad0fb6d924ceeb537c152d95a3d1794b63614496942b6b",
+        "sha256": "8784aac35be3a1571cb8934cfacea0be5c0aa9f617297d118791c823cc843f86",
         "status": "draft",
         "vocabulary_sha256": null,
         "vocabulary_version": "0.2.0-draft"
@@ -3510,7 +3222,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 15
+          "reserved_for_guaranteed": 12
         },
         "coverage_list": [
           "lung_right",
@@ -3805,7 +3517,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 15
+          "reserved_for_guaranteed": 12
         },
         "coverage_list": [
           "lung_right",
@@ -3820,7 +3532,7 @@
         "graph_id": "split-pleura",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "836dabd58a71bb619bc42189cea6ab238e83524e5f4f56ec6891e6a7a70553f5",
+        "sha256": "cdaed9d44fcda9042665d4b88ab01caa3b642205e1ada988d971686f469fd994",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -3830,7 +3542,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -4093,7 +3805,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 13
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -4108,7 +3820,7 @@
         "graph_id": "verifier-v2",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "eb12ed3e2714411eff6c62d8f00ed78d72143fdb265da57c9d67ca6537784fca",
+        "sha256": "b5dc637c87404e1bf71059a373a4dd258cd183b703a7edd8601d84904d242b2d",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -4125,7 +3837,6 @@
     "backbone",
     "backbone-guidance-changed",
     "decide-zoom-record-loop",
-    "final-check-f2",
     "merged-lungs",
     "no-quality-check",
     "reordered-regions",

@@ -564,7 +564,7 @@ export interface components {
          * @description Failure log codes (spec §5.2 "Logged as", §5.5 FINAL_CHECK).
          * @enum {string}
          */
-        FailureCode: "parse_fail" | "concept_unmapped" | "refused" | "invalid_choice" | "guidance_fail" | "advice_discarded" | "budget_floor" | "forced_template" | "system_fail" | "unsupported_negative" | "contradiction_unresolved" | "template_check_failed";
+        FailureCode: "parse_fail" | "concept_unmapped" | "refused" | "invalid_choice" | "guidance_fail" | "advice_discarded" | "budget_floor" | "forced_template" | "system_fail" | "unsupported_negative" | "contradiction_unresolved" | "final_check_failed";
         /**
          * FailureRecord
          * @description One §5.2 failure, "logged as" `code` (decision 0007). `node_id` is None for a
@@ -631,7 +631,8 @@ export interface components {
         };
         /**
          * GenerateReportNode
-         * @description No input field: the writer reads the evidence record only (I3).
+         * @description No input field: the report is rendered from the evidence record only (I3), in code
+         *     (spec v0.7.3 W-1).
          */
         GenerateReportNode: {
             /** Id */
@@ -774,6 +775,11 @@ export interface components {
                     [key: string]: components["schemas"]["CodeCount"];
                 };
             };
+            final_check_failed: components["schemas"]["Rate"];
+            /** Final Check Failed By Check */
+            final_check_failed_by_check: {
+                [key: string]: number;
+            };
             /** Forced Template By Cause */
             forced_template_by_cause: {
                 [key: string]: components["schemas"]["CodeCount"];
@@ -814,11 +820,6 @@ export interface components {
             studies_with_unanswered: components["schemas"]["Rate"] | null;
             /** Study Normal */
             study_normal: {
-                [key: string]: number;
-            };
-            template_check_failed: components["schemas"]["Rate"];
-            /** Template Check Failed By Check */
-            template_check_failed_by_check: {
                 [key: string]: number;
             };
             tokens_in_per_study: components["schemas"]["Stats"];
@@ -1062,8 +1063,9 @@ export interface components {
         };
         /**
          * ReportSource
-         * @description What wrote a report's text: the writer LLM, or the code template (§5.2 forced
-         *     template). FINAL_CHECK gives a template report the code checks only (CC-1).
+         * @description Who rendered a report: GENERATE_REPORT, or the executor's forced template at budget
+         *     exhaustion (§5.2). Both render it in code, the same way (spec v0.7.3 W-1); the value
+         *     `writer` names the node, which no longer calls a model.
          * @enum {string}
          */
         ReportSource: "writer" | "template";
@@ -1145,6 +1147,8 @@ export interface components {
          * RunManifest
          * @description One per run directory (§12.3, §12.4). `code_version` is passed in by the caller: the
          *     tracer never runs git. `node_types` maps node IDs to types for per-node measures.
+         *     `report_region_order` is the reports' fixed section order, the vocabulary's coverage
+         *     list (spec v0.7.3 §2.1); empty in manifests written before it.
          */
         RunManifest: {
             arm: components["schemas"]["Arm"];
@@ -1176,6 +1180,8 @@ export interface components {
              * @constant
              */
             record_type: "manifest";
+            /** Report Region Order */
+            report_region_order?: string[];
             /** Run Id */
             run_id: string;
             split: components["schemas"]["Split"];

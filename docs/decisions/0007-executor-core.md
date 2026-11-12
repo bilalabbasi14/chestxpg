@@ -413,3 +413,19 @@ the guidance template shows it. `PROCEED` is exported for the controller's templ
 gives proceed one fixed description.
 
 **Tests:** `tests/unit/executor/test_decide.py`.
+
+### 2026-11-13 — GENERATE_REPORT makes no call (spec v0.7.3 W-1)
+- **Costs:** GENERATE_REPORT 0 and FINAL_CHECK 1 (decision 0009 amendment 2026-11-13). The
+  reserve ahead of every node before the report falls by 3.
+- **Budget exhaustion before the report:** GENERATE_REPORT costs nothing, so the budget can
+  run out before the report only at an earlier node (a region read or the verifier). The
+  forced template is unchanged: the same rendering as GENERATE_REPORT.
+- **Renamed:** a failing check of the forced template is logged `final_check_failed`, which
+  replaces `template_check_failed`. `FailureRecord` reads `template_check_failed` as
+  `final_check_failed`, so older logs still load.
+- **`ForcedTemplateCause`:** only `budget`, zero by construction on a valid graph.
+- **No report at FINAL_CHECK:** the runner raises, which the executor logs as `system_fail`
+  (decision 0010 amendment 2026-11-13).
+- **Text-LLM roles:** the verifier's and the final check's reviews only.
+
+**Tests:** `tests/unit/executor/test_budget_failures.py`, `test_loop.py`, `test_contract.py`.

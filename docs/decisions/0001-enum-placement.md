@@ -90,3 +90,9 @@ FINAL_CHECK (decision 0010):
   forced-template rate.
 
 `tests/unit/executor/test_contract.py` lists the full set.
+
+### 2026-11-13 — `final_check_failed`; `contradiction_unresolved` reworded (spec v0.7.3 W-1)
+- **`final_check_failed`** replaces `template_check_failed`: a kept report fails a code check
+  (decision 0010 amendment 2026-11-13). A log's `template_check_failed` reads as it.
+- **`contradiction_unresolved`** is now the final check's advisory LLM flag. No regeneration
+  exists to clear it, and it never changes the report.

@@ -508,3 +508,23 @@ With vocabulary v0.2 (spec v0.7 §4.5, V7-9) the B8 blockable-term table holds 1
   classifier, a tool without a prompt.
 
 **Tests:** `tests/unit/validation/test_templates.py`.
+
+### 2026-11-13 — Costs and the I4 whitelist (spec v0.7.3 W-1)
+- **Cost table (B2.34):**
+  - GENERATE_REPORT costs 0 calls (was 1) and FINAL_CHECK F1 costs 1 (was 3).
+  - The F2 (1) and F4 (5) rows are gone.
+  - An unknown variant still costs the most, now 1.
+- **I4:** the whitelist is F1 alone. F2 and F4 are retired: with the report rendered in code,
+  a regeneration reproduces it, so both behaved exactly like F1 (§2.2, §2.4), as F3 did under
+  V7-5. The message reads "not in the whitelist F1". `VARIANT_CODES` is V1–V3 and F1.
+- **Fixtures:**
+  - The valid `final_check_f2` fixture is gone, with its viz golden file.
+  - New invalid fixtures `I4_removed_variant_f2` and `I4_removed_variant_f4`.
+  - The builder rewrote every fixture's reserve: the backbone's goes from 13 to 10, and its
+    worst case from 22 to 19. `B5_cap_too_low` now caps at 18.
+- **E8 (switch the final-check variant) is empty** (§2.4). No edit library is built yet;
+  recorded here for M7.
+
+**Tests:** `tests/unit/validation/test_validator.py`, `test_templates.py`,
+`tests/unit/webapi/test_graphs.py`, `test_helpers.py`,
+`tests/integration/test_code_report.py` (statement 4).

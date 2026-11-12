@@ -474,3 +474,69 @@ done; device subtypes are unchanged (spec §20 #38).
   - **Unchanged:** traceability and the forced template.
 
 **Tests:** `tests/unit/executor/runners/test_assess.py`, `test_writer.py`.
+
+### 2026-11-13 — GENERATE_REPORT renders in code; FINAL_CHECK is one pass (spec v0.7.3 W-1)
+**GENERATE_REPORT (B2.32):** `ReportRunner` renders `plan_report` with the lexicon and makes
+no model call. Every sentence had to equal a lexicon rendering already, so the writer LLM
+only copied a given list in a given order.
+- **Removed:**
+  - the writer's call (`call_writer`), its reply parsing and the region rule of the
+    2026-11-12 amendment;
+  - `WRITER_SCHEMA`, `WRITER_SCHEMA_ID`, `writer_evidence`, `WriterRunner`;
+  - the template ID `report_writer_v1`.
+- **The report's source:** `writer` names the node, which no longer calls a model;
+  `template` is the executor's forced template. Both render the same way (`render_report`).
+
+**The fixed section order (§2.1):** findings by region in the coverage-list order, then
+negatives, then limitations.
+- **The coverage-list order:** the vocabulary's region order, which is the spec's coverage
+  list (decision 0012 D1). `report_region_order(vocabulary)` returns it, and the run
+  manifest records it (decision 0011 amendment 2026-11-13).
+- **Not the graph's `coverage_list`:** I1 compares that list as a set, so a graph could
+  reorder it. The vocabulary's order does not depend on the graph, so evolution reordering
+  the region reads (E4) leaves the report's order unchanged.
+- **Choices the amendment leaves open:**
+  - A finding sentence that cites entries from several regions comes under the first of
+    them in the coverage-list order. Decision 0017 item 3 (ii) listed it to the writer
+    under the same region.
+  - Within a region, sentences keep the order their first entries were recorded in, as
+    `plan_report` did before.
+  - Negatives stay in the vocabulary's concept order, and limitations in the coverage-list
+    order.
+
+**FINAL_CHECK (B2.33):** the single variant F1, in one pass:
+1. code repairs (a missing limitation sentence is added; a negative that is not stateable is
+   removed and logged `unsupported_negative`);
+2. the code checks (traceability, contradiction rules (a)–(c), laterality, negative
+   provenance, coverage);
+3. one advisory LLM contradiction review, the node's only call.
+
+Nothing regenerates, there is no template fallback, and FINAL_CHECK never logs
+`forced_template`.
+- **A failing code check:** the report is kept, the results are recorded, and
+  `final_check_failed` names the failing checks.
+- **Which checks count:** those that fail on the report as kept. A repaired check does not
+  count:
+  - a removed negative is logged `unsupported_negative` and recorded as
+    `negative_provenance` false;
+  - an LLM flag is recorded as `contradiction` false and logged `contradiction_unresolved`
+    ("advisory LLM flag").
+- **The variant:** every FINAL_CHECK node runs F1 with `final_check:F1`, whatever its variant
+  string; I4 refuses the others.
+- **No report to check:** the runner raises, an executor error logged `system_fail` after the
+  rerun. I2 puts GENERATE_REPORT on every path and it always writes a report, but no check
+  stops a graph placing a FINAL_CHECK before it. Before, a forced template with cause
+  `final_check` covered this.
+- **The forced template:** the budget's forced template is checked as in F1
+  (`check_template`) and logs `final_check_failed`.
+
+**Superseded:**
+- answer 3's "the writer LLM chooses only order and grouping";
+- answer 4 (an identical regeneration ends the loop);
+- the regenerations per variant (F1 1, F2 0, F4 2);
+- the F2 template fallback (V7-4, moot);
+- the writer items of the 2026-11-12 amendment.
+
+**Tests:** `tests/unit/executor/runners/test_writer.py`, `test_final.py`, `test_factory.py`,
+`tests/integration/test_code_report.py` (spec v0.7.3 Appendix C.6),
+`tests/integration/test_pipeline_e2e.py`, `test_seed_graph.py`.

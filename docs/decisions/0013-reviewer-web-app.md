@@ -348,3 +348,11 @@ amendments). The run list shows such a run with its manifest fields and an `erro
 not measured; `GET /api/v1/runs/{run}` answers 409; its studies and steps are served as for any
 run. The schema change is the new `Split` value and `MeasureSummary.smoke_test`; the OpenAPI
 export, the generated types and the fixtures are regenerated.
+
+### 2026-11-13 — Measure rows after the writer model is removed (spec v0.7.3 W-1)
+- **The failures section:** the block "Checks of the code template's output" is now "Code
+  checks of the kept report". It shows the `final_check_failed` rate (studies with a report)
+  and the counts by check.
+- **`forced_template` by cause:** shows `budget` and `unknown`.
+- **Regenerated:** the OpenAPI export, the generated types and the fixtures (decision 0011
+  amendment 2026-11-13).

@@ -336,3 +336,28 @@ config holds `smoke_test: true` (decision 0016 amendment). The measures refuse a
 `--allow-smoke`. `MeasureSummary` gains `smoke_test` (false for every other run), and the
 Markdown summary of a smoke run measured on request opens with a SMOKE TEST banner. Other runs'
 measures are unchanged.
+
+### 2026-11-13 — Measures after the writer model is removed (spec v0.7.3 W-1, §2.6)
+B2.36:
+- **`forced_template_by_cause`:** only `budget` and `unknown`. The writer's and the final
+  check's causes are removed.
+  - Older logs whose records carry those causes, or no cause, count as `unknown`.
+  - The node-type inference for logs written before `cause` existed is dropped: it only ever
+    gave the removed causes.
+- **Renamed:** `template_check_failed` is now `final_check_failed`, with
+  `final_check_failed_by_check` for the counts by check.
+  - **The rate's denominator:** studies with a report, since every report is checked now
+    (FINAL_CHECK, or the executor for the budget's forced template). It was studies with a
+    forced template.
+  - **The summary rows** are renamed to match.
+- **Writer regenerations and the writer-reply parse rate:** §2.6 removes them. They were
+  never separate measures here; the writer's calls are gone from the per-node costs and
+  failures.
+- **Kept:** `contradiction_unresolved`, `llm_flag` and `unsupported_negative`. The last is
+  expected to be zero; Appendix C.6 statement 5 checks it on the integration corpus, the
+  demo run's five seed scenarios.
+- **The run manifest:** it records `report_region_order`, the report's fixed section order
+  (§2.1). A manifest written before it reads back an empty list.
+
+**Tests:** `tests/unit/tracing/test_measures.py`, `test_writer_reader.py`,
+`tests/integration/test_tracing_e2e.py`, `test_code_report.py`.

@@ -390,3 +390,29 @@ wording, and the writer items above, wait for that decision.
 - `tests/integration/test_template_library.py`, `test_smoke_models.py`,
   `test_compare_smoke_labels.py`
 - `tests/integration/test_real_models.py` (marked `gpu`)
+
+### 2026-11-13 — The writer template retired (spec v0.7.3 W-1)
+**This decides the item left pending on 2026-11-13:** GENERATE_REPORT renders the report in
+code (decision 0010 amendment 2026-11-13).
+- **Removed (B2.35):**
+  - `report_writer_v1`, from both sets and from the manifest;
+  - `final_check:F2` and `final_check:F4`. The final check's key is now the exact
+    `final_check:F1`, not the pattern `final_check:*`, with the same text, so its hash is
+    unchanged.
+- **G7 and T4:** G7 is moot for the final check; T4 still holds for the verifier.
+- **T2 and T3 superseded** by spec v0.7.3 §2.1: the section order is code (decision 0010
+  amendment 2026-11-13).
+- **Mapping:**
+  - The fields `planned_sentences` and `region_order_displays` are removed.
+  - The template-set key `parameters`, whose only use was `report_region_order`, is removed.
+    A set that still has it is refused, and the message says why.
+- **Entry aliases** stay, for the verifier's evidence table.
+- **Disagreements:** items 3 (i)–(iv) are moot.
+- **The PILOT watch items of 2026-11-13:**
+  - Writer-added negatives, forced templates and the writer's order no longer apply.
+  - The unresolved contradiction flags come from the LLM review, which is unchanged.
+  - Spec v0.7.3 asks for the Kaggle smoke test to be rerun, to confirm that the writer
+    failures are gone and the call count fell.
+
+**Tests:** `tests/integration/test_template_library.py`, `tests/unit/models/test_templates.py`,
+`test_fields.py`, `tests/unit/validation/test_templates.py`.

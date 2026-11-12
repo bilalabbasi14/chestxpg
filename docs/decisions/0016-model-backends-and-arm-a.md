@@ -303,3 +303,15 @@ frontend types and the web app fixtures are regenerated.
 **Tests:** `tests/unit/models/test_config.py`, `test_engine.py`, `test_build.py`,
 `tests/integration/test_smoke_models.py`, `tests/integration/test_real_models.py` (marked
 `gpu`).
+
+### 2026-11-13 — No report-writer role (spec v0.7.3 W-1)
+- **The roles:** `TextRole` and `TextLLMRole` lose `report_writer`. The roles are guidance,
+  controller, verifier and final check.
+  - A configuration that still names `report_writer` is refused, and the message says why.
+  - `config/models.example.yaml` no longer lists it.
+- **The request:** `TextLLMRequest.planned_sentences` is removed.
+- **A14:** the smoke cap is the seed's worst case, 30 (was 33), and the reserve 16.
+- **Scripted helpers:** `plan_writer`, `perfect_writer` and `sentences_reply` are removed.
+
+**Tests:** `tests/unit/models/test_config.py`, `test_build.py`, `test_backends.py`,
+`test_fields.py`.

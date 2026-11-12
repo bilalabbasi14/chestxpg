@@ -220,3 +220,18 @@ The builder reads vocabulary v0.2 (spec v0.7 §4.5), so the seed records
 stays null until freezing (D13; kept on 2026-10-29). The seed was re-registered under the
 same ID, so its file hash changed. It still fails only the B5 placeholder cap (worst case
 33), records reserve 19, and its edge text passes B8 with the v0.2 blockable terms.
+
+### 2026-11-13 — Worst case 30, reserve 16 (spec v0.7.3 W-1)
+- **The rebuild (B2.34):** the seed was rebuilt through its builder. The old file and its
+  index row were deleted, and the seed was re-registered under the same ID, so its file hash
+  changed.
+- **What changed:** only `budget.reserved_for_guaranteed`, from 19 to 16 (7 × 2 + 1 + 0 + 1).
+- **Worst case:** 33 → 30. B5 still reports only the placeholder cap, and the cap set from P0
+  must be at least 30.
+- **The demo and smoke caps:** 30 and 16.
+- **D1's order:** the seed's region order is now also the report's section order, through
+  the vocabulary's coverage list (decision 0010 amendment 2026-11-13).
+- **The manifest:** `report_writer_v1`, `final_check:F2` and `final_check:F4` are removed.
+
+**Tests:** `tests/integration/test_seed_graph.py`, `tests/integration/test_code_report.py`
+(statement 3), `tests/integration/test_demo_run.py`.

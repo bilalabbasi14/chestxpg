@@ -8,7 +8,7 @@ vocabulary: R2 (`OTHER` is never `absent`) and `other_text` belonging to `OTHER`
 from enum import StrEnum
 from typing import Any, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from chestxpg.enums import (
     Arm,
@@ -50,8 +50,9 @@ class SentenceKind(StrEnum):
 
 
 class ReportSource(StrEnum):
-    """What wrote a report's text: the writer LLM, or the code template (§5.2 forced
-    template). FINAL_CHECK gives a template report the code checks only (CC-1)."""
+    """Who rendered a report: GENERATE_REPORT, or the executor's forced template at budget
+    exhaustion (§5.2). Both render it in code, the same way (spec v0.7.3 W-1); the value
+    `writer` names the node, which no longer calls a model."""
 
     WRITER = "writer"
     TEMPLATE = "template"
@@ -195,12 +196,16 @@ class PathStep(_StateModel):
 
 
 class ForcedTemplateCause(StrEnum):
-    # DRAFT(spec§5.5): why the code template replaced the report (decisions 0010, 0011):
-    # the final check could not get a passing report, the writer's reply was unusable, or
-    # the budget ran out before GENERATE_REPORT (§5.2).
-    FINAL_CHECK = "final_check"
-    WRITER = "writer"
+    # Why the executor wrote the code template (decisions 0010, 0011): the budget ran out
+    # before GENERATE_REPORT (§5.2), zero by construction on a valid graph. The writer's and
+    # the final check's causes are gone with the writer model (spec v0.7.3 §2.6); older
+    # logs that carry them are counted as unknown.
     BUDGET = "budget"
+
+
+# Failure codes renamed since a log could have been written (spec v0.7.3 §2.6): read as the
+# current code, so that older logs still load.
+RENAMED_FAILURE_CODES = {"template_check_failed": FailureCode.FINAL_CHECK_FAILED}
 
 
 class FailureRecord(_Record):
@@ -216,6 +221,11 @@ class FailureRecord(_Record):
     detail: str = ""
     cause: str | None = None
     targets: list[str] = Field(default_factory=list)  # empty in logs written before it
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def _renamed(cls, value: Any) -> Any:
+        return RENAMED_FAILURE_CODES.get(value, value) if isinstance(value, str) else value
 
 
 class Derived(_StateModel):

@@ -202,7 +202,9 @@ class StepRecord(_Record):
 
 class RunManifest(_Record):
     """One per run directory (§12.3, §12.4). `code_version` is passed in by the caller: the
-    tracer never runs git. `node_types` maps node IDs to types for per-node measures."""
+    tracer never runs git. `node_types` maps node IDs to types for per-node measures.
+    `report_region_order` is the reports' fixed section order, the vocabulary's coverage
+    list (spec v0.7.3 §2.1); empty in manifests written before it."""
 
     record_type: Literal["manifest"] = "manifest"
     log_schema: LogSchema = LOG_SCHEMA
@@ -213,6 +215,7 @@ class RunManifest(_Record):
     graph_sha256: str
     vocabulary_sha256: str
     node_types: dict[str, NodeType] = Field(default_factory=dict)
+    report_region_order: list[str] = Field(default_factory=list)
     config: dict[str, Any] = Field(default_factory=dict)
     code_version: str | None = None
     started_at: str | None = None  # set by the tracer
@@ -248,6 +251,8 @@ class RunManifest(_Record):
             graph_sha256=graph_sha256(graph),
             vocabulary_sha256=vocabulary_hash,
             node_types={node.id: node.type for node in graph.nodes},
+            # the order the report renderer uses (executor.runners report_region_order)
+            report_region_order=vocabulary.region_ids(),
             config=dict(config or {}),
             code_version=code_version,
         )

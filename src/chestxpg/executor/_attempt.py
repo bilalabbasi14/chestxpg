@@ -202,7 +202,8 @@ class Attempt:
     def _budget_exhausted(self) -> State:
         """§5.2: before the report, a code template report from the evidence (no calls);
         after it, the run stops with the report it has. The template's own check results
-        stay on its report; a failing check keeps the report and is logged (CC-1)."""
+        stay on its report; a failing check keeps the report and is logged
+        `final_check_failed` (CC-1; spec v0.7.3 §2.2)."""
         if self.state.report is None:
             written = self.runners.forced_template.write(self.state.model_copy(deep=True))
             step = self._step() - 1
@@ -228,7 +229,7 @@ class Attempt:
                         FailureRecord(
                             step=step,
                             node_id=node_id,
-                            code=FailureCode.TEMPLATE_CHECK_FAILED,
+                            code=FailureCode.FINAL_CHECK_FAILED,
                             detail=", ".join(failing),
                         )
                     ]

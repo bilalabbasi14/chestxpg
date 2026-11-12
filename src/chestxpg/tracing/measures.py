@@ -17,7 +17,6 @@ from pydantic import BaseModel, ConfigDict
 
 from chestxpg.enums import Arm, Assertion, FailureCode, RegionStatus, Side, Split
 from chestxpg.graph.io import canonical_bytes, write_atomic
-from chestxpg.graph.models import NodeType
 from chestxpg.state.models import (
     ADVISORY_CONFLICT_TYPES,
     CERTAINTY_MISMATCH,
@@ -57,11 +56,6 @@ FINDING_ASSERTIONS = (
     Assertion.PRESENT_PROBABLE,
     Assertion.INDETERMINATE,
 )
-# Legacy logs (no FailureRecord.cause): the cause inferred from the failing node's type.
-_CAUSE_BY_NODE_TYPE = {
-    NodeType.FINAL_CHECK: ForcedTemplateCause.FINAL_CHECK.value,
-    NodeType.GENERATE_REPORT: ForcedTemplateCause.WRITER.value,
-}
 
 
 class _Model(BaseModel):
@@ -150,9 +144,9 @@ class GroupMeasures(_Model):
     budget_floor_by_decision_node: dict[str, CodeCount]  # every DECIDE node decided at
     budget_floor_by_trigger: dict[str, CodeCount]  # "<triggering node> -> <target>"
     decide_visits: dict[str, int]  # per DECIDE node, final attempts (per-visit rates)
-    forced_template_by_cause: dict[str, CodeCount]
-    template_check_failed: Rate  # over studies with a forced template (B2.25)
-    template_check_failed_by_check: dict[str, int]
+    forced_template_by_cause: dict[str, CodeCount]  # budget, unknown (spec v0.7.3 §2.6)
+    final_check_failed: Rate  # over studies with a report (B2.25; spec v0.7.3 §2.6)
+    final_check_failed_by_check: dict[str, int]
     certainty_mismatch: CodeCount
     side_inconsistency: Rate  # cross-region (B2.25)
     side_inconsistency_by_concept: dict[str, Rate]
@@ -314,9 +308,9 @@ def _group(
         budget_floor_by_decision_node=_budget_floor_by_decision_node(states, decisions),
         budget_floor_by_trigger=_budget_floor_by_trigger(states, decisions),
         decide_visits=_decide_visits(states, decisions),
-        forced_template_by_cause=_forced_template(states, run),
-        template_check_failed=_template_check_failed(states),
-        template_check_failed_by_check=_template_checks_by_name(states),
+        forced_template_by_cause=_forced_template(states),
+        final_check_failed=_final_check_failed(states),
+        final_check_failed_by_check=_final_checks_by_name(states),
         certainty_mismatch=_code_count(
             [[c for c in s.conflicts if c.type == CERTAINTY_MISMATCH] for s in states]
         ),
@@ -515,19 +509,18 @@ def _code_count(per_study: list[list[object]]) -> CodeCount:
     )
 
 
-def _cause(failure: FailureRecord, run: RunLog) -> str:
-    """`FailureRecord.cause`, or for logs written before it existed, the failing node's type."""
-    if failure.cause is not None:
-        return failure.cause
-    node_type = run.manifest.node_types.get(failure.node_id or "")
-    return _CAUSE_BY_NODE_TYPE.get(node_type, UNKNOWN_CAUSE) if node_type else UNKNOWN_CAUSE
+def _cause(failure: FailureRecord) -> str:
+    """`FailureRecord.cause`; unknown for a record written before it existed, and for the
+    writer's and the final check's causes, which older logs may carry (spec v0.7.3 §2.6
+    removes both)."""
+    causes = {c.value for c in ForcedTemplateCause}
+    return failure.cause if failure.cause in causes else UNKNOWN_CAUSE
 
 
-def _forced_template(states: list[State], run: RunLog) -> dict[str, CodeCount]:
+def _forced_template(states: list[State]) -> dict[str, CodeCount]:
     causes = [c.value for c in ForcedTemplateCause] + [UNKNOWN_CAUSE]
     per_study = [
-        [_cause(f, run) for f in s.failures if f.code is FailureCode.FORCED_TEMPLATE]
-        for s in states
+        [_cause(f) for f in s.failures if f.code is FailureCode.FORCED_TEMPLATE] for s in states
     ]
     return {
         cause: _code_count([[c for c in study if c == cause] for study in per_study])
@@ -608,22 +601,24 @@ def _decide_visits(states: list[State], decisions: list[DecisionRecord]) -> dict
     }
 
 
-def _template_failures(state: State) -> list[FailureRecord]:
-    return [f for f in state.failures if f.code is FailureCode.TEMPLATE_CHECK_FAILED]
+def _check_failures(state: State) -> list[FailureRecord]:
+    return [f for f in state.failures if f.code is FailureCode.FINAL_CHECK_FAILED]
 
 
-def _template_check_failed(states: list[State]) -> Rate:
-    """Studies with a failing template check / studies with a forced template (CC-1)."""
-    forced = [s for s in states if any(f.code is FailureCode.FORCED_TEMPLATE for f in s.failures)]
-    return Rate.of(sum(bool(_template_failures(s)) for s in forced), len(forced))
+def _final_check_failed(states: list[State]) -> Rate:
+    """Studies with a failing code check / studies with a report (spec v0.7.3 §2.6): every
+    report is checked, the rendered one at FINAL_CHECK and the budget's forced template
+    by the executor (CC-1). Older logs' `template_check_failed` reads as this code."""
+    reported = [s for s in states if s.report is not None]
+    return Rate.of(sum(bool(_check_failures(s)) for s in reported), len(reported))
 
 
-def _template_checks_by_name(states: list[State]) -> dict[str, int]:
-    """`template_check_failed` records naming each check (`detail` lists the failing
-    checks, comma-separated); every `FinalCheckResult` check, zeros included."""
+def _final_checks_by_name(states: list[State]) -> dict[str, int]:
+    """`final_check_failed` records naming each check (`detail` lists the failing checks,
+    comma-separated); every `FinalCheckResult` check, zeros included."""
     counts = dict.fromkeys(FinalCheckResult.model_fields, 0)
     for state in states:
-        for failure in _template_failures(state):
+        for failure in _check_failures(state):
             for name in filter(None, (n.strip() for n in failure.detail.split(","))):
                 counts[name] = counts.get(name, 0) + 1
     return counts
@@ -820,12 +815,10 @@ def _rows(g: GroupMeasures) -> list[str]:
             _count_row(f"forced_template: {cause}", c)
             for cause, c in g.forced_template_by_cause.items()
         ),
-        _rate_row(
-            "template_check_failed (studies with a forced template)", g.template_check_failed
-        ),
+        _rate_row("final_check_failed (studies with a report)", g.final_check_failed),
         *(
-            f"| template_check_failed: {name} | {n} | |"
-            for name, n in g.template_check_failed_by_check.items()
+            f"| final_check_failed: {name} | {n} | |"
+            for name, n in g.final_check_failed_by_check.items()
         ),
         _count_row("certainty_mismatch", g.certainty_mismatch),
         _rate_row("cross-region side inconsistency", g.side_inconsistency),

@@ -1,5 +1,6 @@
-"""GENERATE_REPORT runner and the code template writer (spec §4.5 lexicon, R5; §5.1;
-decisions 0005, 0010 answer 3).
+"""GENERATE_REPORT: the report rendered in code (spec v0.7.3 W-1; §4.5 lexicon, R5; §5.1;
+decisions 0005, 0010). The node makes no model call, and the executor's forced template
+(§5.2 budget exhaustion) is the same rendering.
 
 `plan_report` is the report the evidence allows, rendered with the vocabulary lexicon:
 - findings: present_* and indeterminate entries. A merged entry is written instead of its
@@ -7,29 +8,30 @@ decisions 0005, 0010 answer 3).
   citing all of them, with the less certain assertion;
 - negatives: `stateable_negatives` (the 0005 writer rule), "No {display}." once per concept;
 - limitations: one fixed sentence per not_assessed region.
-"No finding" is never written (R5). The writer LLM chooses only order and grouping: a
-sentence is traced only if its text equals the lexicon rendering of what it cites
-(checked by FINAL_CHECK).
+"No finding" is never written (R5). FINAL_CHECK still checks that each sentence equals the
+lexicon rendering of what it cites, which now guards against renderer and evidence bugs.
+
+The sections come in a fixed order (spec v0.7.3 §2.1), a code parameter independent of the
+graph's region order, so evolution reordering the region reads (E4) leaves it unchanged:
+- findings, grouped by region in the coverage-list order: the vocabulary's region order,
+  which is the spec's coverage list (DR-0012 D1) and is recorded in the run manifest. A
+  sentence that cites entries from several regions comes under the first of them in that
+  order; within a region, sentences keep the order their first entries were recorded in;
+- then negatives, in the vocabulary's concept order;
+- then limitations, in the coverage-list order.
 """
 
 import re
 from collections.abc import Sequence
-from typing import Any
 
-from pydantic import ValidationError
-
-from chestxpg.backends.types import TextLLMRequest, TextLLMRole
-from chestxpg.enums import Assertion, ConceptKind, FailureCode, Outcome, RegionStatus, Side, Zone
+from chestxpg.enums import Assertion, ConceptKind, Outcome, RegionStatus, Side, Zone
 from chestxpg.executor.interface import NodeContext
-from chestxpg.executor.runners._common import flat_schema, log_response
-from chestxpg.executor.runners._config import DECODING, WRITER_TEMPLATE_ID
 from chestxpg.state.models import (
     OTHER_CONCEPT_ID,
     UNSIDED_WRITTEN_SEPARATELY,
     Conflict,
     ConflictStatus,
     EvidenceEntry,
-    ForcedTemplateCause,
     Report,
     ReportSentence,
     ReportSource,
@@ -47,53 +49,6 @@ FINDING_ASSERTIONS = (
 )
 SIDE_WORDS = (Side.RIGHT, Side.LEFT, Side.BILATERAL)  # lexicon {side_adj}; midline, n/a -> ""
 NO_ZONE = (Zone.NA, Zone.DIFFUSE)  # lexicon: zone phrase omitted when n/a or diffuse
-# DRAFT(spec§4.5): writer output schema ID (structured sentences with entry_ids).
-WRITER_SCHEMA_ID = "report_sentences_v1"
-
-
-# A region belongs to a limitation sentence only (`ReportSentence`); on the other kinds the
-# writer's reply may carry the region it was listed under, which is ignored.
-REGION = "region"
-REGIONLESS_KINDS = tuple(k.value for k in SentenceKind if k is not SentenceKind.LIMITATION)
-
-
-def _writer_schema() -> dict[str, Any]:
-    """The writer's reply, generated from `ReportSentence` (decision 0017 item 3 (iii)) and
-    flat: a sentence is either a finding or negative without a region, or a limitation
-    with its region, as the model's own rule says (amendment 2026-11-12)."""
-    sentence = flat_schema(ReportSentence.model_json_schema())
-    fields = {k: v for k, v in sentence["properties"].items() if k != REGION}
-    region = next(t for t in sentence["properties"][REGION]["anyOf"] if t.get("type") != "null")
-
-    def branch(kinds: list[str], with_region: bool) -> dict[str, Any]:
-        properties = {**fields, "kind": {**fields["kind"], "enum": kinds}}
-        required = list(sentence["required"])
-        if with_region:
-            properties[REGION] = region
-            required.append(REGION)
-        return {
-            "type": "object",
-            "additionalProperties": False,
-            "required": required,
-            "properties": properties,
-        }
-
-    items = {
-        "anyOf": [
-            branch(list(REGIONLESS_KINDS), with_region=False),
-            branch([SentenceKind.LIMITATION.value], with_region=True),
-        ]
-    }
-    return {
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["sentences"],
-        "properties": {"sentences": {"type": "array", "items": items}},
-    }
-
-
-WRITER_SCHEMA = _writer_schema()
-
 GroupKey = tuple[str, str | None, Side]
 
 
@@ -227,16 +182,29 @@ def log_separately_written(state: State) -> State:
     return new
 
 
+def report_region_order(vocabulary: Vocabulary) -> list[str]:
+    """The fixed section order of the findings (spec v0.7.3 §2.1): the coverage list, which
+    is the vocabulary's region order (DR-0012 D1). `RunManifest.for_run` records the same
+    list."""
+    return vocabulary.region_ids()
+
+
 def plan_report(state: State, vocabulary: Vocabulary) -> list[ReportSentence]:
-    """The report the evidence allows, in canonical order: findings, negatives,
-    limitations."""
+    """The report the evidence allows, in the fixed section order: findings by region in
+    the coverage-list order, then negatives, then limitations (module docstring)."""
+    order = {r: i for i, r in enumerate(report_region_order(vocabulary))}
+
+    def section(entries: Sequence[EvidenceEntry]) -> int:
+        return min(order.get(e.region, len(order)) for e in entries)
+
+    groups = sorted(finding_groups(state).items(), key=lambda kv: section(kv[1]))  # stable
     sentences = [
         ReportSentence(
             text=group_sentence(vocabulary, key, entries),
             entry_ids=[e.entry_id for e in entries],
             kind=SentenceKind.FINDING,
         )
-        for key, entries in finding_groups(state).items()
+        for key, entries in groups
     ]
     sentences += [
         ReportSentence(
@@ -281,87 +249,29 @@ def with_report(
     return new
 
 
-def writer_evidence(state: State, vocabulary: Vocabulary) -> list[EvidenceEntry]:
-    """§5.1 "Evidence -> writer": present_* and indeterminate entries; absent entries only
-    of the negatives the writer may state."""
-    negatives = {i for n in stateable_negatives(state, vocabulary) for i in n.entry_ids}
-    return [
-        e for e in state.evidence if e.assertion in FINDING_ASSERTIONS or e.entry_id in negatives
-    ]
-
-
-def call_writer(ctx: NodeContext, state: State) -> list[ReportSentence] | None:
-    """One writer call (TextLLM, template ID only): the planned sentences, whose order and
-    grouping the writer chooses (decision 0017, T2), and the evidence they cite. None if the
-    reply is unusable."""
-    vocabulary = ctx.vocabulary
-    call_id = ctx.new_call_id()
-    request = TextLLMRequest(
-        call_id=call_id,
-        role=TextLLMRole.REPORT_WRITER,
-        template_id=WRITER_TEMPLATE_ID,
-        evidence=writer_evidence(state, vocabulary),
-        not_assessed_regions=not_assessed(state, vocabulary),
-        quality_flags=list(state.quality.flags),
-        planned_sentences=plan_report(state, vocabulary),
-        output_schema_id=WRITER_SCHEMA_ID,
-        output_schema=WRITER_SCHEMA,
-        decoding=DECODING,
-    )
-    response = ctx.backends.text_llm.generate(request)
-    sentences = _sentences(response.parsed)
-    log_response(
-        ctx,
-        request,
-        call_id,
-        WRITER_TEMPLATE_ID,
-        response,
-        Outcome.OK if sentences is not None else Outcome.PARSE_FAIL,
-    )
-    return sentences
-
-
-def _sentences(parsed: Any) -> list[ReportSentence] | None:
-    """The reply's sentences, a region on a finding or negative ignored (decision 0017
-    amendment 2026-11-12); None if any sentence is invalid."""
-    if not isinstance(parsed, dict) or not isinstance(parsed.get("sentences"), list):
-        return None
-    items = [
-        {k: v for k, v in item.items() if k != REGION}
-        if isinstance(item, dict) and item.get("kind") in REGIONLESS_KINDS
-        else item
-        for item in parsed["sentences"]
-    ]
-    try:
-        return [ReportSentence.model_validate(item) for item in items]
-    except (ValidationError, TypeError):
-        return None
+def render_report(state: State, vocabulary: Vocabulary, source: ReportSource) -> State:
+    """`state` with the rendered report as a new version, and the separately written
+    unsided entries logged (decision 0010)."""
+    return log_separately_written(with_report(state, plan_report(state, vocabulary), source))
 
 
 class TemplateWriter:
-    """Code template report from the evidence (§5.2 forced template): no model call."""
+    """The executor's forced template (§5.2 budget exhaustion): the same rendering as
+    GENERATE_REPORT, recorded as a template report. No model call."""
 
     def __init__(self, vocabulary: Vocabulary) -> None:
         self.vocabulary = vocabulary
 
     def write(self, state: State) -> State:
-        report = plan_report(state, self.vocabulary)
-        return log_separately_written(with_report(state, report, ReportSource.TEMPLATE))
+        return render_report(state, self.vocabulary, ReportSource.TEMPLATE)
 
 
-class WriterRunner:
-    """Report writer: TextLLM constrained to the lexicon; code template if unusable."""
+class ReportRunner:
+    """GENERATE_REPORT: renders the report in code, without a model call (spec v0.7.3
+    W-1)."""
 
     def __init__(self, ctx: NodeContext) -> None:
         self.ctx = ctx
 
     def run(self, state: State) -> tuple[State, Outcome]:
-        sentences = call_writer(self.ctx, state)
-        if sentences is None:
-            self.ctx.report_failure(
-                FailureCode.FORCED_TEMPLATE,
-                "writer reply unusable",
-                cause=ForcedTemplateCause.WRITER,
-            )
-            return TemplateWriter(self.ctx.vocabulary).write(state), Outcome.OK
-        return log_separately_written(with_report(state, sentences)), Outcome.OK
+        return render_report(state, self.ctx.vocabulary, ReportSource.WRITER), Outcome.OK

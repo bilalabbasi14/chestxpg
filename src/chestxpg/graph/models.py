@@ -113,14 +113,15 @@ class VerifyEvidenceNode(_NodeBase):
 
 
 class GenerateReportNode(_NodeBase):
-    """No input field: the writer reads the evidence record only (I3)."""
+    """No input field: the report is rendered from the evidence record only (I3), in code
+    (spec v0.7.3 W-1)."""
 
     type: Literal[NodeType.GENERATE_REPORT]
 
 
 class FinalCheckNode(_NodeBase):
     type: Literal[NodeType.FINAL_CHECK]
-    # DRAFT(spec§20#22): variant is a free string; the whitelist (F1, F2, F4, §5.5) belongs to
+    # DRAFT(spec§20#22): variant is a free string; the whitelist (F1, §5.5) belongs to
     # the validator.
     variant: str
 

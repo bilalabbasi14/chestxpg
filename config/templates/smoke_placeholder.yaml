@@ -29,16 +29,6 @@ fragments:
   yes_no_part: "Answer each of: {yes_no_questions}."
   yes_no_part_merged: "Answer each of: {yes_no_questions}."
 
-parameters:
-  report_region_order:
-    - airway_mediastinum
-    - lung_right
-    - lung_left
-    - pleura
-    - heart
-    - bones_soft_tissue
-    - devices
-
 tools:
   second_read_v1: classifier
 
@@ -75,15 +65,11 @@ templates:
     {calls_available}. Choose exactly one action from: {admissible_actions}. Reply with one
     JSON object: {output_schema}
 
-  report_writer_v1: >-
-    [SMOKE TEST PLACEHOLDER] Order these sentences: {planned_sentences}. Region order:
-    {region_order_displays}. Reply with one JSON object: {output_schema}
-
   "verifier:*": >-
     [SMOKE TEST PLACEHOLDER] Review these evidence entries for inconsistencies:
     {evidence_table}. Reply with one JSON object: {output_schema}
 
-  "final_check:*": >-
+  final_check:F1: >-
     [SMOKE TEST PLACEHOLDER] Do these sentences contradict each other? {numbered_sentences}.
     Reply with one JSON object: {output_schema}
 

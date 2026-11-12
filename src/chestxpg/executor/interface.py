@@ -152,8 +152,9 @@ RunnerFactory = Callable[[NodeContext], NodeRunner]
 
 
 class ForcedTemplate(Protocol):
-    """§5.2 "Budget exhausted before report": code template report from the evidence, same
-    lexicon and negative rules. No model calls. The writer itself is 7b."""
+    """§5.2 "Budget exhausted before report": code template report from the evidence, the
+    same rendering as GENERATE_REPORT (spec v0.7.3 W-1). No model calls. The standard one is
+    in `executor.runners`."""
 
     def write(self, state: State) -> State: ...
 

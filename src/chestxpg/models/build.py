@@ -32,7 +32,6 @@ from chestxpg.vocab.vocabulary import Vocabulary
 
 CLASSIFIER_NOTE = "none (placeholder: no second-read classifier is built)"
 _TEXT_ROLES = {
-    TextLLMRole.REPORT_WRITER: TextRole.REPORT_WRITER,
     TextLLMRole.VERIFIER: TextRole.VERIFIER,
     TextLLMRole.FINAL_CHECK: TextRole.FINAL_CHECK,
 }

@@ -151,11 +151,11 @@ def test_trigger_conditions_are_read_once_after_the_region_read(vocab: Vocabular
 
 @pytest.mark.integrity
 def test_later_trigger_refused_at_the_reserve_is_logged(vocab: Vocabulary) -> None:
-    """cap 14: after assess_lung_right 2 calls are used and the reserve from
-    decide_lung_right is 11. The first ZOOM fits (14 - 2 - 11 = 1); after it,
-    14 - 3 - 11 = 0 is too little for the second."""
+    """cap 11: after assess_lung_right 2 calls are used and the reserve from
+    decide_lung_right is 8 (spec v0.7.3 §2.3). The first ZOOM fits (11 - 2 - 8 = 1); after
+    it, 11 - 3 - 8 = 0 is too little for the second."""
     data = _two_triggers()
-    data["budget"]["max_calls"] = 14
+    data["budget"]["max_calls"] = 11
     runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
     run = Run(vocab, make_graph(data), runners=runners)
 
@@ -168,7 +168,7 @@ def test_later_trigger_refused_at_the_reserve_is_logged(vocab: Vocabulary) -> No
 
 def test_later_trigger_refused_at_the_reserve_names_its_target(vocab: Vocabulary) -> None:
     data = _two_triggers()
-    data["budget"]["max_calls"] = 14
+    data["budget"]["max_calls"] = 11
     runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
     run = Run(vocab, make_graph(data), runners=runners)
     (floor,) = [f for f in run.state.failures if f.code.value == "budget_floor"]
@@ -301,16 +301,17 @@ def test_every_call_is_traced_and_counted(vocab: Vocabulary) -> None:
     run = Run(vocab, config=ExecutorConfig(run_id="run-7"))
     steps = {s.node_id: s.step for s in run.state.path}
 
-    assert len(run.tracer.calls) == run.state.budget.calls_used == 8
+    # quality, four reads, verify, the final check's review: no call for the report
+    assert len(run.tracer.calls) == run.state.budget.calls_used == 7
     for record in run.tracer.calls:
         assert record.run_id == "run-7"
         assert record.graph_hash == graph_sha256(run.graph)
         assert record.vocabulary_hash == vocab.sha256
         assert record.study_hash == "study-1"
         assert record.step == steps[record.node_id]
-    assert len({r.call_id for r in run.tracer.calls}) == 8
-    assert run.state.budget.tokens_in == 8 * 10
-    assert run.state.budget.tokens_out == 8 * 5
+    assert len({r.call_id for r in run.tracer.calls}) == 7
+    assert run.state.budget.tokens_in == 7 * 10
+    assert run.state.budget.tokens_out == 7 * 5
 
 
 def test_one_study_record_with_totals(vocab: Vocabulary) -> None:
@@ -319,7 +320,7 @@ def test_one_study_record_with_totals(vocab: Vocabulary) -> None:
 
     assert study.final_state == run.state
     assert study.path == run.state.path
-    assert study.totals.calls == 8
+    assert study.totals.calls == 7
     assert study.report_versions == [run.state.report]
 
 

@@ -13,9 +13,7 @@ from chestxpg.backends.scripted import (
     ScriptedTextLLM,
     ScriptedVLM,
 )
-from chestxpg.backends.types import TextLLMRole
 from chestxpg.executor import Backends
-from chestxpg.executor.scripted import plan_writer
 from chestxpg.tracing import BackendKind
 from chestxpg.vocab import Vocabulary
 from tests.fakes.runs import demo
@@ -37,7 +35,7 @@ class ScriptedSmokeBackends:
         self.free_text = ScriptedFreeTextVLM([FINDINGS])
         self.guidance = ScriptedGuidance(["Suggested action: none"])
         self.controller = ScriptedController(["proceed"])
-        self.text_llm = ScriptedTextLLM({TextLLMRole.REPORT_WRITER: [plan_writer(vocabulary)]})
+        self.text_llm = ScriptedTextLLM()
         self.classifier = ScriptedClassifier({})
 
     def executor_backends(self) -> Backends:

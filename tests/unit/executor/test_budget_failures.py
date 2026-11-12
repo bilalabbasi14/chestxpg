@@ -50,7 +50,8 @@ def test_decide_costs_two_only_with_an_option_edge(vocab: Vocabulary) -> None:
 
 @pytest.mark.integrity
 def test_reserve_is_worst_case_of_guaranteed_nodes_still_ahead(vocab: Vocabulary) -> None:
-    """ASSESS_REGION max_calls 2 each, VERIFY 1, GENERATE 1, FINAL_CHECK F1 3 (0009 table)."""
+    """ASSESS_REGION max_calls 2 each, VERIFY 1, GENERATE 0, FINAL_CHECK F1 1 (0009 table;
+    spec v0.7.3 §2.3)."""
     run = Run(vocab)
     reserve = {
         node_id: state.budget.calls_reserved
@@ -58,22 +59,22 @@ def test_reserve_is_worst_case_of_guaranteed_nodes_still_ahead(vocab: Vocabulary
     }
 
     assert reserve == {
-        "quality": 4 * 2 + 1 + 1 + 3,
-        "assess_lung_right": 4 * 2 + 1 + 1 + 3,
-        "assess_lung_left": 3 * 2 + 1 + 1 + 3,
-        "assess_pleura": 2 * 2 + 1 + 1 + 3,
-        "assess_heart": 2 + 1 + 1 + 3,
-        "verify": 1 + 1 + 3,
-        "generate": 1 + 3,
-        "final": 3,
+        "quality": 4 * 2 + 1 + 0 + 1,
+        "assess_lung_right": 4 * 2 + 1 + 0 + 1,
+        "assess_lung_left": 3 * 2 + 1 + 0 + 1,
+        "assess_pleura": 2 * 2 + 1 + 0 + 1,
+        "assess_heart": 2 + 1 + 0 + 1,
+        "verify": 1 + 0 + 1,
+        "generate": 0 + 1,
+        "final": 1,
     }
 
 
 @pytest.mark.integrity
-@pytest.mark.parametrize(("cap", "admitted"), [(16, True), (15, False)])
+@pytest.mark.parametrize(("cap", "admitted"), [(13, True), (12, False)])
 def test_advised_option_refused_at_the_reserve(vocab: Vocabulary, cap: int, admitted: bool) -> None:
-    """At decide_pleura 4 calls are used; reserve ahead = 7; PROBE k=3 + DECIDE 2 = 5.
-    cap 16: 12 - 7 = 5 fits; cap 15: 11 - 7 = 4 does not."""
+    """At decide_pleura 4 calls are used; reserve ahead = 4; PROBE k=3 + DECIDE 2 = 5.
+    cap 13: 9 - 4 = 5 fits; cap 12: 8 - 4 = 4 does not."""
     run = Run(
         vocab,
         make_graph(_capped(cap)),
@@ -91,10 +92,10 @@ def test_advised_option_refused_at_the_reserve(vocab: Vocabulary, cap: int, admi
 
 
 @pytest.mark.integrity
-@pytest.mark.parametrize(("cap", "fired"), [(14, True), (13, False)])
+@pytest.mark.parametrize(("cap", "fired"), [(11, True), (10, False)])
 def test_triggered_check_refused_at_the_reserve(vocab: Vocabulary, cap: int, fired: bool) -> None:
-    """After assess_lung_right 2 calls are used; reserve from decide_lung_right on = 11;
-    ZOOM costs 1. cap 14 fits, cap 13 does not."""
+    """After assess_lung_right 2 calls are used; reserve from decide_lung_right on = 8;
+    ZOOM costs 1. cap 11 fits, cap 10 does not."""
     runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
     run = Run(vocab, make_graph(_capped(cap)), runners=runners)
 
@@ -104,7 +105,7 @@ def test_triggered_check_refused_at_the_reserve(vocab: Vocabulary, cap: int, fir
 
 @pytest.mark.integrity
 def test_budget_floor_names_the_refused_option(vocab: Vocabulary) -> None:
-    run = Run(vocab, make_graph(_capped(15)), runners=_fluid())
+    run = Run(vocab, make_graph(_capped(12)), runners=_fluid())
     (floor,) = [f for f in run.state.failures if f.code is FailureCode.BUDGET_FLOOR]
 
     assert (floor.node_id, floor.targets) == ("decide_pleura", ["probe_pleura"])
@@ -113,7 +114,7 @@ def test_budget_floor_names_the_refused_option(vocab: Vocabulary) -> None:
 @pytest.mark.integrity
 def test_budget_floor_names_the_refused_trigger_target(vocab: Vocabulary) -> None:
     runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
-    run = Run(vocab, make_graph(_capped(13)), runners=runners)
+    run = Run(vocab, make_graph(_capped(10)), runners=runners)
     (floor,) = [f for f in run.state.failures if f.code is FailureCode.BUDGET_FLOOR]
 
     assert (floor.node_id, floor.targets) == ("assess_lung_right", ["zoom_lung_right"])
@@ -122,53 +123,56 @@ def test_budget_floor_names_the_refused_trigger_target(vocab: Vocabulary) -> Non
 def test_controller_sees_the_non_reserved_budget_after_the_decide_calls(
     vocab: Vocabulary,
 ) -> None:
-    """CC-6: calls remaining (40 - 4 used) - reserve of the continuation (7) - this DECIDE
+    """CC-6: calls remaining (40 - 4 used) - reserve of the continuation (4) - this DECIDE
     node's own guidance and controller calls (2)."""
     run = Run(vocab, runners=_fluid(), guidance=ScriptedGuidance(["Suggested action: none"]))
     (context, _) = run.controller.calls[0]
 
-    assert context.calls_remaining == (40 - 4) - 7 - 2
+    assert context.calls_remaining == (40 - 4) - 4 - 2
 
 
 def test_failed_guidance_call_still_counts_in_the_controller_budget(vocab: Vocabulary) -> None:
     run = Run(vocab, runners=_fluid(), guidance=ScriptedGuidance([RuntimeError("down")]))
     (context, _) = run.controller.calls[0]
 
-    assert context.calls_remaining == (40 - 4) - 7 - 2
+    assert context.calls_remaining == (40 - 4) - 4 - 2
 
 
 @pytest.mark.integrity
 def test_budget_exhausted_before_report_uses_the_forced_template(vocab: Vocabulary) -> None:
-    """cap 6: quality + 4 assessments + verify use all 6; GENERATE_REPORT cannot run."""
-    run = Run(vocab, make_graph(_capped(6)))
+    """cap 5: quality and three assessments use 4; assess_heart (2 calls at worst) cannot
+    run, so the report is not reached. GENERATE_REPORT itself costs nothing since spec
+    v0.7.3 W-1, so the budget can only run out before the report at an earlier node."""
+    run = Run(vocab, make_graph(_capped(5)))
 
     assert run.runners.forced_template.calls == 1
     assert run.state.report is not None
     assert run.state.report.text == "forced template report"
-    assert run.path[-1] == "generate"
+    assert run.path[-1] == "assess_heart"
     assert run.state.path[-1].outcome is Outcome.BUDGET_EXHAUSTED
     assert run.failure_codes == ["forced_template"]
     assert [f.cause for f in run.state.failures] == ["budget"]
-    assert "generate" not in run.runners.visits
-    assert run.state.budget.calls_used == 6
+    assert "assess_heart" not in run.runners.visits and "generate" not in run.runners.visits
+    assert run.state.budget.calls_used == 4
 
 
 @pytest.mark.integrity
 def test_forced_template_failing_its_check_is_kept_and_logged(vocab: Vocabulary) -> None:
     """CC-1 (B2.21): the template's measured check results stay on the report; each
-    failing check is named in one `template_check_failed` record."""
+    failing check is named in one `final_check_failed` record (spec v0.7.3 §2.2, which
+    renames `template_check_failed`)."""
     runners = ScriptedRunners()
     runners.forced_template.final_check = FinalCheckResult(
         coverage=False, traceability=True, contradiction=False, laterality=True
     )
-    run = Run(vocab, make_graph(_capped(6)), runners=runners)
+    run = Run(vocab, make_graph(_capped(5)), runners=runners)
 
     assert run.state.report is not None
     assert run.state.report.text == "forced template report"
     assert run.state.report.final_check == runners.forced_template.final_check
     assert [(f.code.value, f.detail, f.cause) for f in run.state.failures] == [
         ("forced_template", "budget exhausted before the report", "budget"),
-        ("template_check_failed", "coverage, contradiction", None),
+        ("final_check_failed", "coverage, contradiction", None),
     ]
     assert {f.step for f in run.state.failures} == {len(run.state.path) - 1}
 
@@ -178,7 +182,7 @@ def test_forced_template_passing_its_check_logs_nothing_more(vocab: Vocabulary) 
     runners.forced_template.final_check = FinalCheckResult(
         coverage=True, traceability=True, contradiction=True, laterality=True
     )
-    run = Run(vocab, make_graph(_capped(6)), runners=runners)
+    run = Run(vocab, make_graph(_capped(5)), runners=runners)
 
     assert run.failure_codes == ["forced_template"]
 
@@ -193,8 +197,9 @@ def test_runner_reporting_budget_exhausted_uses_the_forced_template(vocab: Vocab
 
 
 def test_budget_exhausted_after_the_report_keeps_it(vocab: Vocabulary) -> None:
-    """cap 7: the report is written, the final check (F1, 3) cannot run."""
-    run = Run(vocab, make_graph(_capped(7)))
+    """cap 6: the report is written (GENERATE_REPORT costs nothing), the final check (F1,
+    1) cannot run."""
+    run = Run(vocab, make_graph(_capped(6)))
 
     assert run.runners.forced_template.calls == 0
     assert run.state.report is not None and run.state.report.text == "fake report"
@@ -237,11 +242,11 @@ def _advice_discarded(vocab: Vocabulary) -> Run:
 
 
 def _budget_floor(vocab: Vocabulary) -> Run:
-    return Run(vocab, make_graph(_capped(15)), runners=_fluid())
+    return Run(vocab, make_graph(_capped(12)), runners=_fluid())
 
 
 def _forced_template(vocab: Vocabulary) -> Run:
-    return Run(vocab, make_graph(_capped(6)))
+    return Run(vocab, make_graph(_capped(5)))
 
 
 def _system_fail(vocab: Vocabulary) -> Run:
@@ -266,7 +271,7 @@ SECTION_5_2: dict[FailureCode, Callable[[Vocabulary], Run]] = {
 FINAL_CHECK_CODES = {
     FailureCode.UNSUPPORTED_NEGATIVE,
     FailureCode.CONTRADICTION_UNRESOLVED,
-    FailureCode.TEMPLATE_CHECK_FAILED,  # also at budget exhaustion, tested above (CC-1)
+    FailureCode.FINAL_CHECK_FAILED,  # also at budget exhaustion, tested above (CC-1)
 }
 
 
@@ -304,7 +309,7 @@ def test_parse_retry_counts_as_a_call(vocab: Vocabulary) -> None:
     run = _parse_fail(vocab)
 
     assert len([r for r in run.tracer.calls if r.node_id == "assess_pleura"]) == 2
-    assert run.state.budget.calls_used == 9
+    assert run.state.budget.calls_used == 8  # GENERATE_REPORT makes none (spec v0.7.3)
 
 
 def test_failure_record_names_step_and_node(vocab: Vocabulary) -> None:

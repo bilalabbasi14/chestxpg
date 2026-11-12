@@ -19,7 +19,6 @@ from chestxpg.backends.scripted import (
     ScriptedTextLLM,
     ScriptedVLM,
 )
-from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Arm, Assertion, Split
 from chestxpg.executor import StudyInput, execute, reserve_at_start
 from chestxpg.executor._attempt import initial_state
@@ -30,7 +29,7 @@ from chestxpg.executor.runners import (
     load_classifier_table,
     standard_runners,
 )
-from chestxpg.executor.scripted import make_backends, plan_writer
+from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import Graph, NodeType
 from chestxpg.graph.io import canonical_json
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry, GraphStatus
@@ -55,7 +54,7 @@ BUILDER = REPO_ROOT / "scripts" / "build_seed_graph.py"
 GRAPH_ID = "seed-v0-draft"
 VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
 TEMPLATES = load_template_ids(REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST)
-TEST_CAP = 33  # an integer stand-in for the P0 cap: the B5 worst case
+TEST_CAP = 30  # an integer stand-in for the P0 cap: the B5 worst case
 C = CheckId
 
 
@@ -143,17 +142,19 @@ def test_seed_fails_only_b5_on_the_placeholder_cap() -> None:
     result = validate(seed(), VOCAB, TEMPLATES)
 
     assert failures(result) == [
-        ("B5", "call cap is the placeholder '<set from P0>' (worst case 33 calls)")
+        ("B5", "call cap is the placeholder '<set from P0>' (worst case 30 calls)")
     ]
     assert result.skipped == []
 
 
-def test_seed_worst_case_is_33_calls() -> None:
-    clean = validate(with_cap(seed(), 33), VOCAB, TEMPLATES)
+def test_seed_worst_case_is_30_calls() -> None:
+    """Spec v0.7.3 §2.3 (C.6 statement 3): 33 before, less GENERATE_REPORT's call and the
+    final check's regeneration (writer and review)."""
+    clean = validate(with_cap(seed(), 30), VOCAB, TEMPLATES)
     assert clean.ok, failures(clean)
 
-    over = validate(with_cap(seed(), 32), VOCAB, TEMPLATES)
-    assert failures(over) == [("B5", "worst-case path needs 33 calls; cap is 32")]
+    over = validate(with_cap(seed(), 29), VOCAB, TEMPLATES)
+    assert failures(over) == [("B5", "worst-case path needs 30 calls; cap is 29")]
 
 
 def test_seed_edge_text_passes_b8_and_b9() -> None:
@@ -170,20 +171,22 @@ def test_seed_is_built_against_vocabulary_v0_2() -> None:
     assert graph.vocabulary_version == VOCAB.version == "0.2.0-draft"
 
 
-def test_seed_reserve_at_start_is_19() -> None:
+def test_seed_reserve_at_start_is_16() -> None:
+    """Spec v0.7.3 §2.3 (C.6 statement 3): 7 region reads of 2 calls, the verifier 1,
+    GENERATE_REPORT 0, FINAL_CHECK 1."""
     view = GraphView.build(seed(), VOCAB)
 
-    assert view.reserve["start"] == 7 * 2 + 1 + 1 + 3 == 19
+    assert view.reserve["start"] == 7 * 2 + 1 + 0 + 1 == 16
 
 
 def test_seed_records_its_reserve_at_start() -> None:
     """V7-13: the builder writes the reserve at START, a reviewable number in the graph."""
     graph = seed()
 
-    assert graph.budget.reserved_for_guaranteed == reserve_at_start(graph, VOCAB) == 19
-    wrong = validate(with_cap(graph, 33, reserved=18), VOCAB, TEMPLATES)
+    assert graph.budget.reserved_for_guaranteed == reserve_at_start(graph, VOCAB) == 16
+    wrong = validate(with_cap(graph, 30, reserved=15), VOCAB, TEMPLATES)
     assert failures(wrong) == [
-        ("B5", "reserved_for_guaranteed is 18; the reserve at START is 19 calls")
+        ("B5", "reserved_for_guaranteed is 15; the reserve at START is 16 calls")
     ]
 
 
@@ -247,18 +250,19 @@ class SeedStudy:
         self.guidance = ScriptedGuidance(list(guidance))
         self.controller = ScriptedController(list(controller))
         self.classifier = ScriptedClassifier(probabilities)
+        self.text_llm = ScriptedTextLLM()  # the verifier's and final check's reviews
         self.tracer = StepRecordingTracer()
         table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, VOCAB)
         self.graph = seed()
         self.state: State = execute(
-            with_cap(self.graph, TEST_CAP, reserved=19),
+            with_cap(self.graph, TEST_CAP, reserved=16),
             SEED_INPUT,
             vocabulary=VOCAB,
             backends=make_backends(
                 self.guidance,
                 self.controller,
                 vlm=self.vlm,
-                text_llm=ScriptedTextLLM({TextLLMRole.REPORT_WRITER: [plan_writer(VOCAB)]}),
+                text_llm=self.text_llm,
                 classifier=self.classifier,
             ),
             tracer=self.tracer,
@@ -308,7 +312,7 @@ def test_region_read_whose_retry_raises_traces_both_calls() -> None:
     tracer = StepRecordingTracer()
     table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, VOCAB)
     state = execute(
-        with_cap(seed(), TEST_CAP, reserved=19),
+        with_cap(seed(), TEST_CAP, reserved=16),
         SEED_INPUT,
         vocabulary=VOCAB,
         backends=make_backends(vlm=vlm),
@@ -330,9 +334,10 @@ def test_region_read_whose_retry_raises_traces_both_calls() -> None:
     assert_replays(tracer.steps, tracer.studies)
 
 
-def test_cross_region_side_inconsistency_keeps_the_template_and_logs_its_check() -> None:
-    """CC-1, CC-3: pneumothorax right from the right lung and bilateral from the pleura.
-    The template is the report; its rule (b) failure is recorded and logged, not hidden."""
+def test_cross_region_side_inconsistency_keeps_the_report_and_logs_its_check() -> None:
+    """CC-3, spec v0.7.3 §2.2: pneumothorax right from the right lung and bilateral from the
+    pleura. The rendered report is kept; its rule (b) failure is recorded and logged as
+    `final_check_failed`, not hidden."""
     study = SeedStudy(
         reads={
             "lung_right": {
@@ -356,9 +361,9 @@ def test_cross_region_side_inconsistency_keeps_the_template_and_logs_its_check()
 
     assert "There is right pneumothorax. There is bilateral pneumothorax." in report.text
     assert [(x.code.value, x.detail) for x in study.state.failures] == [
-        ("forced_template", "still failing after regeneration"),
-        ("template_check_failed", "contradiction"),
+        ("final_check_failed", "contradiction"),
     ]
+    assert report.version == 1 and len(study.state.report_versions) == 1
     assert report.final_check.contradiction is False
     assert report.final_check.traceability is True
 
@@ -484,6 +489,6 @@ def test_logged_initial_state_is_the_executors_for_the_seed() -> None:
     """Decision 0013: replay starts from the logged initial state, never a rebuilt one."""
     study = SeedStudy()
     (start,) = [s for s in study.tracer.steps if s.kind is StepKind.STUDY_START]
-    view = GraphView.build(with_cap(study.graph, TEST_CAP, reserved=19), VOCAB)
+    view = GraphView.build(with_cap(study.graph, TEST_CAP, reserved=16), VOCAB)
 
     assert start.initial_state == initial_state(view, SEED_INPUT)

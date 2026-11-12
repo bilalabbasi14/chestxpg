@@ -128,14 +128,31 @@ def test_every_text_role_may_use_the_vlm_s_language_model() -> None:
 
 def test_roles_may_use_a_separate_text_model() -> None:
     text = vlm(family="causal-lm", model_id="Qwen/Qwen2.5-7B-Instruct")
-    roles = ROLES | {"report_writer": "writer", "controller": "writer"}
+    roles = ROLES | {"final_check": "text", "controller": "text"}
 
     config = BackendsConfig.from_mapping(
-        {"vlm": vlm(), "text_models": {"writer": text}, "roles": roles}
+        {"vlm": vlm(), "text_models": {"text": text}, "roles": roles}
     )
 
-    assert config.model_for(TextRole.REPORT_WRITER).model_id == "Qwen/Qwen2.5-7B-Instruct"
+    assert config.model_for(TextRole.FINAL_CHECK).model_id == "Qwen/Qwen2.5-7B-Instruct"
     assert config.model_for(TextRole.GUIDANCE) is config.vlm
+
+
+def test_the_text_roles_have_no_report_writer() -> None:
+    """Spec v0.7.3 W-1: GENERATE_REPORT renders in code, so no model writes the report."""
+    assert {role.value for role in TextRole} == {
+        "guidance",
+        "controller",
+        "verifier",
+        "final_check",
+    }
+
+
+def test_a_config_that_still_names_the_report_writer_says_why_it_is_refused() -> None:
+    roles = ROLES | {"report_writer": "vlm"}
+
+    with pytest.raises(ModelConfigError, match=r"report_writer.*rendered in code"):
+        BackendsConfig.from_mapping({"vlm": vlm(), "roles": roles})
 
 
 def test_the_manifest_records_each_role_separately() -> None:

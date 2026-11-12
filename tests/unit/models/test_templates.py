@@ -244,14 +244,13 @@ def test_a_tool_has_no_prompt(tmp_path: Path) -> None:
         templates.template("second_read_v1")
 
 
-def test_a_parameter_is_a_list_of_ids(tmp_path: Path) -> None:
-    templates = load_template_set(
-        template_file(tmp_path / "t.yaml", {"z": "Z"}, parameters={"order": ["a", "b"]})
-    )
+def test_a_set_with_parameters_is_refused(tmp_path: Path) -> None:
+    """`parameters` held only the writer's region order (T3), which spec v0.7.3 §2.1 moves
+    into code: a set that still has it says so rather than being read without it."""
+    path = template_file(tmp_path / "t.yaml", {"z": "Z"}, parameters={"order": ["a", "b"]})
 
-    assert templates.parameter("order") == ["a", "b"]
-    with pytest.raises(TemplateError, match="missing"):
-        templates.parameter("missing")
+    with pytest.raises(TemplateError, match=r"parameters.*in code"):
+        load_template_set(path)
 
 
 # ---------------------------------------------------------------------------
@@ -305,7 +304,6 @@ def test_an_empty_field_leaves_no_run_of_blank_lines(tmp_path: Path) -> None:
         ({"status": "draft", "templates": {"a": "b"}}, "id"),
         ({"id": "x", "status": "draft", "templates": {"a": "unclosed {field"}}, "a"),
         ({"id": "x", "status": "draft", "templates": {"a": "b"}, "fragments": {"f": 3}}, "f"),
-        ({"id": "x", "status": "draft", "templates": {"a": "b"}, "parameters": {"p": "x"}}, "p"),
         ({"id": "x", "status": "draft", "templates": {"a": "b"}, "tools": {"a": "c"}}, "a"),
     ],
 )

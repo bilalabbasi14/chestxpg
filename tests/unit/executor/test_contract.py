@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from chestxpg.enums import Arm, Split
 from chestxpg.executor import FailureCode, Outcome, StudyInput
+from chestxpg.state import FailureRecord
 
 
 def test_outcome_values_match_node_contract() -> None:
@@ -32,8 +33,19 @@ def test_failure_codes_match_failure_table() -> None:
         "system_fail",
         "unsupported_negative",  # §5.5
         "contradiction_unresolved",  # §5.5, decision 0010
-        "template_check_failed",  # §5.2, §5.5 (spec v0.7.1 CC-1)
+        "final_check_failed",  # §5.2, §5.5 (spec v0.7.1 CC-1; v0.7.3 §2.2)
     }
+
+
+def test_a_log_written_before_the_rename_still_loads() -> None:
+    """Spec v0.7.3 §2.6 renames `template_check_failed` to `final_check_failed`; older
+    logs read the old code as the new one."""
+    record = FailureRecord.model_validate(
+        {"step": 3, "node_id": "final", "code": "template_check_failed", "detail": "contradiction"}
+    )
+
+    assert record.code is FailureCode.FINAL_CHECK_FAILED
+    assert record.detail == "contradiction"
 
 
 def _study(**overrides: Any) -> StudyInput:

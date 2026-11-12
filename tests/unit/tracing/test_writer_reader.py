@@ -13,6 +13,7 @@ from chestxpg.tracing import (
     JsonlTracer,
     JsonlWriter,
     RunLogError,
+    RunManifest,
     StepTracer,
     TracingError,
     load_run,
@@ -137,6 +138,19 @@ def test_manifest_is_written_and_read_back(tmp_path: Path, clock: Callable[[], s
     assert loaded.code_version == "abc1234"
     assert loaded.node_types["final"] is NodeType.FINAL_CHECK
     assert loaded.node_types["generate"] is NodeType.GENERATE_REPORT
+
+
+def test_manifest_records_the_report_s_region_order(
+    tmp_path: Path, clock: Callable[[], str]
+) -> None:
+    """Spec v0.7.3 W-1 §2.1: the fixed section order (the vocabulary's coverage list) is
+    recorded with the run; a manifest written before it reads back an empty list."""
+    _write_run(tmp_path / "run", clock)
+
+    assert load_run(tmp_path / "run").manifest.report_region_order == VOCAB.region_ids()
+    older = manifest().model_dump(mode="json")
+    del older["report_region_order"]
+    assert RunManifest.model_validate(older).report_region_order == []
 
 
 def test_manifest_has_no_end_time_until_closed(tmp_path: Path, clock: Callable[[], str]) -> None:

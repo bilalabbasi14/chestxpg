@@ -187,11 +187,13 @@ def test_zoom_calls_appear_per_node(traced: Callable[..., Traced]) -> None:
 def test_budget_exhaustion_is_a_forced_template_caused_by_the_budget(
     traced: Callable[..., Traced],
 ) -> None:
-    t = traced("budget", cap=6, runners=standard_runners(VOCAB))
+    # the heart read needs its retry, so the six calls run out at the verifier
+    heart = [UNPARSABLE, {"findings": [], "yes_no": [yn("heart", "BIG_HEART")]}]
+    t = traced("budget", cap=6, runners=standard_runners(VOCAB), heart=heart)
     _consistent(t)
 
     causes = {cause: c.total for cause, c in t.group.forced_template_by_cause.items()}
-    assert causes == {"final_check": 0, "writer": 0, "budget": 1, "unknown": 0}
+    assert causes == {"budget": 1, "unknown": 0}  # the only cause (spec v0.7.3 §2.6)
 
 
 def test_tracing_the_same_study_twice_gives_identical_logs(tmp_path: Path) -> None:

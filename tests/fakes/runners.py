@@ -3,8 +3,8 @@
 Each visit of a node runs one `Visit` script: how many model calls it reports, the evidence
 it adds, failures it reports, the outcome it returns, or an exception it raises (after
 reporting `calls_before_raise` calls). Defaults:
-ASSESS_REGION marks its covered regions assessed; GENERATE_REPORT writes a report; every
-model-calling node reports one call (PROBE: k).
+ASSESS_REGION marks its covered regions assessed; GENERATE_REPORT writes a report, without
+a call (spec v0.7.3 W-1); every model-calling node reports one call (PROBE: k).
 """
 
 from collections.abc import Sequence
@@ -30,7 +30,6 @@ MODEL_CALLING = {
     NodeType.SECOND_READ,
     NodeType.PROBE,
     NodeType.VERIFY_EVIDENCE,
-    NodeType.GENERATE_REPORT,
     NodeType.FINAL_CHECK,
 }
 RUNNER_TYPES = [t for t in NodeType if t not in (NodeType.START, NodeType.END, NodeType.DECIDE)]

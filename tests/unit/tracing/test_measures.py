@@ -172,9 +172,9 @@ def _s2() -> State:
     state.failures = [
         FailureRecord(step=4, node_id="assess_lung_left", code=FailureCode.PARSE_FAIL),
         FailureRecord(
-            step=18, node_id="generate", code=FailureCode.FORCED_TEMPLATE, cause="writer"
+            step=18, node_id="generate", code=FailureCode.FORCED_TEMPLATE, cause="budget"
         ),
-        # written before FailureRecord.cause existed: inferred from the node type
+        # written before FailureRecord.cause existed: no cause
         FailureRecord(step=20, node_id="final", code=FailureCode.FORCED_TEMPLATE),
     ]
     state.derived.study_normal = StudyNormal.UNDETERMINED
@@ -338,11 +338,29 @@ def test_failure_counts_by_code(run_dir: Path) -> None:
 
 
 def test_forced_template_by_cause(run_dir: Path) -> None:
-    """S2: one with `cause=writer`; one legacy record inferred from the FINAL_CHECK node."""
+    """S2: one budget exhaustion; one record written before the cause existed. Budget
+    exhaustion is the only cause left (spec v0.7.3 §2.6)."""
     a = _group(_summarize(run_dir), "backbone")
     causes = {cause: c.total for cause, c in a.forced_template_by_cause.items()}
 
-    assert causes == {"final_check": 1, "writer": 1, "budget": 0, "unknown": 0}
+    assert causes == {"budget": 1, "unknown": 1}
+
+
+def test_causes_retired_by_spec_v0_7_3_count_as_unknown(tmp_path: Path) -> None:
+    """Older logs: the writer's and the final check's forced templates (§2.6 removes
+    both) and records without a cause."""
+    state = bare_state("S1")
+    state.failures = [
+        FailureRecord(step=1, node_id="generate", code=FailureCode.FORCED_TEMPLATE, cause=c)
+        for c in ("writer", "final_check", None)
+    ]
+    path = tmp_path / "run"
+    with JsonlTracer(path, manifest=manifest(), clock=counting_clock()) as tracer:
+        tracer.log_study(study(state))
+    a = _group(_summarize(path), "backbone")
+
+    causes = {cause: c.total for cause, c in a.forced_template_by_cause.items()}
+    assert causes == {"budget": 0, "unknown": 3}
 
 
 def test_advisory_conflicts_are_reported_apart_from_handled_ones(run_dir: Path) -> None:
@@ -545,9 +563,9 @@ def _b2_25_run(tmp_path: Path) -> Path:
         _sided("o2", OTHER_CONCEPT_ID, "pleura", Side.BILATERAL, other_text="rib notch"),
     ]
     inconsistent.failures = [
-        _floor(18, "final", FailureCode.FORCED_TEMPLATE),
-        _floor(18, "final", FailureCode.TEMPLATE_CHECK_FAILED, "contradiction"),
+        _floor(18, "final", FailureCode.FINAL_CHECK_FAILED, "contradiction"),
     ]
+    inconsistent.report = _report(ReportSentence(text="A.", kind=SentenceKind.FINDING))
     consistent = bare_state("B")
     consistent.evidence = [
         # a bilateral merge of the two lungs: its sources are not written, so no conflict
@@ -565,11 +583,12 @@ def _b2_25_run(tmp_path: Path) -> Path:
         _entry("a", "AIR_LEAK", "lung_left", side=Side.LEFT),
     ]
     consistent.failures = [
-        _floor(18, "final", FailureCode.FORCED_TEMPLATE),
-        _floor(18, "final", FailureCode.TEMPLATE_CHECK_FAILED, "coverage, contradiction"),
+        _floor(18, "final", FailureCode.FINAL_CHECK_FAILED, "coverage, contradiction"),
     ]
-    untouched = bare_state("C")
+    consistent.report = _report(ReportSentence(text="B.", kind=SentenceKind.FINDING))
+    untouched = bare_state("C")  # the budget's forced template, passing its checks
     untouched.failures = [_floor(17, "generate", FailureCode.FORCED_TEMPLATE)]
+    untouched.report = _report(ReportSentence(text="C.", kind=SentenceKind.FINDING))
     path = tmp_path / "run"
     with JsonlTracer(path, manifest=manifest(), clock=counting_clock()) as tracer:
         for state in (inconsistent, consistent, untouched, bare_state("D")):
@@ -589,13 +608,14 @@ def test_cross_region_side_inconsistency_per_study_and_per_concept(tmp_path: Pat
     }
 
 
-def test_template_check_failed_rate_and_counts_by_check(tmp_path: Path) -> None:
-    """v0.7.1 §10.2 (CC-1): studies with a failing template check / studies with a forced
-    template; counts per check name, zeros included."""
+def test_final_check_failed_rate_and_counts_by_check(tmp_path: Path) -> None:
+    """Spec v0.7.3 §2.6 (`template_check_failed` renamed): studies with a failing code
+    check / studies with a report, which every report gets now; counts per check name,
+    zeros included. D has no report."""
     a = _group(_summarize(_b2_25_run(tmp_path)), "backbone")
 
-    assert _rate(a.template_check_failed) == (2, 3)
-    assert a.template_check_failed_by_check == {
+    assert _rate(a.final_check_failed) == (2, 3)
+    assert a.final_check_failed_by_check == {
         "coverage": 1,
         "traceability": 0,
         "contradiction": 2,
@@ -612,9 +632,10 @@ def test_new_measures_are_in_the_markdown_summary(tmp_path: Path) -> None:
     assert "| guidance-call rate | n/a | 0/0 |" in markdown
     assert "| cross-region side inconsistency | 0.250 | 1/4 |" in markdown
     assert "| side inconsistency: AIR_LEAK | 0.250 | 1/4 |" in markdown
-    assert "| template_check_failed (studies with a forced template) | 0.667 | 2/3 |" in markdown
-    assert "| template_check_failed: contradiction | 2 | |" in markdown
-    assert "| failures at final: forced_template | 2 | studies 2/4 |" in markdown
+    assert "| final_check_failed (studies with a report) | 0.667 | 2/3 |" in markdown
+    assert "| final_check_failed: contradiction | 2 | |" in markdown
+    assert "| failures at final: final_check_failed | 2 | studies 2/4 |" in markdown
+    assert "template_check_failed" not in markdown
 
 
 # ---------------------------------------------------------------------------

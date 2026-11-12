@@ -230,17 +230,17 @@ def test_the_text_llm_renders_the_role_s_request_and_sends_no_image(
     templates: TemplateSet, vocab: Vocabulary
 ) -> None:
     """I3: text models never see the image (§2, §4.2)."""
-    engine = FakeEngine(model(), ['{"sentences": []}'])
+    engine = FakeEngine(model(), ['{"flags": []}'])
     request = TextLLMRequest(
-        call_id="t1", role=TextLLMRole.REPORT_WRITER, template_id="report_writer_v1", decoding=ZERO
+        call_id="t1", role=TextLLMRole.VERIFIER, template_id="verifier:V1", decoding=ZERO
     )
 
     response = ModelTextLLM(engine, templates, vocab).generate(request)
 
-    assert engine.calls[0]["prompt"] == "WRITE []"
+    assert engine.calls[0]["prompt"] == "VERIFY"
     assert engine.calls[0]["system"] is None
     assert engine.calls[0]["images"] == []
-    assert response.parsed == {"sentences": []}
+    assert response.parsed == {"flags": []}
     assert response.meta.model_id == "Qwen/Qwen2.5-VL-7B-Instruct"  # the VLM in text mode
 
 
@@ -331,30 +331,29 @@ def _real(n: int) -> str:
     return f"{STUDY_HASH}:a1:c{n}:0"
 
 
-def test_the_writer_s_aliased_reply_round_trips_to_the_real_ids(
+def test_the_verifier_s_aliased_reply_round_trips_to_the_real_ids(
     templates: TemplateSet, vocab: Vocabulary
 ) -> None:
     """The prompt shows aliases only; the raw reply is logged as written; the parsed reply
     the executor reads carries the real entry IDs."""
-    from chestxpg.state import ReportSentence, SentenceKind
+    from chestxpg.enums import Assertion, Side
+    from tests.unit.executor.runners.conftest import entry
 
-    planned = [
-        ReportSentence(
-            text="There is air leak.", entry_ids=[_real(2), _real(1)], kind=SentenceKind.FINDING
-        ),
-        ReportSentence(text="No big heart.", entry_ids=[_real(3)], kind=SentenceKind.NEGATIVE),
+    evidence = [
+        entry(_real(n), "AIR_LEAK", Assertion.PRESENT_DEFINITE, "pleura", Side.RIGHT)
+        for n in (2, 1)
     ]
 
-    def echo(prompt: str, images: list[Any]) -> str:  # the sentences in the order given
-        shown = json.loads(prompt.removeprefix("WRITE "))
-        return json.dumps({"sentences": [item["sentence"] for item in shown]})
+    def echo(prompt: str, images: list[Any]) -> str:  # flags every entry, as shown
+        rows = [json.loads(line) for line in prompt.removeprefix("VERIFY ").splitlines()]
+        return json.dumps({"flags": [{"entry_ids": [r["entry_id"] for r in rows], "reason": "x"}]})
 
     engine = FakeEngine(model(), [echo])
     request = TextLLMRequest(
-        call_id="w",
-        role=TextLLMRole.REPORT_WRITER,
-        template_id="report_writer_v1",
-        planned_sentences=planned,
+        call_id="v",
+        role=TextLLMRole.VERIFIER,
+        template_id="verifier:V1",
+        evidence=evidence,
         decoding=ZERO,
     )
 
@@ -363,10 +362,7 @@ def test_the_writer_s_aliased_reply_round_trips_to_the_real_ids(
     assert STUDY_HASH not in engine.calls[0]["prompt"]
     assert '"e1"' in response.raw_output and STUDY_HASH not in response.raw_output
     assert response.parsed is not None
-    assert [s["entry_ids"] for s in response.parsed["sentences"]] == [
-        [_real(2), _real(1)],
-        [_real(3)],
-    ]
+    assert response.parsed["flags"][0]["entry_ids"] == [_real(2), _real(1)]
 
 
 def test_an_alias_the_prompt_did_not_show_is_left_unknown(

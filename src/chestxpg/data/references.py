@@ -34,6 +34,8 @@ class ManifestRow:
     study_hash: str
     subject_id: str
     study_id: str
+    dicom_id: str
+    image_path: str  # relative to the JPG directory (the P0 runner, decision 0018)
 
 
 @dataclass(frozen=True)
@@ -45,8 +47,8 @@ class ReferenceExport:
 
 def read_manifest(path: Path) -> list[ManifestRow]:
     """The studies of a split manifest, in manifest order. Strict: the columns `prepare`
-    writes, valid IDs and hashes, the documented report path, no repeated study. Errors name
-    the file and the line, never a value."""
+    writes, valid IDs and hashes, the documented report and image paths, no repeated study.
+    Errors name the file and the line, never a value."""
     name = path.name
     try:
         with path.open(encoding="utf-8", newline="") as handle:
@@ -85,8 +87,15 @@ def _row(values: list[str], name: str, line: int) -> ManifestRow:
             raise DataFileError(f"{where}: column {column!r} is not valid")
     if row["report_path"] != layout.report_path(row["subject_id"], row["study_id"]):
         raise DataFileError(f"{where}: column 'report_path' is not the documented layout")
+    image = layout.image_path(row["subject_id"], row["study_id"], row["dicom_id"])
+    if row["image_path"] != image:
+        raise DataFileError(f"{where}: column 'image_path' is not the documented layout")
     return ManifestRow(
-        study_hash=row["study_hash"], subject_id=row["subject_id"], study_id=row["study_id"]
+        study_hash=row["study_hash"],
+        subject_id=row["subject_id"],
+        study_id=row["study_id"],
+        dicom_id=row["dicom_id"],
+        image_path=row["image_path"],
     )
 
 

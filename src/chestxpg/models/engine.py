@@ -49,6 +49,18 @@ class Engine(Protocol):
         manifest; None for a text model."""
         ...
 
+    @property
+    def environment(self) -> dict[str, Any]:
+        """The machine and the software the model runs on, for the run manifest
+        (`models.environment.runtime_environment`; decision 0018)."""
+        ...
+
+    @property
+    def device_map(self) -> dict[str, str]:
+        """Where each part of the model was placed, device as torch names it (decision
+        0018)."""
+        ...
+
     def generate(
         self,
         prompt: str,

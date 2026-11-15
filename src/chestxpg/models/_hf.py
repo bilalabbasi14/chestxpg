@@ -31,6 +31,11 @@ import transformers
 
 from chestxpg.models.config import ModelConfig
 from chestxpg.models.engine import Generation, image_processor_record
+from chestxpg.models.environment import (
+    nvidia_smi_output,
+    plain_device_map,
+    runtime_environment,
+)
 from chestxpg.models.errors import BackendUnavailable
 
 _DTYPES = {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}
@@ -75,6 +80,14 @@ class TransformersEngine:
         self.implementation = (
             f"transformers {transformers.__version__} ({type(self._model).__name__}); "
             f"torch {torch.__version__}"
+        )
+        # decision 0018: the machine, the software and the model's placement
+        placed = getattr(self._model, "hf_device_map", None) or {"": self.device}
+        self.device_map = plain_device_map(placed)
+        self.environment = runtime_environment(
+            _gpus(),
+            cuda=torch.version.cuda,
+            nvidia_smi=nvidia_smi_output() if torch.cuda.is_available() else None,
         )
 
     def generate(
@@ -146,3 +159,16 @@ class TransformersEngine:
         return int(
             sum(torch.cuda.max_memory_allocated(i) for i in range(torch.cuda.device_count()))
         )
+
+
+def _gpus() -> list[dict[str, Any]]:
+    """Each visible GPU's name and memory (GiB, one decimal), as torch reports them."""
+    if not torch.cuda.is_available():
+        return []
+    return [
+        {
+            "name": torch.cuda.get_device_name(i),
+            "memory_gib": round(torch.cuda.get_device_properties(i).total_memory / 2**30, 1),
+        }
+        for i in range(torch.cuda.device_count())
+    ]

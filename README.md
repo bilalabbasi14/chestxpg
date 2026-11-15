@@ -251,6 +251,24 @@ export (`export_reports.py`) refuse them unless given `--allow-smoke`, and the r
 lists them without measures. Real-model tests: `uv run pytest --gpu
 tests/integration/test_real_models.py` with `CHESTXPG_MODELS_CONFIG` set.
 
+**P0** on the studies of a split manifest (decision 0018). It uses the same key as
+`prepare_data.py`, and the data directories come from the arguments or `CHESTXPG_MANIFEST_DIR`
+and `CHESTXPG_JPG_DIR`:
+
+```sh
+UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/run_pilot.py \
+    --manifest-dir <dir> --jpg-dir <dir> --config <models.yaml> --out <dir outside the repo> \
+    --max-calls 30 --limit 50
+# the determinism check: rerun 20 of them and compare
+UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/run_pilot.py ... \
+    --determinism <out>/pilot-D-<stamp> --limit 20
+```
+
+It runs arm A and the seed graph (arm D) with the draft template set and an integer call cap of
+at least 30, on PILOT (default) or POOL. It refuses CONFIRM and TEST, because the graph and
+the templates are not frozen. It prints counts only, and the run manifest records the GPUs,
+the driver and CUDA versions, the package versions and each model's device map.
+
 ## Reviewer API
 
 A read-only JSON API for the reviewer web app (decision 0013), under `/api/v1`: the graph
@@ -360,3 +378,4 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
 | [0015](docs/decisions/0015-evaluators-m1.md) | M1 evaluators, model adapters and pins, report and reference exports, per-arm scoring |
 | [0016](docs/decisions/0016-model-backends-and-arm-a.md) | Real VLM and text-model backends, the separate models environment, arm A and its records, the smoke test |
 | [0017](docs/decisions/0017-prompt-template-library.md) | Prompt template library v0.1 (draft): the template-set format, the placeholder mapping, the disagreements settled |
+| [0018](docs/decisions/0018-p0-runner-and-run-environment.md) | The P0 runner (`run_pilot.py`, its determinism check) and the run environment in the manifest |

@@ -10,6 +10,7 @@ an image is loaded.
 """
 
 import hashlib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -53,6 +54,18 @@ class ImageStore:
                 paths.setdefault(hashlib.sha256(path.read_bytes()).hexdigest(), path)
         if not paths:
             raise ModelConfigError("the image folder holds no images (.png, .jpg, .jpeg)")
+        return cls(paths)
+
+    @classmethod
+    def from_files(cls, files: Iterable[Path]) -> "ImageStore":
+        """Exactly the given image files, by the hash of their bytes: for a dataset tree too
+        large to read whole, where a run gives its studies' files (decision 0018). Raises
+        `ModelConfigError` for no files, and `OSError` for a file that cannot be read."""
+        paths: dict[str, Path] = {}
+        for path in files:
+            paths.setdefault(hashlib.sha256(path.read_bytes()).hexdigest(), path)
+        if not paths:
+            raise ModelConfigError("no images given")
         return cls(paths)
 
     def refs(self) -> list[str]:

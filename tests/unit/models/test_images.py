@@ -45,6 +45,24 @@ def test_an_unknown_image_ref_is_an_error(tmp_path: Path) -> None:
         ImageStore.from_directory(tmp_path).path("0" * 64)
 
 
+def test_a_store_of_given_files_knows_only_them(tmp_path: Path) -> None:
+    """For a dataset tree too large to read whole: the P0 runner gives the selected
+    studies' files (decision 0018)."""
+    a, b, other = tmp_path / "a.jpg", tmp_path / "b.jpg", tmp_path / "other.jpg"
+    for path, content in ((a, b"image a"), (b, b"image b"), (other, b"not given")):
+        path.write_bytes(content)
+
+    store = ImageStore.from_files([a, b, a])
+
+    assert store.refs() == sorted(hashlib.sha256(c).hexdigest() for c in (b"image a", b"image b"))
+    assert store.path(hashlib.sha256(b"image a").hexdigest()) == a
+
+
+def test_a_store_of_no_files_is_refused() -> None:
+    with pytest.raises(ModelConfigError, match="no images"):
+        ImageStore.from_files([])
+
+
 def test_a_folder_without_images_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ModelConfigError, match="no images"):
         ImageStore.from_directory(tmp_path)

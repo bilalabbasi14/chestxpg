@@ -120,6 +120,19 @@ def test_the_vlm_runs_its_family_s_pil_image_processor(backends: Any) -> None:
     assert json.loads(json.dumps(record)) == record
 
 
+def test_the_manifest_records_the_machine_and_the_software(backends: Any) -> None:
+    """Decision 0018: the real engine fills in what the fake one stands in for."""
+    config = backends.manifest_config()
+    environment = config["environment"]
+
+    assert all(environment["packages"][name] for name in ("torch", "transformers", "accelerate"))
+    assert environment["gpu_count"] == len(environment["gpus"])
+    assert set(environment["cuda"]) == {"torch_build", "driver", "driver_cuda"}
+    assert config["models"]["vlm"]["device_map"]
+    assert all(isinstance(v, str) for v in config["models"]["vlm"]["device_map"].values())
+    assert json.loads(json.dumps(config)) == config
+
+
 def test_peak_gpu_memory_is_reported_on_a_gpu(backends: Any) -> None:
     torch = pytest.importorskip("torch")
     if not torch.cuda.is_available():

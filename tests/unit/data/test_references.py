@@ -51,6 +51,21 @@ def test_the_manifest_is_read_with_its_hashes_and_ids(prepared: tuple[DataDirs, 
     ]
 
 
+def test_the_manifest_gives_each_study_s_image(prepared: tuple[DataDirs, Path]) -> None:
+    """The P0 runner (decision 0018) reads the image path relative to the JPG directory."""
+    _, out = prepared
+    manifest = out / "manifest_pilot.csv"
+
+    rows = read_manifest(manifest)
+
+    assert [(r.dicom_id, r.image_path) for r in rows] == [
+        (r["dicom_id"], r["image_path"]) for r in _rows(manifest)
+    ]
+    for r in rows:
+        expected = f"files/p{r.subject_id[:2]}/p{r.subject_id}/s{r.study_id}/{r.dicom_id}.jpg"
+        assert r.image_path == expected
+
+
 def test_each_study_s_findings_are_exported_by_hash(
     prepared: tuple[DataDirs, Path], tmp_path: Path
 ) -> None:
@@ -171,6 +186,7 @@ GOOD = [
         (MANIFEST_COLUMNS, [[*GOOD[:1], "ab", *GOOD[2:]]], "study_hash"),
         (MANIFEST_COLUMNS, [[*GOOD[:2], "9x", *GOOD[3:]]], "subject_id"),
         (MANIFEST_COLUMNS, [[*GOOD[:6], "files/elsewhere.txt", *GOOD[7:]]], "report_path"),
+        (MANIFEST_COLUMNS, [[*GOOD[:5], "files/elsewhere.jpg", *GOOD[6:]]], "image_path"),
     ],
 )
 def test_a_malformed_manifest_is_refused_by_line(

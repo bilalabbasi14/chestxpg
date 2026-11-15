@@ -122,6 +122,23 @@ def test_the_manifest_config_records_each_role_the_templates_and_the_classifier(
     assert config["classifier"] == "none (placeholder: no second-read classifier is built)"
 
 
+def test_the_manifest_config_records_the_environment_and_each_model_s_placement(
+    tmp_path: Path, images: ImageStore
+) -> None:
+    """Decision 0018: GPUs, driver and CUDA, package versions; per role its dtype (already
+    recorded) and its device map."""
+    backends, _ = _build(_config(final_check="text"), tmp_path, images, gpu=True)
+
+    config = backends.manifest_config()
+
+    assert config["environment"] == backends.vlm.engine.environment
+    assert config["environment"]["gpu_count"] == 1
+    assert config["models"]["vlm"]["device_map"] == {"": "cuda:0"}
+    for role in TextRole:
+        assert config["models"][role.value]["device_map"] == backends.engine_for(role).device_map
+        assert "dtype" in config["models"][role.value]
+
+
 def test_the_placeholder_classifier_gives_no_probabilities(
     tmp_path: Path, images: ImageStore
 ) -> None:

@@ -26,6 +26,16 @@ class FakeEngine:
             if model.is_vision
             else None
         )
+        # what a real engine records of the machine and the model's placement (decision 0018)
+        gpus = [{"name": "Fake GPU", "memory_gib": 1.0}] if gpu else []
+        self.environment: dict[str, Any] = {
+            "python": "3.11.0",
+            "packages": {"torch": None, "transformers": None, "accelerate": None},
+            "cuda": {"torch_build": None, "driver": None, "driver_cuda": None},
+            "gpus": gpus,
+            "gpu_count": len(gpus),
+        }
+        self.device_map: dict[str, str] = {"": self.device}
         self._replies = list(replies)
         self._gpu = gpu
         self.calls: list[dict[str, Any]] = []

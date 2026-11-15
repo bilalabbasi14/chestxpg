@@ -1,0 +1,389 @@
+"""scripts/run_pilot.py (decision 0018): arm A and the seed graph (arm D) on the first N
+studies of a split manifest, with the draft template set, the keyed study hashes and an integer
+call cap; run logs outside the repository; counts only on screen. Its --determinism mode reruns
+studies of an earlier arm-D run and prints only the share whose report, evidence and calls are
+identical (spec v0.7 §6 step 3).
+
+Synthetic data only: the M0 pipeline's synthetic MIMIC-CXR fixture, with made-up bytes for the
+images, a made-up key and scripted backends. No real data and no model."""
+
+import hashlib
+import importlib.util
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from chestxpg.arms import load_single_pass_run
+from chestxpg.data import pipeline
+from chestxpg.data.hashing import file_sha256
+from chestxpg.data.references import read_manifest
+from chestxpg.enums import Arm, Split
+from chestxpg.graph.io import graph_sha256
+from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
+from chestxpg.models import TextRole
+from chestxpg.tracing import load_run
+from chestxpg.vocab import load_vocabulary
+from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
+from tests.fakes.mimic import install_fixture
+from tests.fakes.smoke import ScriptedSmokeBackends
+from tests.unit.tracing.conftest import counting_clock
+
+pytestmark = pytest.mark.integrity
+
+VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
+KEY = "synthetic-runner-key-not-a-real-one"
+SEED = GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR).get("seed-v0-draft")
+CARDIOMEGALY = {
+    "findings": [
+        {
+            "region": "heart",
+            "concept": "CARDIOMEGALY",
+            "assertion": "present_definite",
+            "side": "n/a",
+            "zone": "n/a",
+            "severity": "n/a",
+        }
+    ],
+    "yes_no": [{"region": "heart", "concept": "CARDIOMEGALY", "answer": "present_definite"}],
+}
+
+
+def _script() -> Any:
+    spec = importlib.util.spec_from_file_location(
+        "run_pilot", REPO_ROOT / "scripts" / "run_pilot.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class OneImageDiffers(ScriptedSmokeBackends):
+    """The scripted backends, except that one image's heart read finds cardiomegaly."""
+
+    def __init__(self, image_ref: str) -> None:
+        super().__init__(VOCAB)
+        (normal,) = self.vlm.scripts["assess_region:heart"]
+        self.vlm.scripts["assess_region:heart"] = [
+            lambda request: CARDIOMEGALY if request.image_ref == image_ref else normal
+        ]
+
+
+class Data:
+    """A synthetic MIMIC-CXR layout with its manifests, image files and a model config."""
+
+    def __init__(self, tmp: Path) -> None:
+        self.tmp = tmp
+        dirs = install_fixture(tmp / "data")
+        self.jpg = dirs.jpg
+        self.manifests = tmp / "manifests"
+        pipeline.prepare(
+            dirs.jpg,
+            dirs.reports,
+            self.manifests,
+            VOCAB,
+            seed=7,
+            hash_key=KEY.encode(),
+            pilot_size=2,
+            confirm_size=2,
+        )
+        for manifest in self.manifests.glob("manifest_*.csv"):
+            for row in read_manifest(manifest):
+                image = self.jpg / row.image_path
+                image.parent.mkdir(parents=True, exist_ok=True)
+                image.write_bytes(f"synthetic image of {row.study_hash}".encode())
+        self.pilot = read_manifest(self.manifests / "manifest_pilot.csv")
+        self.config = tmp / "models.yaml"
+        vlm = {"family": "qwen2.5-vl", "model_id": "Qwen/Qwen2.5-VL-7B-Instruct"}
+        roles = {role.value: "vlm" for role in TextRole}
+        self.config.write_text(
+            yaml.safe_dump({"vlm": {**vlm, "revision": "f" * 40}, "roles": roles}),
+            encoding="utf-8",
+        )
+        self.out = tmp / "runs"
+        self.factory: Any = lambda *_: ScriptedSmokeBackends(VOCAB)
+        self.clock = counting_clock()  # distinct run-directory stamps
+
+    def image_ref(self, n: int) -> str:
+        return file_sha256(self.jpg / self.pilot[n].image_path)
+
+    def args(self, *extra: str, cap: str = "30", data: bool = True) -> list[str]:
+        paths = ["--manifest-dir", str(self.manifests), "--jpg-dir", str(self.jpg)] if data else []
+        return [
+            *paths,
+            "--config",
+            str(self.config),
+            "--out",
+            str(self.out),
+            "--max-calls",
+            cap,
+            *extra,
+        ]
+
+    def main(self, args: list[str]) -> int:
+        script = _script()
+        script.REPO_ROOT = self.tmp / "repo"
+        script.BACKEND_FACTORY = self.factory
+        script.CLOCK = self.clock
+        code: int = script.main(args)
+        return code
+
+    def runs(self, prefix: str) -> list[Path]:
+        return sorted(p for p in self.out.iterdir() if p.name.startswith(prefix))
+
+
+@pytest.fixture
+def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Data:
+    monkeypatch.setenv("CHESTXPG_HASH_KEY", KEY)
+    for variable in ("CHESTXPG_MANIFEST_DIR", "CHESTXPG_JPG_DIR"):
+        monkeypatch.delenv(variable, raising=False)
+    return Data(tmp_path)
+
+
+# ---------------------------------------------------------------------------
+# a run
+# ---------------------------------------------------------------------------
+
+
+def test_both_arms_run_on_the_first_n_pilot_studies(data: Data) -> None:
+    assert data.main(data.args("--limit", "1")) == 0
+
+    (graph_dir,) = data.runs("pilot-D-")
+    (single_dir,) = data.runs("pilot-A-")
+    graph, single = load_run(graph_dir), load_single_pass_run(single_dir)
+    first = data.pilot[0].study_hash
+    assert [s.study_hash for s in graph.studies] == [first]
+    assert [s.study_hash for s in single.studies] == [first]
+    assert graph.studies[0].final_state.image_ref == data.image_ref(0)
+    assert graph.manifest.split is single.manifest.split is Split.PILOT
+    assert (graph.manifest.arm, single.manifest.arm) == (Arm.D, Arm.A)
+
+
+def test_the_manifest_records_the_cap_the_data_and_the_code(data: Data) -> None:
+    data.main(data.args("--arms", "D", cap="31"))
+
+    (graph_dir,) = data.runs("pilot-D-")
+    manifest = load_run(graph_dir).manifest
+    capped = SEED.model_copy(update={"budget": SEED.budget.model_copy(update={"max_calls": 31})})
+    assert manifest.graph_sha256 == graph_sha256(capped)
+    assert manifest.config["max_calls"] == 31
+    assert manifest.config["data"] == {
+        "manifest": "manifest_pilot.csv",
+        "manifest_sha256": file_sha256(data.manifests / "manifest_pilot.csv"),
+        "studies": 2,
+        "study_hash": "hmac-sha256",
+    }
+    assert manifest.config["models"] == ScriptedSmokeBackends(VOCAB).manifest_config()["models"]
+    assert manifest.code_version
+
+
+def test_the_script_prints_counts_only(data: Data, capsys: pytest.CaptureFixture[str]) -> None:
+    data.main(data.args())
+
+    out = capsys.readouterr().out
+    assert "arm D (seed graph): studies 2" in out
+    assert "arm A (single pass): studies 2" in out
+    for row in data.pilot:
+        for value in (row.study_hash, row.subject_id, row.study_id, row.dicom_id):
+            assert value not in out
+    assert str(data.tmp) not in out
+    assert "No cardiomegaly" not in out  # no report sentence
+
+
+def test_pool_studies_may_be_run(data: Data) -> None:
+    assert data.main(data.args("--split", "POOL", "--limit", "1", "--arms", "D")) == 0
+    (graph_dir,) = data.runs("pool-D-")
+    assert load_run(graph_dir).manifest.split is Split.POOL
+
+
+def test_the_data_paths_may_come_from_the_environment(
+    data: Data, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CHESTXPG_MANIFEST_DIR", str(data.manifests))
+    monkeypatch.setenv("CHESTXPG_JPG_DIR", str(data.jpg))
+
+    assert data.main(data.args("--limit", "1", "--arms", "A", data=False)) == 0
+
+
+# ---------------------------------------------------------------------------
+# refusals
+# ---------------------------------------------------------------------------
+
+
+def _refused(data: Data, capsys: pytest.CaptureFixture[str], args: list[str]) -> str:
+    assert data.main(args) == 2
+    assert not data.out.exists() or not any(data.out.iterdir())
+    err = capsys.readouterr().err
+    assert str(data.tmp) not in err
+    return err
+
+
+def test_the_cap_is_required(data: Data) -> None:
+    args = data.args()
+    del args[args.index("--max-calls") : args.index("--max-calls") + 2]
+
+    with pytest.raises(SystemExit):
+        data.main(args)
+
+
+def test_a_cap_below_the_seed_s_worst_case_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert "30" in _refused(data, capsys, data.args(cap="29"))
+
+
+def test_a_log_directory_inside_the_repository_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = data.args()
+    args[args.index("--out") + 1] = str(data.tmp / "repo" / "runs" / "p0")
+
+    assert "outside" in _refused(data, capsys, args)
+
+
+@pytest.mark.parametrize("split", ["CONFIRM", "TEST"])
+def test_confirm_and_test_are_refused(
+    data: Data, capsys: pytest.CaptureFixture[str], split: str
+) -> None:
+    """Spec v0.7 §6 step 1: never a non-frozen graph on CONFIRM or TEST; the seed and the
+    template set are drafts."""
+    assert "frozen" in _refused(data, capsys, data.args("--split", split))
+
+
+def test_without_data_paths_it_names_the_variables(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    err = _refused(data, capsys, data.args(data=False))
+
+    assert "CHESTXPG_MANIFEST_DIR" in err
+
+
+@pytest.mark.parametrize("key", [None, "chestxpg-test-key-not-secret"])
+def test_without_a_real_key_it_stops(
+    data: Data, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, key: str | None
+) -> None:
+    if key is None:
+        monkeypatch.delenv("CHESTXPG_HASH_KEY")
+    else:
+        monkeypatch.setenv("CHESTXPG_HASH_KEY", key)
+
+    _refused(data, capsys, data.args())
+
+
+def test_a_hash_the_key_does_not_give_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CHESTXPG_HASH_KEY", "another-synthetic-key")
+
+    assert "key" in _refused(data, capsys, data.args())
+
+
+def test_a_missing_image_is_refused_without_its_path(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (data.jpg / data.pilot[1].image_path).unlink()
+
+    err = _refused(data, capsys, data.args())
+    assert "image" in err and data.pilot[1].dicom_id not in err
+
+
+def test_the_placeholder_template_set_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    placeholder = REPO_ROOT / "config" / "templates" / "smoke_placeholder.yaml"
+
+    assert "placeholder" in _refused(data, capsys, data.args("--templates", str(placeholder)))
+
+
+# ---------------------------------------------------------------------------
+# --determinism (spec v0.7 §6 step 3)
+# ---------------------------------------------------------------------------
+
+
+def _earlier(data: Data, *extra: str) -> Path:
+    assert data.main(data.args("--arms", "D", *extra)) == 0
+    (graph_dir,) = data.runs("pilot-D-")
+    return graph_dir
+
+
+def test_a_rerun_of_the_same_studies_prints_only_the_identical_share(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    earlier = _earlier(data)
+    capsys.readouterr()
+
+    assert data.main(data.args("--determinism", str(earlier))) == 0
+
+    assert capsys.readouterr().out.splitlines() == ["determinism: 2 of 2 studies identical (1.000)"]
+    (rerun,) = data.runs("pilot-D-determinism-")
+    assert [s.study_hash for s in load_run(rerun).studies] == [r.study_hash for r in data.pilot]
+
+
+def test_a_study_whose_outputs_differ_is_not_counted(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    earlier = _earlier(data)
+    capsys.readouterr()
+    second = data.image_ref(1)
+    data.factory = lambda *_: OneImageDiffers(second)
+
+    assert data.main(data.args("--determinism", str(earlier))) == 0
+
+    assert capsys.readouterr().out.splitlines() == ["determinism: 1 of 2 studies identical (0.500)"]
+
+
+def test_a_given_list_of_studies_is_rerun(data: Data, capsys: pytest.CaptureFixture[str]) -> None:
+    earlier = _earlier(data)
+    capsys.readouterr()
+    studies = data.tmp / "studies.txt"
+    studies.write_text(data.pilot[1].study_hash + "\n", encoding="utf-8")
+
+    assert data.main(data.args("--determinism", str(earlier), "--studies", str(studies))) == 0
+
+    assert capsys.readouterr().out.splitlines() == ["determinism: 1 of 1 studies identical (1.000)"]
+    (rerun,) = data.runs("pilot-D-determinism-")
+    assert [s.study_hash for s in load_run(rerun).studies] == [data.pilot[1].study_hash]
+
+
+def test_a_study_not_in_the_earlier_run_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    earlier = _earlier(data, "--limit", "1")
+    studies = data.tmp / "studies.txt"
+    studies.write_text(data.pilot[1].study_hash + "\n", encoding="utf-8")
+    capsys.readouterr()
+
+    assert data.main(data.args("--determinism", str(earlier), "--studies", str(studies))) == 2
+    assert "earlier run" in capsys.readouterr().err
+
+
+def test_a_rerun_with_another_setup_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    earlier = _earlier(data)
+    capsys.readouterr()
+
+    assert data.main(data.args("--determinism", str(earlier), cap="31")) == 2
+    assert "setup" in capsys.readouterr().err
+    assert data.runs("pilot-D-determinism-") == []
+
+
+def test_the_determinism_check_runs_arm_d_only(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    earlier = _earlier(data)
+    capsys.readouterr()
+
+    assert data.main(data.args("--determinism", str(earlier), "--arms", "A")) == 2
+    assert "arm D" in capsys.readouterr().err
+
+
+def test_the_image_refs_are_the_files_hashes(data: Data) -> None:
+    assert (
+        data.image_ref(0)
+        == hashlib.sha256((data.jpg / data.pilot[0].image_path).read_bytes()).hexdigest()
+    )

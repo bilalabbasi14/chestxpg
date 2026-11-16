@@ -47,7 +47,6 @@ from chestxpg.vocab import load_vocabulary
 from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
 from tests.fakes.runs import demo
 
-PENDING = "there is no diagnose_run script yet"
 MARK = "zzmk"
 RUN_ID = f"{MARK}run"
 STUDIES = ("a" * 64, "b" * 64)
@@ -261,7 +260,6 @@ def report(run_dir: Path) -> Iterator[dict[str, Any]]:
 # -- nothing but closed-set values is printed ---------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 @pytest.mark.parametrize("form", [(), ("--json",)], ids=["text", "json"])
 def test_no_free_text_id_or_path_reaches_the_output(
     run_dir: Path, capsys: pytest.CaptureFixture[str], form: tuple[str, ...]
@@ -284,7 +282,6 @@ def test_the_logs_do_hold_every_marker_the_output_leaves_out(run_dir: Path) -> N
         assert f"{MARK}{marker}" in logs or f"{MARK}-{marker}" in logs, marker
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 @pytest.mark.parametrize("form", [(), ("--json",)], ids=["text", "json"])
 def test_errors_name_no_path(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], form: tuple[str, ...]
@@ -296,7 +293,6 @@ def test_errors_name_no_path(
     assert "run" in output and MARK not in output and str(tmp_path) not in output
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_a_vocabulary_that_is_not_the_run_s_is_refused(
     run_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -318,7 +314,6 @@ def _failures(report: dict[str, Any], level: str, node: str) -> dict[tuple[str, 
     }
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_failed_calls_are_counted_by_reason_and_template(report: dict[str, Any]) -> None:
     rows = {
         (row["template"], row["reason"], row["field"]): row["count"]
@@ -332,7 +327,6 @@ def test_failed_calls_are_counted_by_reason_and_template(report: dict[str, Any])
     assert rows[("assess_region:pleura:strict", "refusal", None)] == 1
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_dropped_items_are_counted_by_reason_and_field(report: dict[str, Any]) -> None:
     assert _failures(report, "item", "assess_lung_right") == {
         ("concept_unmapped", "concept"): 1,
@@ -344,7 +338,6 @@ def test_dropped_items_are_counted_by_reason_and_field(report: dict[str, Any]) -
     }
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_enum_fields_are_counted_per_node_and_concept(report: dict[str, Any]) -> None:
     rows = {
         (row["node"], row["concept"], row["field"], row["value"]): row["count"]
@@ -358,7 +351,6 @@ def test_enum_fields_are_counted_per_node_and_concept(report: dict[str, Any]) ->
     assert rows[("zoom_consolidation_right", "CONSOLIDATION", "assertion", "present_definite")] == 1
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_decisions_count_actions_guidance_and_unlisted_values(report: dict[str, Any]) -> None:
     rows = {row["node"]: row for row in report["decisions"]}
     lung = rows["decide_lung_right"]
@@ -372,14 +364,12 @@ def test_decisions_count_actions_guidance_and_unlisted_values(report: dict[str, 
     assert "(not admissible)" in rows[first]["chosen"]
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_unknown_node_and_unlisted_template_are_named_as_such(report: dict[str, Any]) -> None:
     keys = {(row["node"], row["template"]) for row in report["calls"]}
 
     assert ("(unknown node)", "(unlisted template)") in keys
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_other_rate_unmapped_and_final_check_failures(report: dict[str, Any]) -> None:
     assert report["other"]["other"] >= 1 and report["other"]["entries"] >= report["other"]["other"]
     assert report["concept_unmapped"]["assess_lung_right"] == 1
@@ -387,10 +377,9 @@ def test_other_rate_unmapped_and_final_check_failures(report: dict[str, Any]) ->
     assert report["final_check_failed"]["studies"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_timing_and_call_counts(report: dict[str, Any]) -> None:
     run = report["run"]
-    assert (run["studies"], run["arm"], run["split"]) == (2, "D", "pilot")
+    assert (run["studies"], run["arm"], run["split"]) == (2, "D", "PILOT")
     assert run["calls"] == sum(row["calls"] for row in report["calls"])
     heart = next(r for r in report["calls"] if r["template"] == "assess_region:heart")
     assert heart["status"]["parse_fail"] == 1 and heart["status"]["ok"] == 1

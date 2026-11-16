@@ -10,8 +10,6 @@ import pytest
 from chestxpg.enums import Assertion, Outcome, Side
 from chestxpg.vocab import Vocabulary
 
-PENDING = "replies cannot be replayed yet"
-
 
 def f(concept: str, **changes: Any) -> dict[str, Any]:
     item = {
@@ -37,7 +35,6 @@ def _issues(replayed: Any) -> list[tuple[str, str | None]]:
     return [(i.kind.value, i.field) for i in replayed.issues]
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_a_valid_item_is_an_answer_with_no_issue(vocab: Vocabulary) -> None:
     replayed = _replay(vocab, {"findings": [f("LUNG_SPOT")], "yes_no": []})
 
@@ -50,7 +47,6 @@ def test_a_valid_item_is_an_answer_with_no_issue(vocab: Vocabulary) -> None:
     )
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 @pytest.mark.parametrize(
     ("item", "issue"),
     [
@@ -73,7 +69,6 @@ def test_a_dropped_item_names_its_reason_and_schema_field(
     assert _issues(replayed) == [issue]
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 @pytest.mark.parametrize(
     ("raw", "parsed", "status", "issue"),
     [
@@ -105,7 +100,6 @@ def test_a_failed_call_names_its_reason(
     assert replayed.answers == [] and replayed.issues == []
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_a_yes_no_answer_is_replayed_too(vocab: Vocabulary) -> None:
     parsed = {
         "findings": [],
@@ -120,7 +114,6 @@ def test_a_yes_no_answer_is_replayed_too(vocab: Vocabulary) -> None:
     )
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 @pytest.mark.parametrize(
     ("template", "expected"),
     [
@@ -145,7 +138,6 @@ def test_the_region_template_names_its_covers_and_crop(
     assert region_template(vocab, template) == expected
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 @pytest.mark.parametrize(
     ("raw", "parsed", "status", "issue"),
     [

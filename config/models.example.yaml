@@ -36,6 +36,20 @@ vlm:
 #     revision: <40-hex commit>
 #     device: cuda:0
 
+# The second-read classifier (decision 0019): TorchXRayVision 1.5.7, DenseNet weights trained on
+# NIH, PadChest, CheXpert, MIMIC-CXR, Google, Open-i and RSNA (Apache-2.0 code; the weights' terms
+# are not stated). Download the file once into weights_dir:
+#   https://github.com/mlmed/torchxrayvision/releases/download/v1/<weights_file>
+# The backend loads it only if its SHA-256 is weights_sha256 (the file served on 2026-11-17),
+# because loading it runs code from the file, and never lets the library download.
+classifier:
+  library: torchxrayvision
+  weights: densenet121-res224-all
+  weights_file: nih-pc-chex-mimic_ch-google-openi-kaggle-densenet121-d121-tw-lr001-rot45-tr15-sc15-seed0-best.pt
+  weights_sha256: 56524913dd16a906422e8d8b66a7a5c46be1d82eb7ac012d8103776f1aa68899
+  weights_dir: /models/torchxrayvision
+  device: cuda:0
+
 # Every text role names its model: `vlm` (the VLM in text mode, spec §12.1) or a key of
 # text_models. Each role is recorded separately in the run manifest. No model writes the
 # report: it is rendered in code (spec v0.7.3 W-1).

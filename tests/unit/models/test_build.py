@@ -181,8 +181,6 @@ def test_the_backends_render_with_the_vocabulary_they_are_given(
 
 # -- the second-read classifier (decision 0019) -------------------------------------------------
 
-CLASSIFIER_PENDING = "the classifier backend is not built yet"
-
 
 class _FakeClassifierModel:
     labels = ("Cardiomegaly", "Effusion")
@@ -224,16 +222,16 @@ def _build_classifier(tmp_path: Path, images: ImageStore, table: Any = None) -> 
     return backends, loaded
 
 
-@pytest.mark.xfail(strict=True, reason=CLASSIFIER_PENDING)
 def test_a_configured_classifier_is_built_and_recorded_without_its_folder(
     tmp_path: Path, images: ImageStore
 ) -> None:
     backends, loaded = _build_classifier(tmp_path, images)
     (ref,) = images.refs()
+    classifier = backends.executor_backends().classifier
+    assert classifier is backends.classifier and classifier.load_image == images.load
+    classifier.load_image = lambda ref, crop: "the image"  # no Pillow in this environment
 
-    response = backends.executor_backends().classifier.predict(
-        ClassifierRequest(call_id="c", image_ref=ref)
-    )
+    response = classifier.predict(ClassifierRequest(call_id="c", image_ref=ref))
     assert response.probabilities == {"Cardiomegaly": 0.9, "Effusion": 0.1}
     assert len(loaded) == 1
     recorded = backends.manifest_config()["classifier"]
@@ -243,7 +241,6 @@ def test_a_configured_classifier_is_built_and_recorded_without_its_folder(
     assert str(tmp_path) not in repr(recorded)
 
 
-@pytest.mark.xfail(strict=True, reason=CLASSIFIER_PENDING)
 def test_a_table_label_the_weights_do_not_output_is_refused(
     tmp_path: Path, images: ImageStore
 ) -> None:

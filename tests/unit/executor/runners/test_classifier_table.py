@@ -69,15 +69,6 @@ def test_unreadable_table_is_a_table_error(tmp_path: Path, vocab: Vocabulary) ->
         load_classifier_table(tmp_path / "missing.yaml", vocab)
 
 
-@pytest.mark.integrity
-def test_committed_draft_table_is_cardiomegaly_only() -> None:
-    table = load_classifier_table(TABLE, load_vocabulary(SPEC_VOCAB_PATH))
-
-    assert table == {"Cardiomegaly": ClassifierLabel(concept="CARDIOMEGALY", threshold=0.5)}
-    assert "DRAFT(spec§20#39)" in TABLE.read_text(encoding="utf-8")
-
-
-@pytest.mark.xfail(strict=True, reason="two labels may still map to one concept")
 def test_two_labels_for_one_concept_are_refused(tmp_path: Path, vocab: Vocabulary) -> None:
     """The runner keeps one verdict per concept, so a second label would silently replace
     the first (decision 0019)."""
@@ -101,7 +92,6 @@ XRV_ALL_LABELS = frozenset(
 
 
 @pytest.mark.integrity
-@pytest.mark.xfail(strict=True, reason="the table is still the one-row draft")
 def test_committed_table_maps_every_active_concept_the_weights_cover() -> None:
     """Decision 0019: one label per covered active concept, each at the placeholder 0.5.
     SUPPORT_DEVICE has no output in these weights."""

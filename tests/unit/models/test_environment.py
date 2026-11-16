@@ -1,12 +1,10 @@
 """What the run manifest records of the machine and the software a model ran on (decision
-0018): the GPUs, the driver and CUDA versions, the torch, transformers and accelerate versions,
-and where each part of the model was placed. The values are given here: the core install has
-no torch and CI no GPU."""
+0018): the GPUs, the driver and CUDA versions, the torch, transformers, accelerate and
+torchxrayvision versions, and where each part of the model was placed. The values are given
+here: the core install has no torch and CI no GPU."""
 
 import platform
 from importlib.metadata import PackageNotFoundError
-
-import pytest
 
 from chestxpg.models.environment import (
     RUNTIME_PACKAGES,
@@ -24,7 +22,12 @@ NVIDIA_SMI = """Sat Nov 15 20:00:00 2026
 | GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
 |   0  Tesla T4                       Off |   00000000:00:04.0 Off |                    0 |
 """
-VERSIONS = {"torch": "2.9.1+cu128", "transformers": "4.57.6", "accelerate": "1.12.0"}
+VERSIONS = {
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.6",
+    "accelerate": "1.12.0",
+    "torchxrayvision": "1.5.7",
+}
 
 
 def lookup(name: str) -> str:
@@ -56,11 +59,12 @@ def test_package_versions_name_each_package_or_none() -> None:
             raise PackageNotFoundError(name)
         return lookup(name)
 
-    assert RUNTIME_PACKAGES == ("torch", "transformers", "accelerate")
+    assert RUNTIME_PACKAGES == ("torch", "transformers", "accelerate", "torchxrayvision")
     assert package_versions(RUNTIME_PACKAGES, partial) == {
         "torch": "2.9.1+cu128",
         "transformers": "4.57.6",
         "accelerate": None,
+        "torchxrayvision": "1.5.7",
     }
 
 
@@ -90,6 +94,5 @@ def test_the_runtime_environment_has_every_field() -> None:
     }
 
 
-@pytest.mark.xfail(strict=True, reason="the classifier backend is not built yet")
 def test_the_classifier_library_version_is_recorded() -> None:
     assert "torchxrayvision" in RUNTIME_PACKAGES

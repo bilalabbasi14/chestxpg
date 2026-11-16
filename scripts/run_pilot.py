@@ -114,9 +114,19 @@ ARMS = ("D", "A")
 HASH_SCHEME = "hmac-sha256"
 # The model fields a determinism rerun must share with the earlier run.
 SETUP_MODEL_FIELDS = ("family", "model_id", "revision", "dtype", "quantisation", "max_new_tokens")
+
+
 # Built from the configuration, and the logs' clock; replaced in tests.
+def _model_backends(
+    config: BackendsConfig, templates: TemplateSet, images: ImageStore, vocabulary: Vocabulary
+) -> Any:
+    """The real backends, with the classifier table checked against the classifier's labels."""
+    table = load_classifier_table(CLASSIFIER_TABLE, vocabulary)
+    return build_backends(config, templates, images, vocabulary, classifier_table=table)
+
+
 BACKEND_FACTORY: Callable[[BackendsConfig, TemplateSet, ImageStore, Vocabulary], Any] = (
-    build_backends
+    _model_backends
 )
 CLOCK: Callable[[], str] = utc_now
 

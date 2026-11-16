@@ -15,7 +15,7 @@ from collections.abc import Callable, Mapping, Sequence
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
-RUNTIME_PACKAGES = ("torch", "transformers", "accelerate")
+RUNTIME_PACKAGES = ("torch", "transformers", "accelerate", "torchxrayvision")
 
 _DRIVER = re.compile(r"Driver Version:\s*([0-9][0-9.]*)")
 _DRIVER_CUDA = re.compile(r"CUDA Version:\s*([0-9][0-9.]*)")

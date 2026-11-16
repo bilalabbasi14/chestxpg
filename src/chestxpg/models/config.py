@@ -115,12 +115,58 @@ class ModelConfig(BaseModel):
         }
 
 
+# The second-read classifier's library (decision 0019). Its DenseNet weights only: its ResNet
+# weights load another way.
+LIBRARY: Literal["torchxrayvision"] = "torchxrayvision"
+DENSENET_PREFIX = "densenet121-"
+
+
+class ClassifierConfig(BaseModel):
+    """The pinned classifier. `weights_dir` is where the checked file lives; it is never
+    written to the manifest or named in an error."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    library: Literal["torchxrayvision"] = LIBRARY
+    weights: str = Field(min_length=1)  # the library's weights name
+    weights_file: str = Field(pattern=r"^[^/\\]+$")  # the file name the library loads for it
+    weights_dir: Path
+    weights_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    device: str = Field(default="cpu", pattern=DEVICE_PATTERN)
+
+    @field_validator("weights")
+    @classmethod
+    def _densenet(cls, value: str) -> str:
+        if not value.startswith(DENSENET_PREFIX):
+            raise ValueError(f"only the library's DenseNet weights ({DENSENET_PREFIX}*)")
+        return value
+
+    @classmethod
+    def from_mapping(cls, data: Mapping[str, Any]) -> "ClassifierConfig":
+        try:
+            return cls.model_validate(dict(data))
+        except ValidationError as error:
+            raise ModelConfigError(_message(error)) from None
+
+    def describe(self) -> dict[str, Any]:
+        """For the run manifest: everything but the folder."""
+        return {
+            "library": self.library,
+            "weights": self.weights,
+            "weights_file": self.weights_file,
+            "weights_sha256": self.weights_sha256,
+            "device": self.device,
+        }
+
+
 class BackendsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     vlm: ModelConfig
     text_models: dict[str, ModelConfig] = Field(default_factory=dict)
     roles: dict[TextRole, str]
+    # The second-read classifier; None: no classifier, so SECOND_READ adds no support.
+    classifier: ClassifierConfig | None = None
 
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any]) -> "BackendsConfig":

@@ -1,10 +1,45 @@
-# Classifier label -> concept table for SECOND_READ (spec §9.2 "fixed per-label thresholds").
+# Classifier label -> concept table for SECOND_READ (spec §9.2 "fixed per-label thresholds";
+# decision 0019).
 #
-# DRAFT(spec§20#39): the classifier and its full label -> concept mapping are open (decision
-# 0012, open item O5). This draft holds one row, cardiomegaly, the only concept the seed
-# graph sends to a second read. The label string and the threshold 0.5 are placeholders:
-# the threshold is NOT evidence-based and is replaced when the classifier is chosen at M3.
+# The classifier is TorchXRayVision 1.5.7, weights densenet121-res224-all (pinned by file and
+# SHA-256 in the model configuration). One row per active concept those weights cover, matched
+# by name to the CheXpert label the vocabulary gives the concept ("Effusion" is CheXpert's
+# "Pleural Effusion"). One label per concept: Nodule and Mass are left out because
+# "Lung Lesion" maps LUNG_LESION. SUPPORT_DEVICE has no output in these weights. The labels
+# Infiltration, Emphysema, Fibrosis, Pneumonia, Pleural_Thickening and Hernia map to no active
+# concept.
+#
+# DRAFT(spec§20#39): every threshold is the placeholder 0.5, the library's own operating point
+# (it rescales each output so that its threshold, set on its training data, maps to 0.5). It is
+# NOT chosen on our data: thresholds are set on PILOT before M3.
 labels:
+  Atelectasis:
+    concept: ATELECTASIS
+    threshold: 0.5
   Cardiomegaly:
     concept: CARDIOMEGALY
+    threshold: 0.5
+  Consolidation:
+    concept: CONSOLIDATION
+    threshold: 0.5
+  Edema:
+    concept: EDEMA
+    threshold: 0.5
+  Effusion:
+    concept: PLEURAL_EFFUSION
+    threshold: 0.5
+  Enlarged Cardiomediastinum:
+    concept: ENLARGED_CARDIOMEDIASTINUM
+    threshold: 0.5
+  Fracture:
+    concept: FRACTURE
+    threshold: 0.5
+  Lung Lesion:
+    concept: LUNG_LESION
+    threshold: 0.5
+  Lung Opacity:
+    concept: LUNG_OPACITY
+    threshold: 0.5
+  Pneumothorax:
+    concept: PNEUMOTHORAX
     threshold: 0.5

@@ -19,7 +19,6 @@ import pytest
 from chestxpg.backends.types import ClassifierRequest
 from chestxpg.models import BackendsConfig, BackendUnavailable, ModelConfigError
 
-PENDING = "the classifier backend is not built yet"
 WEIGHTS = "densenet121-res224-all"
 FILE = "weights-best.pt"
 URL = f"https://example.invalid/releases/{FILE}"
@@ -79,14 +78,12 @@ def _fake_library(op_threshs: list[float] | None = None) -> Any:
 # -- configuration -----------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_the_configuration_pins_name_file_and_hash(weights_dir: Path) -> None:
     config = _config(weights_dir)
 
     assert (config.weights, config.weights_file, config.weights_sha256) == (WEIGHTS, FILE, SHA)
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 @pytest.mark.parametrize(
     ("changes", "field"),
     [
@@ -115,7 +112,6 @@ def test_a_bad_configuration_names_the_field(
         _config(weights_dir, **changes)
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_the_description_for_the_manifest_holds_no_path(weights_dir: Path) -> None:
     described = _config(weights_dir).describe()
 
@@ -129,7 +125,6 @@ def test_the_description_for_the_manifest_holds_no_path(weights_dir: Path) -> No
     assert str(weights_dir) not in repr(described)
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_the_backends_configuration_takes_an_optional_classifier(weights_dir: Path) -> None:
     revision = "c" * 40
     base = {
@@ -151,7 +146,6 @@ def test_the_backends_configuration_takes_an_optional_classifier(weights_dir: Pa
 # -- the weights file is checked before anything loads it -------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_a_missing_weights_file_is_refused_before_the_library_is_touched(tmp_path: Path) -> None:
     from chestxpg.models.classifier import load_xrv
 
@@ -162,7 +156,6 @@ def test_a_missing_weights_file_is_refused_before_the_library_is_touched(tmp_pat
     assert str(tmp_path) not in str(error.value)
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_a_weights_file_with_another_hash_is_refused_before_the_library_is_touched(
     weights_dir: Path,
 ) -> None:
@@ -175,7 +168,6 @@ def test_a_weights_file_with_another_hash_is_refused_before_the_library_is_touch
     assert str(weights_dir) not in str(error.value)
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_the_library_is_pointed_at_the_checked_file_so_it_never_downloads(
     weights_dir: Path,
 ) -> None:
@@ -186,7 +178,6 @@ def test_the_library_is_pointed_at_the_checked_file_so_it_never_downloads(
     assert _FakeDenseNet.made == [{"weights": WEIGHTS, "cache_dir": str(weights_dir)}]
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_a_weights_file_the_library_would_not_load_is_refused(weights_dir: Path) -> None:
     """If the pinned file name is not the library's own for these weights, the library would
     look for another file and download it."""
@@ -198,7 +189,6 @@ def test_a_weights_file_the_library_would_not_load_is_refused(weights_dir: Path)
     assert _FakeDenseNet.made == []
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_weights_the_library_does_not_know_are_refused(weights_dir: Path) -> None:
     from chestxpg.models.classifier import load_xrv
 
@@ -210,7 +200,6 @@ def test_weights_the_library_does_not_know_are_refused(weights_dir: Path) -> Non
         )
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_only_outputs_the_weights_were_trained_for_are_labels(weights_dir: Path) -> None:
     """The empty label and Fracture (no operating threshold) would always read 0.5."""
     from chestxpg.models.classifier import load_xrv
@@ -220,7 +209,6 @@ def test_only_outputs_the_weights_were_trained_for_are_labels(weights_dir: Path)
     assert model.labels == ("Atelectasis", "Cardiomegaly")
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_supported_labels_drop_empty_names_and_missing_thresholds() -> None:
     from chestxpg.models.classifier import supported_labels
 
@@ -242,7 +230,6 @@ class _FakeModel:
         return {"Atelectasis": 0.25, "Cardiomegaly": 0.75}
 
 
-@pytest.mark.xfail(strict=True, reason=PENDING)
 def test_the_backend_reads_the_full_image_and_records_the_pinned_weights(
     weights_dir: Path,
 ) -> None:

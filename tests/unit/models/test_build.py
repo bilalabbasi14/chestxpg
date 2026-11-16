@@ -12,6 +12,7 @@ from chestxpg.models import (
     BackendsConfig,
     ImageStore,
     ModelConfig,
+    ModelConfigError,
     TextRole,
     build_backends,
     load_template_set,
@@ -176,3 +177,81 @@ def test_the_backends_render_with_the_vocabulary_they_are_given(
 
     assert backends.vlm.vocabulary is backends.vocabulary
     assert backends.text_llm.by_role[TextLLMRole.VERIFIER].vocabulary is backends.vocabulary
+
+
+# -- the second-read classifier (decision 0019) -------------------------------------------------
+
+CLASSIFIER_PENDING = "the classifier backend is not built yet"
+
+
+class _FakeClassifierModel:
+    labels = ("Cardiomegaly", "Effusion")
+
+    def predict(self, image: Any) -> dict[str, float]:
+        return {"Cardiomegaly": 0.9, "Effusion": 0.1}
+
+
+def _with_classifier(tmp_path: Path) -> BackendsConfig:
+    classifier = {
+        "library": "torchxrayvision",
+        "weights": "densenet121-res224-all",
+        "weights_file": "w.pt",
+        "weights_dir": str(tmp_path / "xrv"),
+        "weights_sha256": "a" * 64,
+    }
+    data = _config().model_dump(mode="json") | {"classifier": classifier}
+    return BackendsConfig.from_mapping(data)
+
+
+def _build_classifier(tmp_path: Path, images: ImageStore, table: Any = None) -> Any:
+    loaded: list[Any] = []
+
+    def load_classifier(config: Any) -> _FakeClassifierModel:
+        loaded.append(config)
+        return _FakeClassifierModel()
+
+    templates = load_template_set(template_set_file(tmp_path / "t.yaml"))
+    vocabulary = load_vocabulary(FIXTURES_DIR / "vocab" / "validator.yaml")
+    backends = build_backends(
+        _with_classifier(tmp_path),
+        templates,
+        images,
+        vocabulary,
+        load_engine=lambda model: FakeEngine(model),
+        load_classifier=load_classifier,
+        classifier_table=table,
+    )
+    return backends, loaded
+
+
+@pytest.mark.xfail(strict=True, reason=CLASSIFIER_PENDING)
+def test_a_configured_classifier_is_built_and_recorded_without_its_folder(
+    tmp_path: Path, images: ImageStore
+) -> None:
+    backends, loaded = _build_classifier(tmp_path, images)
+    (ref,) = images.refs()
+
+    response = backends.executor_backends().classifier.predict(
+        ClassifierRequest(call_id="c", image_ref=ref)
+    )
+    assert response.probabilities == {"Cardiomegaly": 0.9, "Effusion": 0.1}
+    assert len(loaded) == 1
+    recorded = backends.manifest_config()["classifier"]
+    assert recorded["weights"] == "densenet121-res224-all"
+    assert recorded["weights_sha256"] == "a" * 64
+    assert recorded["labels"] == ["Cardiomegaly", "Effusion"]
+    assert str(tmp_path) not in repr(recorded)
+
+
+@pytest.mark.xfail(strict=True, reason=CLASSIFIER_PENDING)
+def test_a_table_label_the_weights_do_not_output_is_refused(
+    tmp_path: Path, images: ImageStore
+) -> None:
+    from chestxpg.executor.runners import ClassifierLabel
+
+    table = {
+        "Cardiomegaly": ClassifierLabel(concept="BIG_HEART", threshold=0.5),
+        "Hernia": ClassifierLabel(concept="LUNG_SPOT", threshold=0.5),
+    }
+    with pytest.raises(ModelConfigError, match="Hernia"):
+        _build_classifier(tmp_path, images, table)

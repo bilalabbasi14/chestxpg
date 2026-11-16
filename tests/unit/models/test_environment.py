@@ -6,6 +6,8 @@ no torch and CI no GPU."""
 import platform
 from importlib.metadata import PackageNotFoundError
 
+import pytest
+
 from chestxpg.models.environment import (
     RUNTIME_PACKAGES,
     driver_info,
@@ -86,3 +88,8 @@ def test_the_runtime_environment_has_every_field() -> None:
         "gpus": gpus,
         "gpu_count": 2,
     }
+
+
+@pytest.mark.xfail(strict=True, reason="the classifier backend is not built yet")
+def test_the_classifier_library_version_is_recorded() -> None:
+    assert "torchxrayvision" in RUNTIME_PACKAGES

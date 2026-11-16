@@ -139,3 +139,30 @@ def test_peak_gpu_memory_is_reported_on_a_gpu(backends: Any) -> None:
         pytest.skip("no GPU")
 
     assert (backends.peak_gpu_memory_bytes() or 0) > 0
+
+
+def test_the_real_classifier_reads_a_synthetic_image(tmp_path: Path) -> None:
+    """The pinned TorchXRayVision weights, loaded from the configured local file after its
+    hash check, on a grey square: only the labels the weights support, each in [0, 1]."""
+    pil = pytest.importorskip("PIL.Image")
+    pytest.importorskip("torch")
+    pytest.importorskip("torchxrayvision")
+    value = os.environ.get("CHESTXPG_MODELS_CONFIG")
+    if not value:
+        pytest.skip("set CHESTXPG_MODELS_CONFIG")
+    config = BackendsConfig.from_file(Path(value)).classifier
+    if config is None:
+        pytest.skip("the model configuration has no classifier")
+    from chestxpg.backends.types import ClassifierRequest
+    from chestxpg.models.classifier import XrvClassifier, load_xrv
+
+    pil.new("RGB", (512, 512), (96, 96, 96)).save(tmp_path / "grey.png")
+    images = ImageStore.from_directory(tmp_path)
+    model = load_xrv(config)
+    (ref,) = images.refs()
+    response = XrvClassifier(model, images.load, config).predict(
+        ClassifierRequest(call_id="c", image_ref=ref)
+    )
+
+    assert set(response.probabilities) == set(model.labels)
+    assert all(0.0 <= p <= 1.0 for p in response.probabilities.values())

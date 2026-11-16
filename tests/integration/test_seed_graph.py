@@ -492,3 +492,29 @@ def test_logged_initial_state_is_the_executors_for_the_seed() -> None:
     view = GraphView.build(with_cap(study.graph, TEST_CAP, reserved=16), VOCAB)
 
     assert start.initial_state == initial_state(view, SEED_INPUT)
+
+
+# ---------------------------------------------------------------------------
+# SECOND_READ target concepts (decision 0019)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.xfail(strict=True, reason="SECOND_READ has no target concepts yet")
+def test_the_heart_second_read_targets_cardiomegaly_only() -> None:
+    """Decision 0012 D6: re-examine the heart for cardiomegaly. It keeps V7-17 as stated
+    (v0.7.1 CC-5): the classifier reads no other concept at this node."""
+    (node,) = [n for n in seed().nodes if n.id == "second_read_heart"]
+
+    assert node.concepts == ["CARDIOMEGALY"]
+
+
+@pytest.mark.xfail(strict=True, reason="SECOND_READ has no target concepts yet")
+def test_seed_with_the_classifier_table_fails_only_b5_on_the_placeholder_cap() -> None:
+    from chestxpg.executor.runners import DEFAULT_CLASSIFIER_TABLE, load_classifier_table
+
+    table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, VOCAB)
+    concepts = {row.concept for row in table.values()}
+    result = validate(seed(), VOCAB, TEMPLATES, classifier_concepts=concepts)
+
+    assert [f.check for f in result.failed] == [C.B5]
+    assert result.skipped == []

@@ -169,3 +169,28 @@ def test_budget_accepts_integers() -> None:
 def test_budget_rejects_non_placeholder_strings(value: str) -> None:
     with pytest.raises(ValidationError):
         Budget(max_calls=value, reserved_for_guaranteed=0)
+
+
+# -- SECOND_READ target concepts (decision 0019) ---------------------------------------
+
+TARGETS = "SECOND_READ has no target concepts yet"
+
+
+@pytest.mark.xfail(strict=True, reason=TARGETS)
+def test_second_read_targets_default_to_none_so_older_files_still_load() -> None:
+    from chestxpg.graph.models import SecondReadNode
+
+    node = SecondReadNode.model_validate({"id": "sr", "type": "SECOND_READ"})
+
+    assert node.concepts == []
+
+
+@pytest.mark.xfail(strict=True, reason=TARGETS)
+def test_second_read_keeps_its_target_concepts_in_order() -> None:
+    from chestxpg.graph.models import SecondReadNode
+
+    data = {"id": "sr", "type": "SECOND_READ", "concepts": ["B", "A"]}
+    node = SecondReadNode.model_validate(data)
+
+    assert node.concepts == ["B", "A"]
+    assert node.model_dump(mode="json") == data

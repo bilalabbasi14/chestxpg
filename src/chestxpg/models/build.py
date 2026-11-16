@@ -4,11 +4,12 @@ One engine per distinct model: a model serving several roles is loaded once. The
 the graph arms' structured reads and arm A's single pass. The VLM and the text LLM render
 with the run's vocabulary (decision 0017). Each text role gets its model's
 engine; the text LLM sends each request to its role's model. The second-read classifier is
-not built yet (§12.1, §20 #39): a placeholder gives no probabilities, so a SECOND_READ adds no
-support, and the manifest says so.
+the configured TorchXRayVision weights, loaded after their hash check (decision 0019); without
+one, a placeholder gives no probabilities, so a SECOND_READ adds no support, and the manifest
+says so. Given the classifier label table, every label in it must be one the weights give.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,8 +21,11 @@ from chestxpg.backends.types import (
     TextLLMRole,
 )
 from chestxpg.executor import Backends
-from chestxpg.models.config import BackendsConfig, ModelConfig, TextRole
+from chestxpg.executor.runners import ClassifierLabel
+from chestxpg.models.classifier import ClassifierModel, XrvClassifier, load_xrv
+from chestxpg.models.config import BackendsConfig, ClassifierConfig, ModelConfig, TextRole
 from chestxpg.models.engine import Engine
+from chestxpg.models.errors import ModelConfigError
 from chestxpg.models.images import ImageStore
 from chestxpg.models.loaders import load_engine as load_real_engine
 from chestxpg.models.templates import TemplateSet
@@ -64,7 +68,7 @@ class ModelBackends:
     guidance: ModelGuidance
     controller: ModelController
     text_llm: RoleTextLLM
-    classifier: NoClassifier
+    classifier: NoClassifier | XrvClassifier
     engines: dict[ModelConfig, Engine]
     backend_kind: str = BackendKind.MODEL.value
 
@@ -90,7 +94,8 @@ class ModelBackends:
         its parts were placed (dtype is in the model's description), the VLM's image
         processor (class and settings; decision 0017 amendment 2026-11-13), the machine and
         the software (GPUs, driver and CUDA, package versions; decision 0018), the template
-        set, and the classifier."""
+        set, and the classifier (its pinned weights and the labels it gives, never its
+        folder; decision 0019)."""
         models = self.config.manifest()
         models["vlm"]["implementation"] = self.vlm.engine.implementation
         models["vlm"]["image_processor"] = self.vlm.engine.image_processor
@@ -107,7 +112,18 @@ class ModelBackends:
                 "status": self.templates.status,
                 "sha256": self.templates.sha256,
             },
-            "classifier": CLASSIFIER_NOTE,
+            "classifier": self._classifier_record(),
+        }
+
+    def _classifier_record(self) -> str | dict[str, Any]:
+        if not isinstance(self.classifier, XrvClassifier):
+            return CLASSIFIER_NOTE
+        environment = self.vlm.engine.environment or {}
+        version = (environment.get("packages") or {}).get(self.classifier.config.library)
+        return {
+            **self.classifier.config.describe(),
+            "library_version": version,
+            "labels": list(self.classifier.labels),
         }
 
     def peak_gpu_memory_bytes(self) -> int | None:
@@ -122,7 +138,11 @@ def build_backends(
     vocabulary: Vocabulary,
     *,
     load_engine: Callable[[ModelConfig], Engine] = load_real_engine,
+    load_classifier: Callable[[ClassifierConfig], ClassifierModel] = load_xrv,
+    classifier_table: Mapping[str, ClassifierLabel] | None = None,
 ) -> ModelBackends:
+    """`classifier_table`, when given, is checked against the labels the classifier gives:
+    a label it does not give would never support anything, so it is an error."""
     engines: dict[ModelConfig, Engine] = {}
 
     def engine(model: ModelConfig) -> Engine:
@@ -135,6 +155,17 @@ def build_backends(
         llm_role: ModelTextLLM(engine(config.model_for(role)), templates, vocabulary)
         for llm_role, role in _TEXT_ROLES.items()
     }
+    classifier: NoClassifier | XrvClassifier = NoClassifier()
+    if config.classifier is not None:
+        model = load_classifier(config.classifier)
+        if classifier_table is not None:
+            missing = sorted(set(classifier_table) - set(model.labels))
+            if missing:
+                raise ModelConfigError(
+                    f"classifier table: labels {missing} are not outputs of the weights "
+                    f"{config.classifier.weights!r}"
+                )
+        classifier = XrvClassifier(model, images.load, config.classifier)
     return ModelBackends(
         config=config,
         templates=templates,
@@ -144,6 +175,6 @@ def build_backends(
         guidance=ModelGuidance(engine(config.model_for(TextRole.GUIDANCE)), templates),
         controller=ModelController(engine(config.model_for(TextRole.CONTROLLER)), templates),
         text_llm=RoleTextLLM(text),
-        classifier=NoClassifier(),
+        classifier=classifier,
         engines=engines,
     )

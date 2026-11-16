@@ -1,5 +1,6 @@
 """Loader for the classifier label -> concept table that SECOND_READ uses (spec §9.2, §20 #39;
-decisions 0010, 0012). The table lives in a committed config file, never in code:
+decisions 0010, 0012, 0019). The table lives in a committed config file, never in code, and
+maps at most one label to each concept:
 
     labels:
       <classifier label>:
@@ -42,6 +43,7 @@ def load_classifier_table(path: Path, vocabulary: Vocabulary) -> dict[str, Class
         raise ClassifierTableError(f"{path}: no labels")
     active = set(vocabulary.active_concept_ids())
     table: dict[str, ClassifierLabel] = {}
+    labels_of: dict[str, str] = {}  # concept -> its label: one each (decision 0019)
     for label, row in labels.items():
         where = f"{path}: label {label!r}"
         if not isinstance(label, str) or not label.strip():
@@ -53,6 +55,12 @@ def load_classifier_table(path: Path, vocabulary: Vocabulary) -> dict[str, Class
         concept, threshold = row["concept"], row["threshold"]
         if concept not in active:
             raise ClassifierTableError(f"{where}: {concept!r} is not an active concept")
+        if concept in labels_of:
+            raise ClassifierTableError(
+                f"{where}: {concept!r} is already mapped by label {labels_of[concept]!r}; "
+                "one label per concept, since SECOND_READ keeps one verdict per concept"
+            )
+        labels_of[concept] = label
         if isinstance(threshold, bool) or not isinstance(threshold, int | float):
             raise ClassifierTableError(f"{where}: threshold must be a number")
         if not 0 <= threshold <= 1:

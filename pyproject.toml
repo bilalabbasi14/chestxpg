@@ -96,7 +96,8 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = [
     "torch", "torch.*", "transformers", "transformers.*", "green_score", "green_score.*",
-    "accelerate", "accelerate.*", "PIL", "PIL.*",
+    "accelerate", "accelerate.*", "PIL", "PIL.*", "numpy", "numpy.*",
+    "torchxrayvision", "torchxrayvision.*",
 ]
 ignore_missing_imports = true
 follow_imports = "skip"

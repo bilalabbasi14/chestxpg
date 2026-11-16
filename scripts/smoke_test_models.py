@@ -82,9 +82,19 @@ SEED_GRAPH_ID = "seed-v0-draft"
 SMOKE_MAX_CALLS = 30  # 33 before spec v0.7.3 W-1 (no writer call)
 SMOKE_RESERVED_FOR_GUARANTEED = 16
 ARMS = ("D", "A")
+
+
 # Built from the configuration; replaced by scripted backends in tests.
+def _model_backends(
+    config: BackendsConfig, templates: TemplateSet, images: ImageStore, vocabulary: Vocabulary
+) -> Any:
+    """The real backends, with the classifier table checked against the classifier's labels."""
+    table = load_classifier_table(CLASSIFIER_TABLE, vocabulary)
+    return build_backends(config, templates, images, vocabulary, classifier_table=table)
+
+
 BACKEND_FACTORY: Callable[[BackendsConfig, TemplateSet, ImageStore, Vocabulary], Any] = (
-    build_backends
+    _model_backends
 )
 
 _MIMIC_LAYOUT = re.compile(r"(^|/)p\d{2}/p\d{5,}/s\d{5,}(/|$)")

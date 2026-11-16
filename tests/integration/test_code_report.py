@@ -46,6 +46,11 @@ pytestmark = pytest.mark.integrity
 
 VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
 TEMPLATES = load_template_ids(REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST)
+# the concepts the classifier table maps to: B9 checks SECOND_READ targets (decision 0019)
+CLASSIFIER = frozenset(
+    row.concept
+    for row in load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, VOCAB).values()
+)
 SEED = GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR).get("seed-v0-draft")
 GENERATE, FINAL = "generate_report", "final_check"
 
@@ -151,8 +156,8 @@ def test_statement_3_the_seed_s_worst_case_is_30_and_its_reserve_16() -> None:
     def capped(cap: int) -> Any:
         return SEED.model_copy(update={"budget": SEED.budget.model_copy(update={"max_calls": cap})})
 
-    assert validate(capped(30), VOCAB, TEMPLATES).ok
-    over = validate(capped(29), VOCAB, TEMPLATES)
+    assert validate(capped(30), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER).ok
+    over = validate(capped(29), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
     assert [f.message for f in over.failed] == ["worst-case path needs 30 calls; cap is 29"]
     assert SEED.budget.reserved_for_guaranteed == reserve_at_start(SEED, VOCAB) == 16
 

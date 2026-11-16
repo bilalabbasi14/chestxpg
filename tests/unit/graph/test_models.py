@@ -173,10 +173,7 @@ def test_budget_rejects_non_placeholder_strings(value: str) -> None:
 
 # -- SECOND_READ target concepts (decision 0019) ---------------------------------------
 
-TARGETS = "SECOND_READ has no target concepts yet"
 
-
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_second_read_targets_default_to_none_so_older_files_still_load() -> None:
     from chestxpg.graph.models import SecondReadNode
 
@@ -185,7 +182,6 @@ def test_second_read_targets_default_to_none_so_older_files_still_load() -> None
     assert node.concepts == []
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_second_read_keeps_its_target_concepts_in_order() -> None:
     from chestxpg.graph.models import SecondReadNode
 

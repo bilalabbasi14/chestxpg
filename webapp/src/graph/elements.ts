@@ -34,7 +34,7 @@ const HANDLES: NodeHandle[] = [
 ];
 
 // Node fields shown on the canvas (viz LABEL_FIELDS); the side panel shows all of them.
-const LABEL_FIELDS = ["covers", "input", "variant", "crop", "concept", "k"];
+const LABEL_FIELDS = ["covers", "input", "variant", "crop", "concept", "concepts", "k"];
 
 /** The key of the `index`-th edge from `source` to `target` (the viz diff's edge key). */
 export function edgeId(source: string, target: string, index: number): string {

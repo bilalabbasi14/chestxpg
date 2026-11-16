@@ -112,7 +112,9 @@ def _issue(graph: Graph, failure: CheckFailure) -> CheckIssue:
 def validate_graph(res: Res, graph_id: str) -> ValidationReport:
     graph = _graph(res, graph_id)
     vocabulary = res.vocabulary
-    result = validate(graph, vocabulary, res.template_ids)
+    result = validate(
+        graph, vocabulary, res.template_ids, classifier_concepts=res.classifier_concepts
+    )
     skipped = {s.check: s.reason for s in result.skipped}
     checks = []
     for check in CheckId:

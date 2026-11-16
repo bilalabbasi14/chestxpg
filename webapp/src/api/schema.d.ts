@@ -1192,6 +1192,8 @@ export interface components {
         };
         /** SecondReadNode */
         SecondReadNode: {
+            /** Concepts */
+            concepts?: string[];
             /** Id */
             id: string;
             /**

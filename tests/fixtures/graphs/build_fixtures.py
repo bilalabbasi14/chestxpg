@@ -158,6 +158,22 @@ def retarget(g: Graph, source: str, old: str, new: str) -> None:
     edge_of(g, source, old)["target"] = new
 
 
+def add_second_read(g: Graph, concepts: list[str], after: str = "decide_heart") -> None:
+    """An advised SECOND_READ at the DECIDE `after`, returning to its NEXT target."""
+    (back,) = [e["target"] for e in g["edges"] if e["source"] == after and e["relation"] == "NEXT"]
+    g["nodes"].append(node("second_read", "SECOND_READ", concepts=concepts))
+    g["edges"] += [
+        edge(
+            after,
+            "second_read",
+            "OPTION",
+            condition="any(e.assertion=='indeterminate')",
+            guidance="Ask the classifier for a second read.",
+        ),
+        edge("second_read", back),
+    ]
+
+
 def set_guidance(g: Graph, text: str) -> None:
     """Replace the edge text on the backbone's one TRIGGERS edge (assess -> zoom)."""
     edge_of(g, "assess_lung_right", "zoom_lung_right")["guidance"] = text
@@ -236,8 +252,15 @@ def decide_zoom_record_loop(g: Graph) -> None:
     ]
 
 
+def second_read_heart(g: Graph) -> None:
+    """An advised SECOND_READ at the heart DECIDE, reading the concept the heart asks
+    (decision 0019)."""
+    add_second_read(g, ["BIG_HEART"])
+
+
 VALID: dict[str, Change | None] = {
     "backbone": None,
+    "second_read_heart": second_read_heart,
     "merged_lungs": merged_lungs,
     "split_pleura": split_pleura,
     "reordered_regions": reordered_regions,
@@ -574,6 +597,27 @@ def b9_unknown_concept_in_text(g: Graph) -> None:
     set_guidance(g, "Re-examine the right lung for HIDDEN_MASS on the right crop.")
 
 
+def b9_second_read_without_concepts(g: Graph) -> None:
+    """A SECOND_READ that names no target concept (decision 0019)."""
+    add_second_read(g, [])
+
+
+def b9_inactive_second_read_concept(g: Graph) -> None:
+    """A SECOND_READ targeting a concept the vocabulary does not have."""
+    add_second_read(g, ["HIDDEN_MASS"])
+
+
+def b9_second_read_concept_not_in_classifier_table(g: Graph) -> None:
+    """A SECOND_READ at the pleura targeting AIR_LEAK: active and asked there, but no row of
+    the fixture classifier table maps to it."""
+    add_second_read(g, ["AIR_LEAK"], after="decide_pleura")
+
+
+def b9_second_read_concept_not_asked_where_it_hangs_off(g: Graph) -> None:
+    """A SECOND_READ at the heart targeting PLEURAL_FLUID, which the heart does not ask."""
+    add_second_read(g, ["PLEURAL_FLUID"])
+
+
 def b9_vocabulary_hash_mismatch(g: Graph) -> None:
     """A recorded vocabulary hash that does not match validator.yaml."""
     g["vocabulary_sha256"] = "0" * 64
@@ -635,6 +679,14 @@ INVALID: dict[str, Change] = {
     "B9_inactive_concept_in_text": b9_inactive_concept_in_text,
     "B9_unknown_concept_in_text": b9_unknown_concept_in_text,
     "B9_vocabulary_hash_mismatch": b9_vocabulary_hash_mismatch,
+    "B9_second_read_without_concepts": b9_second_read_without_concepts,
+    "B9_inactive_second_read_concept": b9_inactive_second_read_concept,
+    "B9_second_read_concept_not_in_classifier_table": (
+        b9_second_read_concept_not_in_classifier_table
+    ),
+    "B9_second_read_concept_not_asked_where_it_hangs_off": (
+        b9_second_read_concept_not_asked_where_it_hangs_off
+    ),
 }
 # B1: not valid JSON at all (the backbone cut in half).
 INVALID_JSON = "B1_invalid_json"

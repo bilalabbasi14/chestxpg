@@ -149,6 +149,7 @@ def _clients() -> Iterator[tuple[TestClient, TestClient, list[str], dict[str, st
             graphs_dir=Path(tmp),
             vocabulary_path=FIXTURES / "vocab" / "validator.yaml",
             template_manifest_path=FIXTURES / "graphs" / "templates.txt",
+            classifier_table_path=FIXTURES / "graphs" / "classifier_table.yaml",
             code_version="fixtures",
         )
         seed = TestClient(create_app(Settings(code_version="fixtures")))

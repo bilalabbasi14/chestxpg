@@ -194,7 +194,7 @@ TABLE = {"effusion": ClassifierLabel(concept="PLEURAL_FLUID", threshold=0.5)}
 
 
 def _second_read(vocab: Vocabulary, graph: Graph, state, probability: float):
-    node = SecondReadNode(id="second_read", type=NodeType.SECOND_READ)
+    node = SecondReadNode(id="second_read", type=NodeType.SECOND_READ, concepts=["PLEURAL_FLUID"])
     classifier = ScriptedClassifier({"effusion": probability, "unmapped": 0.9})
     config = RunnerConfig(classifier_table=TABLE)
     return run_node(vocab, graph, node, state, make_backends(classifier=classifier), config=config)
@@ -255,7 +255,6 @@ def test_classifier_never_adds_entries(vocab: Vocabulary, graph: Graph) -> None:
 # SECOND_READ target concepts (decision 0019)
 # ---------------------------------------------------------------------------
 
-TARGETS = "SECOND_READ has no target concepts yet"
 TWO_ROWS = {
     "effusion": ClassifierLabel(concept="PLEURAL_FLUID", threshold=0.5),
     "spot": ClassifierLabel(concept="LUNG_SPOT", threshold=0.5),
@@ -271,7 +270,6 @@ def _targeted_read(vocab: Vocabulary, graph: Graph, state, concepts: list[str]):
     return run_node(vocab, graph, node, state, make_backends(classifier=classifier), config=config)
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_second_read_supports_only_its_target_concepts(vocab: Vocabulary, graph: Graph) -> None:
     """One classifier call gives every label, but only the node's targets get support: a
     covered concept it does not target is left alone."""
@@ -285,7 +283,6 @@ def test_second_read_supports_only_its_target_concepts(vocab: Vocabulary, graph:
     assert len(ran.ctx.calls) == 1
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_second_read_without_targets_adds_no_support(vocab: Vocabulary, graph: Graph) -> None:
     """The validator refuses such a node; if one runs anyway, it changes nothing."""
     fluid = entry("f1", "PLEURAL_FLUID", A.PRESENT_DEFINITE, "pleura", Side.LEFT)

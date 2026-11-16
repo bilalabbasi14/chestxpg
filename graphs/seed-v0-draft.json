@@ -515,6 +515,9 @@
       "type": "ZOOM"
     },
     {
+      "concepts": [
+        "CARDIOMEGALY"
+      ],
       "id": "second_read_heart",
       "type": "SECOND_READ"
     }

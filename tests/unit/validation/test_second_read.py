@@ -16,7 +16,6 @@ from chestxpg.vocab import Vocabulary
 from tests.unit.validation.conftest import backbone_data, failed_checks, graph_from
 
 C = CheckId
-TARGETS = "SECOND_READ has no target concepts yet"
 # The fixture classifier table's concepts: AIR_LEAK is active but not covered.
 CLASSIFIER = frozenset({"BIG_HEART", "PLEURAL_FLUID", "LUNG_SPOT"})
 
@@ -57,7 +56,6 @@ def _b9(result: ValidationResult) -> list[str]:
     return [f.message for f in result.failed if f.check is C.B9]
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_a_second_read_of_a_concept_asked_where_it_hangs_off_validates_clean(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
@@ -66,7 +64,6 @@ def test_a_second_read_of_a_concept_asked_where_it_hangs_off_validates_clean(
     assert result.ok, result.failed
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_a_triggered_second_read_is_placed_by_its_assess_region_node(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
@@ -75,7 +72,6 @@ def test_a_triggered_second_read_is_placed_by_its_assess_region_node(
     assert _validate(data, vocab, templates).ok
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_several_target_concepts_are_allowed(vocab: Vocabulary, templates: frozenset[str]) -> None:
     """One classifier call reads every target: here both concepts the pleura asks."""
     data = _with_second_read(["PLEURAL_FLUID", "AIR_LEAK"], after="decide_pleura")
@@ -83,7 +79,6 @@ def test_several_target_concepts_are_allowed(vocab: Vocabulary, templates: froze
     assert _validate(data, vocab, templates, CLASSIFIER | {"AIR_LEAK"}).ok
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_a_second_read_without_target_concepts_fails_b9(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
@@ -93,7 +88,6 @@ def test_a_second_read_without_target_concepts_fails_b9(
     assert any("no target concepts" in m for m in _b9(result))
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_a_target_concept_listed_twice_fails_b9(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
@@ -103,7 +97,6 @@ def test_a_target_concept_listed_twice_fails_b9(
     assert any("'BIG_HEART' twice" in m for m in _b9(result))
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 @pytest.mark.parametrize(("concept", "status"), [("OLD_SCAR", "candidate"), ("NO_SUCH", "unknown")])
 def test_a_target_concept_that_is_not_active_fails_b9(
     vocab: Vocabulary, templates: frozenset[str], concept: str, status: str
@@ -114,7 +107,6 @@ def test_a_target_concept_that_is_not_active_fails_b9(
     assert any(f"{concept!r} is {status}, not active" in m for m in _b9(result))
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_a_target_concept_the_classifier_table_does_not_cover_fails_b9(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
@@ -125,7 +117,6 @@ def test_a_target_concept_the_classifier_table_does_not_cover_fails_b9(
     assert _b9(result) == ["SECOND_READ concept 'AIR_LEAK' is not covered by the classifier table"]
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_a_target_concept_not_asked_where_the_node_hangs_off_fails_b9(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
@@ -141,7 +132,6 @@ def test_a_target_concept_not_asked_where_the_node_hangs_off_fails_b9(
     assert failure.location == "node:second_read"
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_without_the_classifier_table_a_second_read_is_skipped_not_passed(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
@@ -153,7 +143,6 @@ def test_without_the_classifier_table_a_second_read_is_skipped_not_passed(
     assert not result.ok
 
 
-@pytest.mark.xfail(strict=True, reason=TARGETS)
 def test_without_the_classifier_table_a_graph_with_no_second_read_is_unaffected(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:

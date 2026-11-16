@@ -31,7 +31,7 @@ OPTIONAL_TYPES = frozenset({NodeType.ZOOM, NodeType.SECOND_READ, NodeType.PROBE}
 TRIGGERS = "TRIGGERS"  # relation of a triggered check (decision 0009)
 ENDPOINT_TYPES = frozenset({NodeType.START, NodeType.END})
 # Node fields shown in the diagram label (all fields are in the node table).
-LABEL_FIELDS = ("covers", "input", "variant", "crop", "concept", "k")
+LABEL_FIELDS = ("covers", "input", "variant", "crop", "concept", "concepts", "k")
 EDGE_TABLE_TITLE = "Edges (C8 edge-text audit)"
 
 _SAFE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _.,:=+/-")

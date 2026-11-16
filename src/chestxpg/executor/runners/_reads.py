@@ -28,7 +28,7 @@ from chestxpg.executor.runners._config import (
     ZOOM_TEMPLATE_PREFIX,
     RunnerConfig,
 )
-from chestxpg.graph.models import ProbeNode, ZoomNode
+from chestxpg.graph.models import ProbeNode, SecondReadNode, ZoomNode
 from chestxpg.state.models import (
     Conflict,
     ConflictStatus,
@@ -256,7 +256,8 @@ class ProbeRunner:
 
 class SecondReadRunner:
     """Classifier read; label -> concept table with fixed thresholds (§20 #39 open). Its
-    reading is support only: agreement or disagreement, never a new entry. On an
+    reading is support only, and only on entries of the node's target concepts (decision
+    0019): agreement or disagreement, never a new entry. On an
     `indeterminate` entry it is neutral (`agrees` None): a classifier "no" does not support
     an uncertain read, as ZOOM treats indeterminate as its own polarity (§5.4, V7-12)."""
 
@@ -266,6 +267,9 @@ class SecondReadRunner:
 
     def run(self, state: State) -> tuple[State, Outcome]:
         ctx = self.ctx
+        node = ctx.node
+        assert isinstance(node, SecondReadNode)
+        targets = set(node.concepts)
         table = self.config.classifier_table or {}
         call_id = ctx.new_call_id()
         request = ClassifierRequest(call_id=call_id, image_ref=ctx.study.image_ref)
@@ -281,7 +285,7 @@ class SecondReadRunner:
         verdicts: dict[str, bool] = {}
         for label, mapping in table.items():
             probability = response.probabilities.get(label)
-            if probability is not None:
+            if probability is not None and mapping.concept in targets:
                 verdicts[mapping.concept] = probability >= mapping.threshold
         ids = {e.entry_id for e in state.evidence if e.concept in verdicts}
         if not ids:

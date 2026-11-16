@@ -91,6 +91,10 @@ class ZoomNode(_NodeBase):
 
 class SecondReadNode(_NodeBase):
     type: Literal[NodeType.SECOND_READ]
+    # The concepts this read targets (decision 0019): classifier support attaches only to
+    # their entries. Empty by default so that older files load; the validator (B9) refuses a
+    # SECOND_READ without targets.
+    concepts: list[str] = Field(default_factory=list)
 
 
 class ProbeNode(_NodeBase):

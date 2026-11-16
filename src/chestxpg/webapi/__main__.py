@@ -1,7 +1,8 @@
 """Command line (decision 0013):
 
     python -m chestxpg.webapi [--runs DIR] [--graphs DIR] [--vocab FILE] [--templates FILE]
-                              [--host HOST] [--port PORT] [--cors-origin URL ...]
+                              [--classifier-table FILE] [--host HOST] [--port PORT]
+                              [--cors-origin URL ...]
                               [--code-version ID] [--serve-frontend DIST]
     python -m chestxpg.webapi export-openapi FILE
 
@@ -74,6 +75,12 @@ def _serve_parser() -> argparse.ArgumentParser:
         default=defaults.template_manifest_path,
         help="template manifest",
     )
+    parser.add_argument(
+        "--classifier-table",
+        type=Path,
+        default=defaults.classifier_table_path,
+        help="classifier label table (SECOND_READ targets are checked against it)",
+    )
     parser.add_argument("--host", default=defaults.host, help="bind address (default localhost)")
     parser.add_argument("--port", type=int, default=defaults.port)
     parser.add_argument(
@@ -125,6 +132,7 @@ def main(argv: Sequence[str] | None = None, *, serve: Serve | None = None) -> in
         graphs_dir=args.graphs,
         vocabulary_path=args.vocab,
         template_manifest_path=args.templates,
+        classifier_table_path=args.classifier_table,
         host=args.host,
         port=args.port,
         cors_origins=tuple(args.cors_origin) if args.cors_origin else DEFAULT_CORS_ORIGINS,

@@ -255,10 +255,15 @@ def run_demo(
     registered_sha = registry.entry(GRAPH_ID).sha256
     graph = registry.get(GRAPH_ID)
     demo = demo_graph(graph)
-    result = validate(demo, vocabulary, load_template_ids(REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST))
+    table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, vocabulary)
+    result = validate(
+        demo,
+        vocabulary,
+        load_template_ids(REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST),
+        classifier_concepts={row.concept for row in table.values()},
+    )
     if not result.ok:
         raise RuntimeError(f"demo graph is not valid: {[f.message for f in result.failed]}")
-    table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, vocabulary)
     runners = standard_runners(vocabulary, RunnerConfig(classifier_table=table))
 
     run_id = f"demo-{_dir_stamp(clock())}"

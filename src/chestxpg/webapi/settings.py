@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+from chestxpg.executor.runners import DEFAULT_CLASSIFIER_TABLE, load_classifier_table
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
 from chestxpg.validation import DEFAULT_TEMPLATE_MANIFEST, load_template_ids
 from chestxpg.vocab import Vocabulary, load_vocabulary
@@ -36,6 +37,8 @@ class Settings(BaseModel):
     graphs_dir: Path = DEFAULT_REGISTRY_DIR
     vocabulary_path: Path = DEFAULT_VOCABULARY
     template_manifest_path: Path = DEFAULT_TEMPLATE_MANIFEST
+    # SECOND_READ target concepts are checked against it (B9; decision 0019)
+    classifier_table_path: Path = DEFAULT_CLASSIFIER_TABLE
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
@@ -66,3 +69,9 @@ class Resources:
     @cached_property
     def template_ids(self) -> frozenset[str]:
         return load_template_ids(self.settings.template_manifest_path)
+
+    @cached_property
+    def classifier_concepts(self) -> frozenset[str]:
+        """The concepts the classifier label table maps to (B9's SECOND_READ check)."""
+        table = load_classifier_table(self.settings.classifier_table_path, self.vocabulary)
+        return frozenset(row.concept for row in table.values())

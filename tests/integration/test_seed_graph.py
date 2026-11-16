@@ -54,6 +54,11 @@ BUILDER = REPO_ROOT / "scripts" / "build_seed_graph.py"
 GRAPH_ID = "seed-v0-draft"
 VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
 TEMPLATES = load_template_ids(REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST)
+# the concepts the classifier table maps to: B9 checks SECOND_READ targets (decision 0019)
+CLASSIFIER = frozenset(
+    row.concept
+    for row in load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, VOCAB).values()
+)
 TEST_CAP = 30  # an integer stand-in for the P0 cap: the B5 worst case
 C = CheckId
 
@@ -139,7 +144,7 @@ def test_seed_structure_follows_decision_0012() -> None:
 
 
 def test_seed_fails_only_b5_on_the_placeholder_cap() -> None:
-    result = validate(seed(), VOCAB, TEMPLATES)
+    result = validate(seed(), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
 
     assert failures(result) == [
         ("B5", "call cap is the placeholder '<set from P0>' (worst case 30 calls)")
@@ -150,16 +155,16 @@ def test_seed_fails_only_b5_on_the_placeholder_cap() -> None:
 def test_seed_worst_case_is_30_calls() -> None:
     """Spec v0.7.3 §2.3 (C.6 statement 3): 33 before, less GENERATE_REPORT's call and the
     final check's regeneration (writer and review)."""
-    clean = validate(with_cap(seed(), 30), VOCAB, TEMPLATES)
+    clean = validate(with_cap(seed(), 30), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
     assert clean.ok, failures(clean)
 
-    over = validate(with_cap(seed(), 29), VOCAB, TEMPLATES)
+    over = validate(with_cap(seed(), 29), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
     assert failures(over) == [("B5", "worst-case path needs 30 calls; cap is 29")]
 
 
 def test_seed_edge_text_passes_b8_and_b9() -> None:
     graph = seed()
-    result = validate(graph, VOCAB, TEMPLATES)
+    result = validate(graph, VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
 
     assert all(e.guidance and e.pitfalls for e in graph.edges if e.relation != "NEXT")
     assert {C.B8, C.B9}.isdisjoint({x.check for x in result.failed})
@@ -184,7 +189,9 @@ def test_seed_records_its_reserve_at_start() -> None:
     graph = seed()
 
     assert graph.budget.reserved_for_guaranteed == reserve_at_start(graph, VOCAB) == 16
-    wrong = validate(with_cap(graph, 30, reserved=15), VOCAB, TEMPLATES)
+    wrong = validate(
+        with_cap(graph, 30, reserved=15), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER
+    )
     assert failures(wrong) == [
         ("B5", "reserved_for_guaranteed is 15; the reserve at START is 16 calls")
     ]
@@ -499,7 +506,6 @@ def test_logged_initial_state_is_the_executors_for_the_seed() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason="SECOND_READ has no target concepts yet")
 def test_the_heart_second_read_targets_cardiomegaly_only() -> None:
     """Decision 0012 D6: re-examine the heart for cardiomegaly. It keeps V7-17 as stated
     (v0.7.1 CC-5): the classifier reads no other concept at this node."""
@@ -508,7 +514,6 @@ def test_the_heart_second_read_targets_cardiomegaly_only() -> None:
     assert node.concepts == ["CARDIOMEGALY"]
 
 
-@pytest.mark.xfail(strict=True, reason="SECOND_READ has no target concepts yet")
 def test_seed_with_the_classifier_table_fails_only_b5_on_the_placeholder_cap() -> None:
     from chestxpg.executor.runners import DEFAULT_CLASSIFIER_TABLE, load_classifier_table
 

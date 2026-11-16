@@ -3088,6 +3088,13 @@
       "SecondReadNode": {
         "additionalProperties": false,
         "properties": {
+          "concepts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
           "id": {
             "title": "Id",
             "type": "string"

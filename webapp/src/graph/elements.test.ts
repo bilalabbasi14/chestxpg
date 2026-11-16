@@ -40,6 +40,13 @@ describe("toElements on the seed", () => {
     }
   });
 
+  it("labels the second read with its target concepts, as the Markdown render does", () => {
+    const { nodes } = toElements(seed);
+    const secondRead = nodes.find((n) => n.id === "second_read_heart");
+
+    expect(secondRead?.data.lines).toContain("concepts: CARDIOMEGALY");
+  });
+
   it("has every edge exactly once, keyed like the viz diff", () => {
     const { edges } = toElements(seed);
 

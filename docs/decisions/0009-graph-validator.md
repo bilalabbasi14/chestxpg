@@ -544,3 +544,18 @@ With vocabulary v0.2 (spec v0.7 §4.5, V7-9) the B8 blockable-term table holds 1
   unvalidated graph (decision 0010 amendment 2026-11-13).
 
 **Tests:** `tests/unit/validation/test_validator.py`, `test_fixtures.py`.
+
+### 2026-11-17 — B9 checks SECOND_READ targets (decision 0019; researcher decision)
+- **B9** checks each SECOND_READ: at least one target, none twice, each active, each covered
+  by the classifier table, and each asked by a region of every ASSESS_REGION node it hangs off
+  (the TRIGGERS source, or for an OPTION, each ASSESS_REGION whose NEXT edge enters the DECIDE).
+- **The table:** `validate`, `validate_file` and `validate_and_freeze` take
+  `classifier_concepts`. Without it, a graph with a SECOND_READ has B9 reported as skipped
+  (not ok); other graphs are unaffected.
+- **ZOOM and PROBE** have no position check yet (open).
+- **Fixtures:** `valid/second_read_heart.json`; `invalid/B9_second_read_without_concepts`,
+  `B9_inactive_second_read_concept`, `B9_second_read_concept_not_in_classifier_table`,
+  `B9_second_read_concept_not_asked_where_it_hangs_off`, validated with the fixture table
+  `tests/fixtures/graphs/classifier_table.yaml`.
+
+**Tests:** `tests/unit/validation/test_second_read.py`, `test_fixtures.py`.

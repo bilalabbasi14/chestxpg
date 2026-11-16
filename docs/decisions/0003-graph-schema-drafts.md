@@ -119,3 +119,9 @@ the call cap is still a placeholder (`budget_unresolved`).
 The validator's final-check whitelist is F1, F2, F4 (Spec v0.7 §3.4 I4, §5.5; V7-5).
 `FinalCheckNode.variant` stays a free string; decision 0009 (amendment 2026-10-29) holds
 the rule.
+
+### 2026-11-17 — SECOND_READ target concepts (decision 0019)
+`SecondReadNode` gains `concepts: list[str]`, default empty, so files without it still load;
+the schema stays `1.1` (an item for spec v0.8). The validator (B9) refuses a SECOND_READ with no
+targets. The canonical form now writes `concepts` on every SECOND_READ, so a graph with one that
+was hashed before this change hashes differently now; the only such graph was the seed, rebuilt.

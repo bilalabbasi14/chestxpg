@@ -315,3 +315,13 @@ frontend types and the web app fixtures are regenerated.
 
 **Tests:** `tests/unit/models/test_config.py`, `test_build.py`, `test_backends.py`,
 `test_fields.py`.
+
+### 2026-11-17 — The second-read classifier is built (decision 0019)
+- **Configuration:** `BackendsConfig.classifier`, optional: library, weights, weights file,
+  SHA-256, folder and device. Without it, `NoClassifier` stays and the manifest says so.
+- **Build:** `build_backends(load_classifier=..., classifier_table=...)` loads the TorchXRayVision
+  weights after their hash check and refuses a table label the weights do not give.
+- **Manifest:** the classifier's pinned weights, library version and labels; never its folder.
+
+**Tests:** `tests/unit/models/test_classifier.py`, `test_build.py`,
+`tests/integration/test_real_models.py` (marked `gpu`).

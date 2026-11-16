@@ -540,3 +540,15 @@ Nothing regenerates, there is no template fallback, and FINAL_CHECK never logs
 **Tests:** `tests/unit/executor/runners/test_writer.py`, `test_final.py`, `test_factory.py`,
 `tests/integration/test_code_report.py` (spec v0.7.3 Appendix C.6),
 `tests/integration/test_pipeline_e2e.py`, `test_seed_graph.py`.
+
+### 2026-11-17 — SECOND_READ targets, one label per concept, parse reasons (decision 0019)
+- **SECOND_READ** attaches classifier support only to entries of the node's target concepts.
+- **The table loader** refuses two labels for one concept: the runner keeps one verdict per
+  concept, so a second label would silently replace the first.
+- **The item parser** also names a reason (`IssueKind`) and a schema field for each dropped
+  item (`ItemResult.issues`). The logged failure details are unchanged.
+- **Replay** for diagnostics: `replay_region_reply`, `replay_targeted_reply`, `reply_issue`
+  and `region_template` in `executor.runners`.
+
+**Tests:** `tests/unit/executor/runners/test_reads.py`, `test_classifier_table.py`,
+`test_replay.py`.

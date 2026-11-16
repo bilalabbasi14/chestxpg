@@ -235,3 +235,12 @@ same ID, so its file hash changed. It still fails only the B5 placeholder cap (w
 
 **Tests:** `tests/integration/test_seed_graph.py`, `tests/integration/test_code_report.py`
 (statement 3), `tests/integration/test_demo_run.py`.
+
+### 2026-11-17 — The heart second read targets cardiomegaly; the full table (decision 0019)
+- **D6:** `second_read_heart` targets `[CARDIOMEGALY]`, so the classifier reads no other concept
+  at that node and V7-17 holds as v0.7.1 CC-5 states it. The seed's hash is now `8268cbb5…`.
+- **D12 / O5:** the table maps one label to each of the ten active concepts the chosen weights
+  cover (TorchXRayVision `densenet121-res224-all`; SUPPORT_DEVICE is not covered). The
+  thresholds stay placeholders, `DRAFT(spec§20#39)`, chosen on PILOT before M3.
+
+**Tests:** `tests/integration/test_seed_graph.py`, `tests/unit/executor/runners/test_classifier_table.py`.

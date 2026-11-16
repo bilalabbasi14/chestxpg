@@ -231,6 +231,13 @@ time. Each text role (guidance, controller, verifier, final check) names its mod
 text mode or a separate one. Each role is recorded separately in the run manifest. No model
 writes the report: GENERATE_REPORT renders it in code.
 
+**The second-read classifier** (decision 0019) is TorchXRayVision 1.5.7 with the
+`densenet121-res224-all` weights, set in the configuration's `classifier` section. Download its
+weights file once into `weights_dir` (the example names the file and its release URL). The
+backend loads it only if its SHA-256 is the pinned one, because loading it runs code from the
+file, and never lets the library download. Its label table is `config/classifier_table.yaml`;
+the thresholds are placeholders until they are chosen on PILOT.
+
 **Smoke test** on a folder of public, non-MIMIC images (the script refuses a folder laid out
 like MIMIC-CXR):
 
@@ -268,6 +275,19 @@ It runs arm A and the seed graph (arm D) with the draft template set and an inte
 at least 30, on PILOT (default) or POOL. It refuses CONFIRM and TEST, because the graph and
 the templates are not frozen. It prints counts only, and the run manifest records the GPUs,
 the driver and CUDA versions, the package versions and each model's device map.
+
+## Diagnose a run
+
+```sh
+uv run python scripts/diagnose_run.py runs/<run> [--json]
+```
+
+Per node and template: calls and their outcomes, parse failures by reason (`empty_reply`,
+`refusal`, `not_json`, `missing_key`, `invalid_enum`, `wrong_type`, ...) and schema field,
+answer distributions per concept, chosen and suggested actions, guidance calls, the OTHER
+rate, `concept_unmapped`, `final_check_failed` by check, `budget_floor` and timing (decision
+0019). It prints only counts and values from closed sets (node IDs, listed template IDs,
+concepts, enum values, check names): never reply text, IDs, hashes or paths.
 
 ## Reviewer API
 
@@ -379,3 +399,4 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
 | [0016](docs/decisions/0016-model-backends-and-arm-a.md) | Real VLM and text-model backends, the separate models environment, arm A and its records, the smoke test |
 | [0017](docs/decisions/0017-prompt-template-library.md) | Prompt template library v0.1 (draft): the template-set format, the placeholder mapping, the disagreements settled |
 | [0018](docs/decisions/0018-p0-runner-and-run-environment.md) | The P0 runner (`run_pilot.py`, its determinism check) and the run environment in the manifest |
+| [0019](docs/decisions/0019-classifier-second-read-and-run-diagnostics.md) | The TorchXRayVision second-read classifier and its label table, SECOND_READ target concepts, run diagnostics (`diagnose_run.py`) |

@@ -122,3 +122,10 @@ export imports it to read arm A's logs: `backends, tracing ← arms ← evaluati
 
 `backends` gains the free-text request and response types and the `FreeTextVLM` protocol, all
 additive; the `VLM` protocol is unchanged.
+
+### 2026-11-17 — The `diagnostics` module (decision 0019)
+`diagnostics` reads run logs and replays their replies through the runners' parsing. It imports
+`executor` (`executor.runners`), `tracing`, `validation`, `vocab`, `state` and `enums`; nothing
+imports it: `executor, tracing, validation, vocab ← diagnostics`. `models` now also imports
+`executor.runners` (`ClassifierLabel`, to check the classifier table); it already imported
+`executor`. `validation` exports `ASSESS_TEMPLATE_PREFIX` and `CROP_TEMPLATE_SUFFIX` (additive).

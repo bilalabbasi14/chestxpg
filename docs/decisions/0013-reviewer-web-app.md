@@ -356,3 +356,8 @@ export, the generated types and the fixtures are regenerated.
 - **`forced_template` by cause:** shows `budget` and `unknown`.
 - **Regenerated:** the OpenAPI export, the generated types and the fixtures (decision 0011
   amendment 2026-11-13).
+
+### 2026-11-17 — Classifier table option; SECOND_READ labels (decision 0019)
+The API validates SECOND_READ targets against the classifier table: `--classifier-table`
+(default `config/classifier_table.yaml`). The graph view's node labels show a SECOND_READ's
+`concepts`, as the Markdown render does.

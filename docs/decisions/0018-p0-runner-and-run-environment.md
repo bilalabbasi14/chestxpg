@@ -125,3 +125,8 @@ entry (decision 0017 amendment 2026-11-13).
   - `tests/unit/models/test_environment.py`, `test_build.py`, `test_images.py`
   - `tests/unit/data/test_references.py`
   - `tests/integration/test_real_models.py` (marked `gpu`)
+
+## Amendments
+
+### 2026-11-17 — The classifier library's version (decision 0019)
+The environment record's packages include `torchxrayvision`.

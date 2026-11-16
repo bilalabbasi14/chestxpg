@@ -36,6 +36,9 @@ models = [
     "pillow==12.1.1",
     # Qwen2.5-VL's processor always builds a video processor, which needs torchvision.
     "torchvision==0.24.1",
+    # The second-read classifier (decision 0019): weights loaded only from a local file whose
+    # SHA-256 is checked first, never downloaded by the library.
+    "torchxrayvision==1.5.7",
 ]
 
 [dependency-groups]

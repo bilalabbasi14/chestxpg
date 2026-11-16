@@ -75,3 +75,54 @@ def test_committed_draft_table_is_cardiomegaly_only() -> None:
 
     assert table == {"Cardiomegaly": ClassifierLabel(concept="CARDIOMEGALY", threshold=0.5)}
     assert "DRAFT(spec§20#39)" in TABLE.read_text(encoding="utf-8")
+
+
+@pytest.mark.xfail(strict=True, reason="two labels may still map to one concept")
+def test_two_labels_for_one_concept_are_refused(tmp_path: Path, vocab: Vocabulary) -> None:
+    """The runner keeps one verdict per concept, so a second label would silently replace
+    the first (decision 0019)."""
+    text = (
+        "labels:\n  effusion:\n    concept: PLEURAL_FLUID\n    threshold: 0.5\n"
+        "  fluid:\n    concept: PLEURAL_FLUID\n    threshold: 0.5\n"
+    )
+    with pytest.raises(ClassifierTableError, match=r"'PLEURAL_FLUID' .*'effusion'"):
+        load_classifier_table(_table(tmp_path, text), vocab)
+
+
+# The outputs of TorchXRayVision 1.5.7's `densenet121-res224-all` weights, copied from the
+# library's `model_urls` (every one has an operating threshold).
+XRV_ALL_LABELS = frozenset(
+    {
+        "Atelectasis", "Consolidation", "Infiltration", "Pneumothorax", "Edema", "Emphysema",
+        "Fibrosis", "Effusion", "Pneumonia", "Pleural_Thickening", "Cardiomegaly", "Nodule",
+        "Mass", "Hernia", "Lung Lesion", "Fracture", "Lung Opacity", "Enlarged Cardiomediastinum",
+    }
+)  # fmt: skip
+
+
+@pytest.mark.integrity
+@pytest.mark.xfail(strict=True, reason="the table is still the one-row draft")
+def test_committed_table_maps_every_active_concept_the_weights_cover() -> None:
+    """Decision 0019: one label per covered active concept, each at the placeholder 0.5.
+    SUPPORT_DEVICE has no output in these weights."""
+    vocabulary = load_vocabulary(SPEC_VOCAB_PATH)
+    table = load_classifier_table(TABLE, vocabulary)
+
+    assert set(table) <= XRV_ALL_LABELS
+    assert {label: row.concept for label, row in table.items()} == {
+        "Atelectasis": "ATELECTASIS",
+        "Cardiomegaly": "CARDIOMEGALY",
+        "Consolidation": "CONSOLIDATION",
+        "Edema": "EDEMA",
+        "Effusion": "PLEURAL_EFFUSION",
+        "Enlarged Cardiomediastinum": "ENLARGED_CARDIOMEDIASTINUM",
+        "Fracture": "FRACTURE",
+        "Lung Lesion": "LUNG_LESION",
+        "Lung Opacity": "LUNG_OPACITY",
+        "Pneumothorax": "PNEUMOTHORAX",
+    }
+    assert set(vocabulary.active_concept_ids()) - {r.concept for r in table.values()} == {
+        "SUPPORT_DEVICE"
+    }
+    assert {row.threshold for row in table.values()} == {0.5}
+    assert "DRAFT(spec§20#39)" in TABLE.read_text(encoding="utf-8")

@@ -249,3 +249,46 @@ def test_classifier_never_adds_entries(vocab: Vocabulary, graph: Graph) -> None:
     ran = _second_read(vocab, graph, state_with(ASSESSED), 0.99)
 
     assert ran.state.evidence == []
+
+
+# ---------------------------------------------------------------------------
+# SECOND_READ target concepts (decision 0019)
+# ---------------------------------------------------------------------------
+
+TARGETS = "SECOND_READ has no target concepts yet"
+TWO_ROWS = {
+    "effusion": ClassifierLabel(concept="PLEURAL_FLUID", threshold=0.5),
+    "spot": ClassifierLabel(concept="LUNG_SPOT", threshold=0.5),
+}
+
+
+def _targeted_read(vocab: Vocabulary, graph: Graph, state, concepts: list[str]):
+    node = SecondReadNode.model_validate(
+        {"id": "second_read", "type": NodeType.SECOND_READ, "concepts": concepts}
+    )
+    classifier = ScriptedClassifier({"effusion": 0.9, "spot": 0.9})
+    config = RunnerConfig(classifier_table=TWO_ROWS)
+    return run_node(vocab, graph, node, state, make_backends(classifier=classifier), config=config)
+
+
+@pytest.mark.xfail(strict=True, reason=TARGETS)
+def test_second_read_supports_only_its_target_concepts(vocab: Vocabulary, graph: Graph) -> None:
+    """One classifier call gives every label, but only the node's targets get support: a
+    covered concept it does not target is left alone."""
+    fluid = entry("f1", "PLEURAL_FLUID", A.PRESENT_DEFINITE, "pleura", Side.LEFT)
+    spot = entry("s1", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    ran = _targeted_read(vocab, graph, state_with(ASSESSED, [fluid, spot]), ["PLEURAL_FLUID"])
+
+    by_id = {e.entry_id: e for e in ran.state.evidence}
+    assert [s.source for s in by_id["f1"].support] == [SupportSource.CLASSIFIER]
+    assert by_id["s1"].support == []
+    assert len(ran.ctx.calls) == 1
+
+
+@pytest.mark.xfail(strict=True, reason=TARGETS)
+def test_second_read_without_targets_adds_no_support(vocab: Vocabulary, graph: Graph) -> None:
+    """The validator refuses such a node; if one runs anyway, it changes nothing."""
+    fluid = entry("f1", "PLEURAL_FLUID", A.PRESENT_DEFINITE, "pleura", Side.LEFT)
+    ran = _targeted_read(vocab, graph, state_with(ASSESSED, [fluid]), [])
+
+    assert ran.state.evidence[0].support == []

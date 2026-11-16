@@ -232,3 +232,14 @@ def test_full_edge_text_is_never_truncated() -> None:
     md = render(Graph.model_validate(data), "markdown")
 
     assert _markdown_cell(long_text) in section(md, "Edges (C8 edge-text audit)")
+
+
+@pytest.mark.xfail(strict=True, reason="SECOND_READ has no target concepts yet")
+def test_a_second_read_label_shows_its_target_concepts() -> None:
+    data = graph("backbone").model_dump(mode="json")
+    data["nodes"].append(
+        {"id": "second_read", "type": "SECOND_READ", "concepts": ["BIG_HEART", "LUNG_SPOT"]}
+    )
+    labels = [_decode(line) for line in render(Graph.model_validate(data), "mermaid").splitlines()]
+
+    assert "concepts: BIG_HEART, LUNG_SPOT" in "\n".join(labels)

@@ -163,6 +163,7 @@ def seed_client(seed_runs_dir: Path) -> Iterator[Any]:
         graphs_dir=SEED_GRAPHS_DIR,
         vocabulary_path=SPEC_VOCAB_PATH,
         template_manifest_path=REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST,
+        classifier_table_path=REPO_ROOT / "config" / "classifier_table.yaml",
     )
 
 
@@ -174,6 +175,7 @@ def fixture_client(fixture_dirs: tuple[Path, Path]) -> Iterator[Any]:
         graphs_dir=graphs,
         vocabulary_path=FIXTURE_VOCAB,
         template_manifest_path=FIXTURE_TEMPLATES,
+        classifier_table_path=FIXTURES_DIR / "graphs" / "classifier_table.yaml",
     )
 
 

@@ -178,7 +178,8 @@ def build() -> Graph:
             ]
 
     # D6: advised classifier second read at the heart DECIDE.
-    nodes.append({"id": "second_read_heart", "type": "SECOND_READ"})
+    # decision 0012 D6: re-examine the heart for cardiomegaly (decision 0019)
+    nodes.append({"id": "second_read_heart", "type": "SECOND_READ", "concepts": ["CARDIOMEGALY"]})
     edges += [
         {
             "source": "decide_heart",

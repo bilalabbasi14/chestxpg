@@ -12,6 +12,7 @@ from chestxpg.graph.models import (
     Graph,
     NodeType,
     ProbeNode,
+    SecondReadNode,
     VerifyEvidenceNode,
     ZoomNode,
 )
@@ -407,11 +408,19 @@ def _own_template(node: AssessRegionNode) -> str | None:
 
 
 def check_b9(
-    graph: Graph, topo: Topology, vocabulary: Vocabulary, *, require_vocabulary_hash: bool
+    graph: Graph,
+    topo: Topology,
+    vocabulary: Vocabulary,
+    *,
+    require_vocabulary_hash: bool,
+    classifier_concepts: Set[str] | None = None,
 ) -> list[CheckFailure]:
-    """Active concepts in ZOOM/PROBE parameters and edge text; the vocabulary hash.
-    (Concepts in conditions: `check_conditions`.)"""
+    """Active concepts in ZOOM/PROBE parameters and edge text; SECOND_READ targets (decision
+    0019); the vocabulary hash. (Concepts in conditions: `check_conditions`.)"""
     out: list[CheckFailure] = []
+    for node in graph.nodes:
+        if isinstance(node, SecondReadNode):
+            out += _second_read_targets(node, graph, topo, vocabulary, classifier_concepts)
     for node in graph.nodes:
         if isinstance(node, ZoomNode | ProbeNode):
             status = _status(vocabulary, node.concept)
@@ -435,6 +444,99 @@ def check_b9(
 
     out += _vocabulary_hash(graph, vocabulary, require=require_vocabulary_hash)
     return out
+
+
+def _second_read_targets(
+    node: SecondReadNode,
+    graph: Graph,
+    topo: Topology,
+    vocabulary: Vocabulary,
+    classifier_concepts: Set[str] | None,
+) -> list[CheckFailure]:
+    """Decision 0019: at least one target; none twice; each active, covered by the classifier
+    table (when given; the validator reports the check as skipped otherwise) and asked by a
+    region of every ASSESS_REGION node the SECOND_READ hangs off."""
+    loc = node_location(node.id)
+    if not node.concepts:
+        return [
+            CheckFailure(
+                check=C.B9, message=f"SECOND_READ {node.id} has no target concepts", location=loc
+            )
+        ]
+    out: list[CheckFailure] = []
+    seen: set[str] = set()
+    active: list[str] = []
+    for concept in node.concepts:
+        if concept in seen:
+            out.append(
+                CheckFailure(
+                    check=C.B9, message=f"SECOND_READ lists concept {concept!r} twice", location=loc
+                )
+            )
+            continue
+        seen.add(concept)
+        status = _status(vocabulary, concept)
+        if status is not ConceptStatus.ACTIVE:
+            out.append(
+                CheckFailure(
+                    check=C.B9,
+                    message=f"SECOND_READ concept {concept!r} is "
+                    f"{'unknown' if status is None else status.value}, not active",
+                    location=loc,
+                )
+            )
+            continue
+        active.append(concept)
+        if classifier_concepts is not None and concept not in classifier_concepts:
+            out.append(
+                CheckFailure(
+                    check=C.B9,
+                    message=f"SECOND_READ concept {concept!r} is not covered by the "
+                    "classifier table",
+                    location=loc,
+                )
+            )
+    for owner in _hangs_off(node.id, graph, topo):
+        asked: set[str] = set()
+        for region in owner.covers:
+            try:
+                questions = vocabulary.question_set(region)
+            except KeyError:
+                continue  # an unknown region is I1's and B7's to report
+            asked |= {*questions.finding_concepts, *questions.yes_no_concepts}
+        for concept in active:
+            if concept not in asked:
+                out.append(
+                    CheckFailure(
+                        check=C.B9,
+                        message=f"SECOND_READ concept {concept!r} is not asked by {owner.id} "
+                        f"({', '.join(owner.covers)}), which {node.id} hangs off",
+                        location=loc,
+                    )
+                )
+    return out
+
+
+def _hangs_off(node_id: str, graph: Graph, topo: Topology) -> list[AssessRegionNode]:
+    """The ASSESS_REGION nodes an optional node hangs off: a TRIGGERS edge's source, and for
+    an OPTION edge, each ASSESS_REGION whose NEXT edge enters that DECIDE."""
+    owners: dict[str, AssessRegionNode] = {}
+    for edge in graph.edges:
+        if edge.target != node_id or edge.relation not in (r.OPTION, r.TRIGGERS):
+            continue
+        source = topo.nodes.get(edge.source)
+        if isinstance(source, AssessRegionNode):
+            owners[source.id] = source
+        elif source is not None and source.type is NodeType.DECIDE:
+            for into in graph.edges:
+                before = topo.nodes.get(into.source)
+                if (
+                    into.target == source.id
+                    and into.relation == r.NEXT
+                    and isinstance(before, AssessRegionNode)
+                ):
+                    owners[before.id] = before
+    return list(owners.values())
 
 
 def _text_token_problem(token: str, vocabulary: Vocabulary, identifiers: set[str]) -> str | None:

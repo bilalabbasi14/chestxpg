@@ -28,10 +28,18 @@ def _expected_check(path: Path) -> CheckId:
 @pytest.mark.parametrize("name", VALID_GRAPHS)
 @pytest.mark.parametrize("require_hash", [False, True])
 def test_valid_graph_validates_clean(
-    vocab: Vocabulary, templates: frozenset[str], name: str, require_hash: bool
+    vocab: Vocabulary,
+    templates: frozenset[str],
+    classifier_concepts: frozenset[str],
+    name: str,
+    require_hash: bool,
 ) -> None:
     result = validate_file(
-        VALID_DIR / f"{name}.json", vocab, templates, require_vocabulary_hash=require_hash
+        VALID_DIR / f"{name}.json",
+        vocab,
+        templates,
+        require_vocabulary_hash=require_hash,
+        classifier_concepts=classifier_concepts,
     )
 
     assert result.failed == []
@@ -41,9 +49,9 @@ def test_valid_graph_validates_clean(
 
 @pytest.mark.parametrize("path", invalid_fixtures(), ids=lambda p: p.stem)
 def test_invalid_fixture_fails_its_named_check_and_no_other(
-    vocab: Vocabulary, templates: frozenset[str], path: Path
+    vocab: Vocabulary, templates: frozenset[str], classifier_concepts: frozenset[str], path: Path
 ) -> None:
-    result = validate_file(path, vocab, templates)
+    result = validate_file(path, vocab, templates, classifier_concepts=classifier_concepts)
 
     assert failed_checks(result) == {_expected_check(path)}, [
         (f.check.value, f.message) for f in result.failed

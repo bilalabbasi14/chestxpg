@@ -17,6 +17,7 @@ GRAPHS = FIXTURES_DIR / "graphs"
 VALID_DIR = GRAPHS / "valid"
 INVALID_DIR = GRAPHS / "invalid"
 TEMPLATES_PATH = GRAPHS / "templates.txt"
+CLASSIFIER_TABLE_PATH = GRAPHS / "classifier_table.yaml"
 VOCAB_PATH = FIXTURES_DIR / "vocab" / "validator.yaml"
 
 # Hand-made valid graphs: the §4.4 backbone and one per §4.4 "allowed change".
@@ -29,12 +30,23 @@ VALID_GRAPHS = [
     "no_quality_check",
     "verifier_v2",
     "decide_zoom_record_loop",  # B4: cycle through DECIDE and RECORD with an optional node
+    "second_read_heart",  # B9: a SECOND_READ with its target concept (decision 0019)
 ]
 
 
 @pytest.fixture(scope="session")
 def vocab() -> Vocabulary:
     return load_vocabulary(VOCAB_PATH)
+
+
+@pytest.fixture(scope="session")
+def classifier_concepts(vocab: Vocabulary) -> frozenset[str]:
+    """The concepts of the fixture classifier table, for B9's SECOND_READ check."""
+    from chestxpg.executor.runners import load_classifier_table
+
+    return frozenset(
+        row.concept for row in load_classifier_table(CLASSIFIER_TABLE_PATH, vocab).values()
+    )
 
 
 @pytest.fixture(scope="session")

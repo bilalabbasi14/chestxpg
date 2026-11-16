@@ -41,12 +41,15 @@ def validate(
     *,
     require_vocabulary_hash: bool = False,
     dev_texts: Sequence[str] | None = None,
+    classifier_concepts: Set[str] | None = None,
 ) -> ValidationResult:
     """Run every check; `template_ids` is the template library used by B7.
 
     `require_vocabulary_hash`: a graph without `vocabulary_sha256` fails B9 (always set by
     `validate_and_freeze`); a recorded hash is compared either way. `dev_texts`: DEV report
-    texts for the B8 8-token overlap rule, when available.
+    texts for the B8 8-token overlap rule, when available. `classifier_concepts`: the
+    concepts the classifier label table maps to, for B9's SECOND_READ check (decision 0019);
+    without them a graph with a SECOND_READ has B9 reported as skipped.
     """
     topo = Topology.of(graph)
     failed: list[CheckFailure] = []
@@ -78,8 +81,19 @@ def validate(
     failed += _structure.check_b7(graph, vocabulary, template_ids)
     failed += _lint.check_b8(graph, vocabulary, dev_texts)
     failed += _structure.check_b9(
-        graph, topo, vocabulary, require_vocabulary_hash=require_vocabulary_hash
+        graph,
+        topo,
+        vocabulary,
+        require_vocabulary_hash=require_vocabulary_hash,
+        classifier_concepts=classifier_concepts,
     )
+    if classifier_concepts is None and any(n.type is NodeType.SECOND_READ for n in graph.nodes):
+        skipped.append(
+            SkippedCheck(
+                check=CheckId.B9,
+                reason="SECOND_READ target concepts need the classifier table, not given",
+            )
+        )
 
     order = list(CheckId)
     failed.sort(key=lambda f: order.index(f.check))
@@ -93,6 +107,7 @@ def validate_file(
     *,
     require_vocabulary_hash: bool = False,
     dev_texts: Sequence[str] | None = None,
+    classifier_concepts: Set[str] | None = None,
 ) -> ValidationResult:
     """Load and validate a graph file.
 
@@ -104,6 +119,7 @@ def validate_file(
     options: dict[str, Any] = {
         "require_vocabulary_hash": require_vocabulary_hash,
         "dev_texts": dev_texts,
+        "classifier_concepts": classifier_concepts,
     }
     try:
         return validate(load_graph(path), vocabulary, template_ids, **options)

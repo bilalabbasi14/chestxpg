@@ -1,0 +1,12 @@
+# The validator fixtures' classifier label -> concept table (decision 0019): the labels are
+# invented; the concepts are those of ../vocab/validator.yaml. AIR_LEAK is left out on purpose.
+labels:
+  big heart:
+    concept: BIG_HEART
+    threshold: 0.5
+  fluid:
+    concept: PLEURAL_FLUID
+    threshold: 0.5
+  spot:
+    concept: LUNG_SPOT
+    threshold: 0.5

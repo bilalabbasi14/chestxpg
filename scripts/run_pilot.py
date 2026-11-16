@@ -261,7 +261,13 @@ def _seed(cap: int, vocabulary: Vocabulary) -> Graph:
     worst = worst_case_calls(capped)
     if worst is None or cap < worst:
         raise Refused(f"--max-calls {cap} is below the seed's worst case, {worst} calls")
-    result = validate(capped, vocabulary, load_template_ids(TEMPLATE_MANIFEST))
+    table = load_classifier_table(CLASSIFIER_TABLE, vocabulary)
+    result = validate(
+        capped,
+        vocabulary,
+        load_template_ids(TEMPLATE_MANIFEST),
+        classifier_concepts={row.concept for row in table.values()},
+    )
     if not result.ok:
         failed = sorted({f.check.value for f in result.failed})
         raise Refused(f"the seed graph with this cap fails {', '.join(failed)}")

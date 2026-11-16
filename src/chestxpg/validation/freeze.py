@@ -29,6 +29,7 @@ def validate_and_freeze(
     graph_id: str,
     vocabulary: Vocabulary,
     template_ids: Set[str],
+    classifier_concepts: Set[str] | None = None,
 ) -> RegistryEntry:
     """Load `graph_id` from the registry (hash verified), validate it with the vocabulary hash
     required, and call `registry.freeze()` only if nothing failed or was skipped.
@@ -37,7 +38,13 @@ def validate_and_freeze(
     (e.g. `hash_mismatch`, `not_registered`, and freeze's `budget_unresolved`).
     """
     graph = registry.get(graph_id)
-    result = validate(graph, vocabulary, template_ids, require_vocabulary_hash=True)
+    result = validate(
+        graph,
+        vocabulary,
+        template_ids,
+        require_vocabulary_hash=True,
+        classifier_concepts=classifier_concepts,
+    )
     if not result.ok:
         raise GraphValidationError(graph_id, result)
     return registry.freeze(graph_id)

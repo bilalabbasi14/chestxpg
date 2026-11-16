@@ -11,13 +11,18 @@ Both routes to OTHER (concept OTHER with `other_text`, or the text given as the 
 name) pass the same checks.
 An item whose attributes fall outside its branch is dropped, logged `parse_fail` with
 detail "item: ..." (never `mark_not_assessed`).
+
+Each drop also gives `ParseIssue`s: a reason from a closed set and the schema field it concerns
+(decision 0019), for run diagnostics. Neither ever holds a value from the reply.
 """
 
 import re
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any
 
 from jsonschema import Draft202012Validator
+from jsonschema.exceptions import ValidationError as SchemaError
 
 from chestxpg.enums import Assertion, ConceptStatus, FailureCode, Side, Zone
 from chestxpg.state.rules import ParsedAnswer, yes_no_side
@@ -27,10 +32,35 @@ from chestxpg.vocab.vocabulary import QuestionSet, Vocabulary
 SEVERITY_NA = "n/a"
 
 
+class IssueKind(StrEnum):
+    """Why a reply or one of its items failed (decision 0019)."""
+
+    EMPTY_REPLY = "empty_reply"
+    REFUSAL = "refusal"
+    NOT_JSON = "not_json"
+    MISSING_KEY = "missing_key"
+    INVALID_ENUM = "invalid_enum"
+    WRONG_TYPE = "wrong_type"
+    UNEXPECTED_KEY = "unexpected_key"
+    CONCEPT_UNMAPPED = "concept_unmapped"
+    CONCEPT_NOT_ASKED = "concept_not_asked"
+    OTHER_SCHEMA = "other_schema"
+
+
+@dataclass(frozen=True)
+class ParseIssue:
+    """A reason, and the schema field it concerns: a property name of the schema, never a
+    key or value taken from the reply. None when there is no such field."""
+
+    kind: IssueKind
+    field: str | None = None
+
+
 @dataclass
 class ItemResult:
     answers: list[ParsedAnswer] = field(default_factory=list)
     drops: list[tuple[FailureCode, str]] = field(default_factory=list)
+    issues: list[ParseIssue] = field(default_factory=list)
 
 
 class ItemParser:
@@ -69,7 +99,7 @@ class ItemParser:
     # -- findings ------------------------------------------------------------------------
 
     def _finding(self, item: Any, result: ItemResult) -> None:
-        region = self._region(item, result)
+        region = self._region(item, result, "findings")
         if region is None:
             return
         text = str(item.get("concept", ""))
@@ -100,6 +130,7 @@ class ItemParser:
             result.drops.append(
                 (FailureCode.CONCEPT_UNMAPPED, f"{text!r} in {region}: not OTHER ({problems})")
             )
+            result.issues.append(ParseIssue(IssueKind.CONCEPT_UNMAPPED, "concept"))
             return
         side = item.get("side")
         candidate: dict[str, Any] = {
@@ -143,7 +174,7 @@ class ItemParser:
     # -- yes/no answers ------------------------------------------------------------------
 
     def _answer(self, item: Any, result: ItemResult) -> None:
-        region = self._region(item, result)
+        region = self._region(item, result, "yes_no")
         if region is None:
             return
         text = str(item.get("concept", ""))
@@ -152,6 +183,7 @@ class ItemParser:
             result.drops.append(
                 (FailureCode.CONCEPT_UNMAPPED, f"yes/no {text!r} in {region}: not asked")
             )
+            result.issues.append(ParseIssue(IssueKind.CONCEPT_UNMAPPED, "concept"))
             return
         if self._valid(self.yes_no, region, concept, {**item, "concept": concept}, result):
             result.answers.append(
@@ -168,13 +200,15 @@ class ItemParser:
 
     # -- shared --------------------------------------------------------------------------
 
-    def _region(self, item: Any, result: ItemResult) -> str | None:
+    def _region(self, item: Any, result: ItemResult, key: str) -> str | None:
         if not isinstance(item, dict):
             result.drops.append((FailureCode.PARSE_FAIL, f"item: not an object: {item!r}"))
+            result.issues.append(ParseIssue(IssueKind.WRONG_TYPE, key))
             return None
         region = item.get("region")
         if region not in self.sets:
             result.drops.append((FailureCode.PARSE_FAIL, f"item: region {region!r} not covered"))
+            result.issues.append(ParseIssue(IssueKind.INVALID_ENUM, "region"))
             return None
         return str(region)
 
@@ -197,12 +231,40 @@ class ItemParser:
         branch = branches.get((region, concept))
         if branch is None:
             result.drops.append((FailureCode.PARSE_FAIL, f"item: {concept} not asked in {region}"))
+            result.issues.append(ParseIssue(IssueKind.CONCEPT_NOT_ASKED, "concept"))
             return False
-        errors = sorted(e.message for e in Draft202012Validator(branch).iter_errors(candidate))
-        if errors:
+        found = list(Draft202012Validator(branch).iter_errors(candidate))
+        if found:
+            errors = sorted(e.message for e in found)
             result.drops.append((FailureCode.PARSE_FAIL, f"item: {concept} in {region}: {errors}"))
+            issues = [i for e in found for i in schema_issues(e, branch)]
+            result.issues += list(dict.fromkeys(issues))
             return False
         return True
+
+
+def schema_issues(error: SchemaError, schema: dict[str, Any]) -> list[ParseIssue]:
+    """The issues one schema error stands for. A field is named only if it is a property of
+    `schema`; a value in an enum field that is not a string is the wrong type."""
+    properties = set(schema.get("properties", {}))
+    if error.validator == "required":
+        given = error.instance if isinstance(error.instance, dict) else {}
+        required = error.validator_value if isinstance(error.validator_value, list) else []
+        return [
+            ParseIssue(IssueKind.MISSING_KEY, key)
+            for key in required
+            if key not in given and key in properties
+        ] or [ParseIssue(IssueKind.MISSING_KEY)]
+    if error.validator == "additionalProperties":
+        return [ParseIssue(IssueKind.UNEXPECTED_KEY)]
+    last = error.path[-1] if error.path else None
+    name = last if isinstance(last, str) and last in properties else None
+    if error.validator in ("enum", "const"):
+        kind = IssueKind.INVALID_ENUM if isinstance(error.instance, str) else IssueKind.WRONG_TYPE
+        return [ParseIssue(kind, name)]
+    if error.validator == "type":
+        return [ParseIssue(IssueKind.WRONG_TYPE, name)]
+    return [ParseIssue(IssueKind.OTHER_SCHEMA, name)]
 
 
 def _branches(schema: dict[str, Any], key: str) -> dict[tuple[str, str], dict[str, Any]]:

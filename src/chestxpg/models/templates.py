@@ -7,7 +7,15 @@ Prompt text lives in a template-set file, never in code (hard rule 3). A set has
 - `fragments`: named text, inserted into a template with `{@name}` when the set loads, or
   rendered by the field builders (line formats, the quality note, the stricter-retry block).
   A fragment never inserts another;
-- `tools`: IDs that name a tool, not a prompt (the second-read classifier).
+- `tools`: IDs that name a tool, not a prompt (the second-read classifier);
+- `options` (decision 0020): switches for how the field builders render region reads, all off
+  by default: `region_description` (the injected schema asks first for a free-text
+  "description", logged with the reply and never used) and `region_findings_without_yes_no`
+  (a concept the region asks as a yes/no question is not also listed or offered as a finding);
+- `extends` (decision 0020): another set's file name, in the same folder, that this set
+  varies. Its templates and fragments are the base's, each replaced where this set gives its
+  own, and its tools are the base's. One level only: a base never extends another. The set's
+  SHA-256 is over both files' bytes, the base's first.
 
 Finding a template: the exact ID; else the longest matching pattern. A pattern matches a
 stricter retry `<base>:strict` only if it ends in `:strict` itself; without one, the retry is
@@ -17,8 +25,12 @@ A backend renders the template the request names, filling `{field}` placeholders
 fields it builds from that request only (`fields`), so a template cannot reach anything the
 request does not carry (§4.2). A run of blank lines an empty field leaves becomes one
 paragraph break, and each part is stripped. The template's SHA-256, over both parts and
-the set's fragments (which the field builders render into prompts), is logged with the
-call (§12.3; decision 0017 amendment 2026-11-10).
+the set's fragments (which the field builders render into prompts), and over the set's
+options where one is on, is logged with the call (§12.3; decision 0017 amendment 2026-11-10;
+decision 0020).
+
+The region-read variants V0-V3 are named sets (`TEMPLATE_SET_NAMES`, decision 0020): V0 is
+the draft set itself, V1-V3 extend it.
 
 `status: placeholder` marks the smoke-test set (config/templates/smoke_placeholder.yaml): it
 is refused unless the caller passes `allow_placeholder=True`, which only the smoke-test script
@@ -35,7 +47,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from chestxpg.executor.runners import STRICT_SUFFIX
 from chestxpg.models.errors import TemplateError
@@ -47,8 +59,28 @@ STRICT_FRAGMENT = "strict_retry"
 # moved that order into code.
 RETIRED_PARAMETERS = "parameters"
 PARTS = frozenset({"system", "user"})
+EXTENDS = "extends"
+OPTIONS = "options"
+# The region-read prompt variants, by name (decision 0020): V0 is the draft set, V1 begins the
+# reply with a description, V2 asks for seen findings only and lists "absent" first, V3 is both.
+TEMPLATE_SET_NAMES: dict[str, str] = {
+    "V0": "templates_v0.1.yaml",
+    "V1": "region_v1.yaml",
+    "V2": "region_v2.yaml",
+    "V3": "region_v3.yaml",
+}
 _FRAGMENT_REF = re.compile(r"\{@([A-Za-z_][A-Za-z0-9_]*)\}")
 _BLANK_RUN = re.compile(r"\n{3,}")
+
+
+class TemplateOptions(BaseModel):
+    """How the field builders render region reads (decision 0020); every option is off by
+    default, and other reads ignore them."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    region_description: StrictBool = False
+    region_findings_without_yes_no: StrictBool = False
 
 
 class Template(BaseModel):
@@ -78,6 +110,7 @@ class TemplateSet(BaseModel):
     templates: dict[str, Template]
     fragments: dict[str, str] = Field(default_factory=dict)
     tools: dict[str, str] = Field(default_factory=dict)
+    options: TemplateOptions = Field(default_factory=TemplateOptions)
 
     def is_tool(self, template_id: str) -> bool:
         return template_id in self.tools
@@ -117,7 +150,7 @@ class TemplateSet(BaseModel):
             system=base.system,
             user=user,
             fields=base.fields | _fields(STRICT_FRAGMENT, block),
-            sha256=_sha256(base.system, user, self.fragments),
+            sha256=_sha256(base.system, user, self.fragments, self.options),
         )
 
     def fragment(self, name: str, fields: Mapping[str, str] | None = None) -> str:
@@ -151,8 +184,13 @@ def _finish(text: str) -> str:
     return _BLANK_RUN.sub("\n\n", text).strip()
 
 
-def _sha256(system: str | None, user: str, fragments: Mapping[str, str]) -> str:
-    content = {"system": system, "user": user, "fragments": dict(fragments)}
+def _sha256(
+    system: str | None, user: str, fragments: Mapping[str, str], options: TemplateOptions
+) -> str:
+    content: dict[str, Any] = {"system": system, "user": user, "fragments": dict(fragments)}
+    switched_on = options.model_dump(exclude_defaults=True)
+    if switched_on:  # a set without options hashes as before decision 0020
+        content["options"] = switched_on
     parts = json.dumps(content, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(parts.encode("utf-8")).hexdigest()
 
@@ -202,7 +240,9 @@ def _fragments(data: dict[str, Any]) -> dict[str, str]:
     return fragments
 
 
-def _template(key: Any, value: Any, fragments: Mapping[str, str]) -> Template:
+def _template(
+    key: Any, value: Any, fragments: Mapping[str, str], options: TemplateOptions
+) -> Template:
     if not isinstance(key, str):
         raise TemplateError(f"templates: {key!r} is not a template ID")
     raw_system: Any = None
@@ -225,13 +265,22 @@ def _template(key: Any, value: Any, fragments: Mapping[str, str]) -> Template:
         system=system,
         user=user,
         fields=_fields(key, system or "") | _fields(key, user),
-        sha256=_sha256(system, user, fragments),
+        sha256=_sha256(system, user, fragments, options),
     )
 
 
-def load_template_set(path: Path, *, allow_placeholder: bool = False) -> TemplateSet:
-    """Read and check a set. Raises `TemplateError` for an unusable file, and for the
-    placeholder set unless `allow_placeholder` (smoke tests only)."""
+def _options(data: dict[str, Any]) -> TemplateOptions:
+    value = data.get(OPTIONS, {})
+    if not isinstance(value, dict):
+        raise TemplateError(f"{OPTIONS}: not a mapping")
+    try:
+        return TemplateOptions.model_validate(value)
+    except ValidationError as error:
+        names = sorted({str(e["loc"][0]) for e in error.errors() if e["loc"]})
+        raise TemplateError(f"{OPTIONS}: {', '.join(names)} unknown or not true/false") from None
+
+
+def _read(path: Path) -> tuple[bytes, dict[str, Any]]:
     try:
         raw = path.read_bytes()
         data = yaml.safe_load(raw)
@@ -241,20 +290,74 @@ def load_template_set(path: Path, *, allow_placeholder: bool = False) -> Templat
         raise TemplateError("the template set is not YAML") from None
     if not isinstance(data, dict):
         raise TemplateError("the template set is not a mapping")
-    if RETIRED_PARAMETERS in data:
+    return raw, data
+
+
+def _base_of(path: Path, data: dict[str, Any]) -> tuple[bytes, dict[str, Any]] | None:
+    """The base set's bytes and content, for a set that extends one."""
+    name = data.get(EXTENDS)
+    if name is None:
+        return None
+    if not isinstance(name, str) or Path(name).name != name or name in {"", ".", ".."}:
+        raise TemplateError(f"{EXTENDS}: give the base set's file name, in the same folder")
+    if name == path.name:
+        raise TemplateError(f"{EXTENDS}: a set cannot extend itself")
+    raw, base = _read(path.parent / name)
+    if EXTENDS in base:
+        raise TemplateError(f"{EXTENDS}: the base set {name!r} extends another (one level only)")
+    if "tools" in data:
+        raise TemplateError("tools: a set that extends another takes its base's tools")
+    return raw, base
+
+
+def _merged(section: str, base: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    """A section of a set that extends `base`: the base's entries, each replaced by this
+    set's own where it gives one."""
+    mine, theirs = data.get(section, {}), base.get(section, {})
+    if not isinstance(mine, dict) or not isinstance(theirs, dict):
+        raise TemplateError(f"{section}: not a mapping")
+    return {**theirs, **mine}
+
+
+def named_template_set(name: str, folder: Path) -> Path:
+    """The file of a named region-read variant (`TEMPLATE_SET_NAMES`) in `folder`."""
+    if name not in TEMPLATE_SET_NAMES:
         raise TemplateError(
-            f"{RETIRED_PARAMETERS}: a set no longer has them; the report's section order is "
-            "set in code (spec v0.7.3 W-1 §2.1)"
+            f"no template set is named {name!r}; the names are {', '.join(TEMPLATE_SET_NAMES)}"
         )
-    texts = data.get("templates")
+    return folder / TEMPLATE_SET_NAMES[name]
+
+
+def load_template_set(path: Path, *, allow_placeholder: bool = False) -> TemplateSet:
+    """Read and check a set. Raises `TemplateError` for an unusable file, and for the
+    placeholder set unless `allow_placeholder` (smoke tests only)."""
+    raw, data = _read(path)
+    base = _base_of(path, data)
+    for content in (data,) if base is None else (data, base[1]):
+        if RETIRED_PARAMETERS in content:
+            raise TemplateError(
+                f"{RETIRED_PARAMETERS}: a set no longer has them; the report's section order "
+                "is set in code (spec v0.7.3 W-1 §2.1)"
+            )
+    options = _options(data)
+    sections = dict(data)
+    base_status = None
+    if base is not None:
+        base_raw, base_data = base
+        base_status = base_data.get("status")
+        raw = base_raw + raw  # the set's hash is over both files, the base's first
+        for section in ("templates", "fragments"):
+            sections[section] = _merged(section, base_data, data)
+        sections["tools"] = base_data.get("tools", {})
+    texts = sections.get("templates")
     if not isinstance(texts, dict) or not texts:
         raise TemplateError("templates: none given")
-    fragments = _fragments(data)
-    tools = _text_map(data, "tools")
+    fragments = _fragments(sections)
+    tools = _text_map(sections, "tools")
     for tool in tools:
         if tool in texts:
             raise TemplateError(f"tools: {tool!r} is also a template")
-    templates = {key: _template(key, value, fragments) for key, value in texts.items()}
+    templates = {key: _template(key, value, fragments, options) for key, value in texts.items()}
     try:
         loaded = TemplateSet(
             id=data.get("id", ""),
@@ -263,11 +366,12 @@ def load_template_set(path: Path, *, allow_placeholder: bool = False) -> Templat
             templates=templates,
             fragments=fragments,
             tools=tools,
+            options=options,
         )
     except ValidationError as error:
         fields = sorted({str(e["loc"][0]) for e in error.errors() if e["loc"]})
         raise TemplateError(f"the template set has an invalid {', '.join(fields)}") from None
-    if loaded.status == PLACEHOLDER and not allow_placeholder:
+    if PLACEHOLDER in (loaded.status, base_status) and not allow_placeholder:
         raise TemplateError(
             f"template set {loaded.id!r} is a placeholder for smoke tests, never for experiments"
         )

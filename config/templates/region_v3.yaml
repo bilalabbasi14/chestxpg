@@ -1,0 +1,149 @@
+# Region-read variant V3, DRAFT (decision 0020): V1 and V2 together, on templates_v0.1.yaml.
+# The reply begins with a free-text description (option region_description; logged, never
+# used); "absent" is listed first; one line asks for seen findings only; and each concept the
+# region asks as a yes/no question is left out of the findings list (option
+# region_findings_without_yes_no). The fragments are V1's and V2's, repeated here, since a set
+# extends one base only.
+#
+# A diagnostic variant for the over-calling seen on public images: it changes the region reads
+# only. The wording is chosen on PILOT counts only (spec v0.7 §9.4); a result on public images
+# says which variants to carry into PILOT, never which one is better.
+id: templates-v0.1-region-v3
+status: draft
+extends: templates_v0.1.yaml
+
+options:
+  region_description: true
+  region_findings_without_yes_no: true
+
+fragments:
+  # V1's, before Part 1 of a region read
+  description_part: |-
+    Begin your reply with "description": one or two sentences, in plain words, on what
+    you see in this region of this image. Then give the findings and the answers below.
+  description_part_merged: |-
+    Begin your reply with "description": one or two sentences, in plain words, on what
+    you see in these regions of this image. Then give the findings and the answers below.
+
+  # V2's
+  assertions_absent_first: |-
+    Use these assertion values:
+    - absent: not present (only where the question allows "absent").
+    - present_definite: clearly visible in this image.
+    - present_probable: likely present, but not certain.
+    - indeterminate: cannot be confirmed or excluded from this image.
+  seen_only: "Report a finding only if you can see it in this image."
+  yes_no_part: |-
+    Part 2 — Questions. Answer each question for this region. These concepts are not
+    in the findings list: answer them here only.
+    {yes_no_questions}
+    For each, give region "{region_id}" and answer: absent, present_definite,
+    present_probable or indeterminate.
+  yes_no_part_merged: |-
+    Part 2 — Questions. Answer each question once for each region it is listed under.
+    These concepts are not in the findings lists: answer them here only.
+    {yes_no_questions}
+    For each, give the region ID from its heading and answer: absent, present_definite,
+    present_probable or indeterminate.
+
+templates:
+  # ASSESS_REGION, one region on the full image
+  "assess_region:*":
+    system: "{@role_reader}"
+    user: |-
+      Review this region of the radiograph: {region_display}.
+      It covers: {region_scope}.
+
+      {quality_note}
+
+      {@description_part}
+
+      Part 1 — Findings.
+      {@seen_only}
+      List every abnormality you see in this region. For each, use one concept ID
+      from this list:
+      {finding_concepts}
+      {@other_rule}
+      For each finding give:
+      - region: "{region_id}"
+      - assertion: present_definite, present_probable or indeterminate
+      - side: one of the sides listed with its concept; use "n/a", where it is listed,
+        if the side is not applicable or cannot be determined
+      - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
+      - severity: "n/a"
+      If there are no abnormalities, give an empty findings list.
+
+      {yes_no_part}
+
+      {@assertions_absent_first}
+
+      Reply with JSON matching this schema:
+      {output_schema}
+
+  # ASSESS_REGION, merged regions
+  "assess_region:*+*":
+    system: "{@role_reader}"
+    user: |-
+      Review these regions of the radiograph: {region_displays}.
+      It covers: {region_scope}.
+
+      {quality_note}
+
+      {@description_part_merged}
+
+      Part 1 — Findings.
+      {@seen_only}
+      List every abnormality you see in these regions. For each, use one concept ID
+      from the list of the region it is in:
+      {finding_concepts}
+      If you see an abnormality in one of these regions that is not on its list, use
+      "OTHER" and describe it in at most {other_max_tokens} words in "other_text". Do not use
+      "OTHER" to say that something is normal or absent.
+      For each finding give:
+      - region: the ID of the region it is in, from the headings above
+      - assertion: present_definite, present_probable or indeterminate
+      - side: one of the sides listed with its concept; use "n/a", where it is listed,
+        if the side is not applicable or cannot be determined
+      - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
+      - severity: "n/a"
+      If there are no abnormalities, give an empty findings list.
+
+      {yes_no_part}
+
+      {@assertions_absent_first}
+
+      Reply with JSON matching this schema:
+      {output_schema}
+
+  # ASSESS_REGION on a hemithorax crop
+  "assess_region:*:crop_*":
+    system: "{@role_reader}"
+    user: |-
+      Review this region of the radiograph: {region_display}.
+      {@crop_note}
+      It covers: {region_scope}.
+
+      {quality_note}
+
+      {@description_part}
+
+      Part 1 — Findings.
+      {@seen_only}
+      List every abnormality you see in this region. For each, use one concept ID
+      from this list:
+      {finding_concepts}
+      {@other_rule}
+      For each finding give:
+      - region: "{region_id}"
+      - assertion: present_definite, present_probable or indeterminate
+      - side: one of the sides listed with its concept
+      - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
+      - severity: "n/a"
+      If there are no abnormalities, give an empty findings list.
+
+      {yes_no_part}
+
+      {@assertions_absent_first}
+
+      Reply with JSON matching this schema:
+      {output_schema}

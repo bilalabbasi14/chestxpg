@@ -21,11 +21,18 @@ from chestxpg.models.engine import Engine, Generation
 from chestxpg.models.errors import BackendUnavailable, ModelConfigError, TemplateError
 from chestxpg.models.images import ImageStore, hemithorax_box
 from chestxpg.models.loaders import load_engine
-from chestxpg.models.templates import TemplateSet, load_template_set
+from chestxpg.models.templates import (
+    TEMPLATE_SET_NAMES,
+    TemplateOptions,
+    TemplateSet,
+    load_template_set,
+    named_template_set,
+)
 from chestxpg.models.text import ModelController, ModelGuidance, ModelTextLLM, RoleTextLLM
 from chestxpg.models.vlm import ModelVLM
 
 __all__ = [
+    "TEMPLATE_SET_NAMES",
     "BackendUnavailable",
     "BackendsConfig",
     "ClassifierConfig",
@@ -43,6 +50,7 @@ __all__ = [
     "NoClassifier",
     "RoleTextLLM",
     "TemplateError",
+    "TemplateOptions",
     "TemplateSet",
     "TextRole",
     "XrvClassifier",
@@ -51,4 +59,5 @@ __all__ = [
     "load_engine",
     "load_template_set",
     "load_xrv",
+    "named_template_set",
 ]

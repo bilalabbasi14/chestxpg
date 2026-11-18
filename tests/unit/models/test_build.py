@@ -240,3 +240,21 @@ def test_a_table_label_the_weights_do_not_output_is_refused(
     }
     with pytest.raises(ModelConfigError, match="Hernia"):
         _build_classifier(tmp_path, images, table)
+
+
+def test_another_template_set_reuses_the_loaded_models(tmp_path: Path, images: ImageStore) -> None:
+    """Decision 0020: several template sets on one model, which is loaded once."""
+    backends, loaded = _build(_config(final_check="text"), tmp_path, images)
+    other = load_template_set(
+        template_set_file(tmp_path / "other.yaml", options={"region_description": True})
+    )
+
+    again = backends.with_templates(other)
+
+    assert len(loaded) == 2  # the VLM and the text model, not loaded again
+    assert again.templates is other and again.vlm.templates is other
+    assert again.vlm.engine is backends.vlm.engine
+    assert again.engine_for(TextRole.FINAL_CHECK) is backends.engine_for(TextRole.FINAL_CHECK)
+    assert again.classifier is backends.classifier
+    assert again.manifest_config()["templates"]["sha256"] == other.sha256
+    assert backends.templates is not other  # the first backends are unchanged

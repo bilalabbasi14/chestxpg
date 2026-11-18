@@ -1,0 +1,237 @@
+"""The region-read prompt variants (decision 0020): V0 is the draft set; V1 begins the reply
+with a free-text description; V2 lists "absent" first, says "Report a finding only if you can
+see it in this image." and does not repeat a question's concept in the findings list; V3 is
+V1 and V2. Each extends V0 and changes the region reads only.
+
+Every graph and arm template ID still renders in every variant, the wording passes B8, and a
+reply valid against the injected schema parses through the real runner with nothing dropped.
+The description is never used: a reply with one gives the same evidence as without."""
+
+import json
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from jsonschema import Draft202012Validator
+
+from chestxpg.models import TEMPLATE_SET_NAMES, TemplateSet, load_template_set, named_template_set
+from chestxpg.validation import lint_blockable_terms, lint_terms, lint_text
+from tests.conftest import REPO_ROOT
+from tests.integration.test_template_library import (
+    _LIST_MARKER,
+    _PART,
+    _PLACEHOLDER,
+    ARM_IDS,
+    DRAFT,
+    GRAPH_IDS,
+    VOCAB,
+    Read,
+    _base_assess_ids,
+    _schema_in,
+    _wording,
+    assess_node,
+)
+
+pytestmark = pytest.mark.integrity
+
+FOLDER = REPO_ROOT / "config" / "templates"
+SETS = {name: load_template_set(named_template_set(name, FOLDER)) for name in TEMPLATE_SET_NAMES}
+VARIANTS = ["V1", "V2", "V3"]
+DESCRIBED = ["V1", "V3"]
+SEEN_ONLY = ["V2", "V3"]
+SEEN_LINE = "Report a finding only if you can see it in this image."
+DESCRIPTION_LINE = 'Begin your reply with "description"'
+REGION_PREFIX = "assess_region:"
+
+
+def example_for(schema: dict[str, Any], *, description: bool = True) -> dict[str, Any]:
+    """A reply valid against `schema`: per region its first findings branch, every question
+    answered absent, and the description when the schema has one."""
+    findings, seen = [], set()
+    for branch in schema["properties"]["findings"]["items"]["anyOf"]:
+        p = branch["properties"]
+        region, concept = p["region"]["const"], p["concept"]["const"]
+        if region in seen:
+            continue
+        seen.add(region)
+        item: dict[str, Any] = {"region": region, "concept": concept}
+        item["assertion"] = p["assertion"]["enum"][0]
+        if concept == "OTHER":
+            item["other_text"] = "rounded band"
+        if "side" in p:
+            item["side"] = p["side"]["enum"][0]
+        if "zone" in p:
+            item["zone"] = p["zone"]["enum"][0]
+        if "severity" in p:
+            item["severity"] = p["severity"]["const"]
+        findings.append(item)
+    yes_no = [
+        {
+            "region": b["properties"]["region"]["const"],
+            "concept": b["properties"]["concept"]["const"],
+            "answer": "absent",
+        }
+        for b in schema["properties"]["yes_no"].get("items", {}).get("anyOf", [])
+    ]
+    reply: dict[str, Any] = {"findings": findings, "yes_no": yes_no}
+    if description and "description" in schema["properties"]:
+        reply = {"description": "The region looks as expected.", **reply}
+    return reply
+
+
+def _replying(invalid: list[str], *, description: bool = True) -> Callable[[str, list[Any]], str]:
+    def reply(prompt: str, images: list[Any]) -> str:
+        schema = _schema_in(prompt)
+        answer = example_for(schema, description=description)
+        invalid.extend(e.message for e in Draft202012Validator(schema).iter_errors(answer))
+        return json.dumps(answer)
+
+    return reply
+
+
+def _read(templates: TemplateSet, template_id: str, **options: Any) -> tuple[Read, list[str]]:
+    invalid: list[str] = []
+    read = Read(templates, assess_node(template_id), ["not json", _replying(invalid, **options)])
+    return read, invalid
+
+
+# ---------------------------------------------------------------------------
+# the sets
+# ---------------------------------------------------------------------------
+
+
+def test_v0_is_the_draft_set_and_the_variants_extend_it() -> None:
+    assert named_template_set("V0", FOLDER) == DRAFT
+    for name in VARIANTS:
+        assert SETS[name].status == "draft"
+        assert SETS[name].id != SETS["V0"].id
+        assert SETS[name].sha256 != SETS["V0"].sha256
+    assert (
+        SETS["V1"].options.region_description,
+        SETS["V1"].options.region_findings_without_yes_no,
+    ) == (True, False)
+    assert (
+        SETS["V2"].options.region_description,
+        SETS["V2"].options.region_findings_without_yes_no,
+    ) == (False, True)
+    assert (
+        SETS["V3"].options.region_description,
+        SETS["V3"].options.region_findings_without_yes_no,
+    ) == (True, True)
+
+
+@pytest.mark.parametrize("name", VARIANTS)
+def test_only_the_region_reads_differ_from_v0(name: str) -> None:
+    others = sorted(
+        i
+        for i in GRAPH_IDS | ARM_IDS.active
+        if not i.startswith(REGION_PREFIX) and not SETS["V0"].is_tool(i)
+    )
+    assert others
+    for template_id in others:
+        mine, theirs = SETS[name].template(template_id), SETS["V0"].template(template_id)
+        assert (mine.system, mine.user) == (theirs.system, theirs.user), template_id
+    assert SETS[name].tools == SETS["V0"].tools
+
+
+@pytest.mark.parametrize("name", VARIANTS)
+def test_the_variant_wording_passes_the_b8_linter(name: str) -> None:
+    active, blocked = lint_terms(VOCAB)
+    blockable = lint_blockable_terms(VOCAB)
+    problems = []
+    for where, text in _wording(SETS[name]):
+        for line in _PLACEHOLDER.sub("", text).splitlines():
+            line = _PART.sub("Part", _LIST_MARKER.sub("", line))
+            problems += [
+                f"{where}: {p}" for p in lint_text(line, active, blocked, set(), blockable)
+            ]
+
+    assert problems == []
+
+
+# ---------------------------------------------------------------------------
+# every region read, in every variant
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", VARIANTS)
+@pytest.mark.parametrize("template_id", _base_assess_ids())
+def test_every_region_read_renders_and_its_reply_parses(name: str, template_id: str) -> None:
+    read, invalid = _read(SETS[name], template_id)
+
+    assert set(read.calls) == {template_id, template_id + ":strict"}
+    assert invalid == []
+    assert read.ran.outcome.value == "ok"
+    assert [f for f in read.ran.failures if f[0] in {"concept_unmapped", "parse_fail"}] == []
+
+
+@pytest.mark.parametrize("name", DESCRIBED)
+@pytest.mark.parametrize(
+    "template_id",
+    [
+        "assess_region:pleura",
+        "assess_region:pleura+lung_right+lung_left",
+        "assess_region:lung_left:crop_left",
+    ],
+)
+def test_the_reply_begins_with_a_description(name: str, template_id: str) -> None:
+    read, _ = _read(SETS[name], template_id)
+    prompt = read.calls[template_id]["prompt"]
+
+    assert DESCRIPTION_LINE in prompt
+    schema = _schema_in(prompt)
+    assert next(iter(schema["properties"])) == "description"
+    assert schema["required"][0] == "description"
+
+
+@pytest.mark.parametrize("name", DESCRIBED)
+def test_a_description_changes_nothing_downstream(name: str) -> None:
+    """Logged with the reply, never used: the evidence is the same with or without one."""
+    described, _ = _read(SETS[name], "assess_region:pleura")
+    plain, _ = _read(SETS[name], "assess_region:pleura", description=False)
+
+    assert "description" in described.ran.ctx.calls[-1].parsed_output
+    assert described.ran.state.evidence == plain.ran.state.evidence
+    assert described.ran.state.evidence  # something was recorded
+
+
+@pytest.mark.parametrize("name", SEEN_ONLY)
+@pytest.mark.parametrize(
+    "template_id",
+    [
+        "assess_region:pleura",
+        "assess_region:pleura+lung_right+lung_left",
+        "assess_region:lung_left:crop_left",
+    ],
+)
+def test_a_finding_needs_to_be_seen_and_absent_comes_first(name: str, template_id: str) -> None:
+    read, _ = _read(SETS[name], template_id)
+    prompt = read.calls[template_id]["prompt"]
+
+    assert SEEN_LINE in prompt
+    assert prompt.index("- absent:") < prompt.index("- present_definite:")
+
+
+@pytest.mark.parametrize("name", SEEN_ONLY)
+def test_a_question_s_concept_is_not_repeated_in_the_findings(name: str) -> None:
+    read, _ = _read(SETS[name], "assess_region:pleura")
+    prompt = read.calls["assess_region:pleura"]["prompt"]
+    schema = _schema_in(prompt)
+
+    for concept in ("PLEURAL_EFFUSION", "PNEUMOTHORAX"):
+        display = VOCAB.concept(concept).display
+        assert f"{concept}: {display} (side:" not in prompt  # not listed
+        assert f"{concept}: Is there {display}?" in prompt  # still asked
+    findings = {
+        b["properties"]["concept"]["const"]
+        for b in schema["properties"]["findings"]["items"]["anyOf"]
+    }
+    assert findings == {"OTHER"}
+
+
+def test_v0_and_v1_still_list_a_question_s_concept_in_the_findings() -> None:
+    for name in ("V0", "V1"):
+        read, _ = _read(SETS[name], "assess_region:pleura")
+        prompt = read.calls["assess_region:pleura"]["prompt"]
+        assert f"PLEURAL_EFFUSION: {VOCAB.concept('PLEURAL_EFFUSION').display} (side:" in prompt
+        assert SEEN_LINE not in prompt

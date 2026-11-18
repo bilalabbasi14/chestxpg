@@ -7,10 +7,11 @@ engine; the text LLM sends each request to its role's model. The second-read cla
 the configured TorchXRayVision weights, loaded after their hash check (decision 0019); without
 one, a placeholder gives no probabilities, so a SECOND_READ adds no support, and the manifest
 says so. Given the classifier label table, every label in it must be one the weights give.
+Another template set can run on the same loaded models (`with_templates`, decision 0020).
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from chestxpg.backends.types import (
@@ -125,6 +126,15 @@ class ModelBackends:
             "labels": list(self.classifier.labels),
         }
 
+    def with_templates(self, templates: TemplateSet) -> "ModelBackends":
+        """The same engines and classifier, already loaded, prompting with `templates`
+        (decision 0020: several template sets on one model)."""
+        return replace(
+            self,
+            templates=templates,
+            **_prompted(self.config, templates, self.images, self.vocabulary, self.engines),
+        )
+
     def peak_gpu_memory_bytes(self) -> int | None:
         peaks = [p for e in self.engines.values() if (p := e.peak_gpu_memory_bytes()) is not None]
         return max(peaks) if peaks else None
@@ -149,11 +159,8 @@ def build_backends(
             engines[model] = load_engine(model)
         return engines[model]
 
-    vlm = ModelVLM(engine(config.vlm), templates, images.load, vocabulary)
-    text = {
-        llm_role: ModelTextLLM(engine(config.model_for(role)), templates, vocabulary)
-        for llm_role, role in _TEXT_ROLES.items()
-    }
+    for needed in (config.vlm, *(config.model_for(role) for role in TextRole)):
+        engine(needed)
     classifier: NoClassifier | XrvClassifier = NoClassifier()
     if config.classifier is not None:
         model = load_classifier(config.classifier)
@@ -170,10 +177,27 @@ def build_backends(
         templates=templates,
         images=images,
         vocabulary=vocabulary,
-        vlm=vlm,
-        guidance=ModelGuidance(engine(config.model_for(TextRole.GUIDANCE)), templates),
-        controller=ModelController(engine(config.model_for(TextRole.CONTROLLER)), templates),
-        text_llm=RoleTextLLM(text),
         classifier=classifier,
         engines=engines,
+        **_prompted(config, templates, images, vocabulary, engines),
     )
+
+
+def _prompted(
+    config: BackendsConfig,
+    templates: TemplateSet,
+    images: ImageStore,
+    vocabulary: Vocabulary,
+    engines: Mapping[ModelConfig, Engine],
+) -> dict[str, Any]:
+    """The prompted backends on the loaded engines: each role's model's engine."""
+    text = {
+        llm_role: ModelTextLLM(engines[config.model_for(role)], templates, vocabulary)
+        for llm_role, role in _TEXT_ROLES.items()
+    }
+    return {
+        "vlm": ModelVLM(engines[config.vlm], templates, images.load, vocabulary),
+        "guidance": ModelGuidance(engines[config.model_for(TextRole.GUIDANCE)], templates),
+        "controller": ModelController(engines[config.model_for(TextRole.CONTROLLER)], templates),
+        "text_llm": RoleTextLLM(text),
+    }

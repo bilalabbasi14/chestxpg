@@ -459,3 +459,138 @@ def test_template_writer_logs_once(vocab: Vocabulary) -> None:
     twice = TemplateWriter(vocab).write(TemplateWriter(vocab).write(state))
 
     assert len([c for c in twice.conflicts if c.type == "unsided_written_separately"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# an unsided entry with both a right and a left sentence (decision 0010, 2026-11-19)
+# ---------------------------------------------------------------------------
+
+BOTH = "an unsided entry cannot join a right and a left sentence yet"
+
+
+@pytest.mark.integrity
+@pytest.mark.xfail(strict=True, reason=BOTH)
+def test_an_unsided_entry_less_certain_than_both_sides_is_cited_by_both() -> None:
+    right = entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    left = entry("l", "AIR_LEAK", A.PRESENT_PROBABLE, "lung_left", Side.LEFT)
+    unsided = entry("u", "AIR_LEAK", A.INDETERMINATE, "pleura", Side.NA)
+
+    assert _plan(right, left, unsided) == [
+        ("There is right air leak.", ["r", "u"]),
+        ("Probable left air leak.", ["l", "u"]),
+    ]
+
+
+@pytest.mark.integrity
+@pytest.mark.xfail(strict=True, reason=BOTH)
+def test_an_unsided_entry_as_certain_as_both_sides_is_cited_by_both() -> None:
+    right = entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    left = entry("l", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_left", Side.LEFT)
+    unsided = entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA)
+
+    assert _plan(right, left, unsided) == [
+        ("There is right air leak.", ["r", "u"]),
+        ("There is left air leak.", ["l", "u"]),
+    ]
+
+
+@pytest.mark.integrity
+def test_an_unsided_entry_more_certain_than_one_side_keeps_its_own_sentence() -> None:
+    """Joining never raises a sentence's certainty: here it would raise the left one."""
+    right = entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    left = entry("l", "AIR_LEAK", A.INDETERMINATE, "lung_left", Side.LEFT)
+    unsided = entry("u", "AIR_LEAK", A.PRESENT_PROBABLE, "pleura", Side.NA)
+
+    assert _plan(right, left, unsided) == [
+        ("There is right air leak.", ["r"]),
+        ("Possible left air leak.", ["l"]),
+        ("Probable air leak.", ["u"]),
+    ]
+
+
+@pytest.mark.xfail(strict=True, reason=BOTH)
+def test_an_unsided_entry_cited_by_both_sides_is_not_logged(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    state = state_with(
+        ASSESSED,
+        [
+            entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
+            entry("l", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_left", Side.LEFT),
+            entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA),
+        ],
+    )
+    ran, _ = _write(vocab, graph, state)
+
+    assert ran.state.conflicts == []
+
+
+# ---------------------------------------------------------------------------
+# the device sentence, once per concept (decision 0010, 2026-11-19)
+# ---------------------------------------------------------------------------
+
+DEVICE = "a device sentence is still written once per side"
+
+
+def _spec_plan(*entries: EvidenceEntry) -> list[tuple[str, list[str]]]:
+    """With the real vocabulary: the fixture vocabulary has no device concept."""
+    from chestxpg.state import RegionState
+    from chestxpg.vocab import load_vocabulary
+    from tests.conftest import SPEC_VOCAB_PATH
+
+    spec = load_vocabulary(SPEC_VOCAB_PATH)
+    regions = {r: RegionState(status=RegionStatus.ASSESSED) for r in spec.region_ids()}
+    state = state_with({}, list(entries)).model_copy(update={"regions": regions})
+    return [
+        (s.text, s.entry_ids) for s in plan_report(state, spec) if s.kind is SentenceKind.FINDING
+    ]
+
+
+def device(entry_id: str, assertion: Assertion, side: Side) -> EvidenceEntry:
+    return entry(entry_id, "SUPPORT_DEVICE", assertion, "devices", side)
+
+
+@pytest.mark.integrity
+@pytest.mark.xfail(strict=True, reason=DEVICE)
+def test_devices_on_both_sides_give_one_device_sentence() -> None:
+    """The device sentence has no side, so one per side read as a duplicate."""
+    entries = [
+        device("r", A.PRESENT_DEFINITE, Side.RIGHT),
+        device("l", A.PRESENT_DEFINITE, Side.LEFT),
+    ]
+
+    assert _spec_plan(*entries) == [("Support device is present.", ["r", "l"])]
+
+
+@pytest.mark.integrity
+@pytest.mark.xfail(strict=True, reason=DEVICE)
+def test_an_unsided_device_joins_the_one_device_sentence() -> None:
+    entries = [
+        device("r", A.PRESENT_DEFINITE, Side.RIGHT),
+        device("l", A.PRESENT_DEFINITE, Side.LEFT),
+        device("u", A.PRESENT_DEFINITE, Side.NA),
+    ]
+
+    assert _spec_plan(*entries) == [("Support device is present.", ["r", "l", "u"])]
+
+
+@pytest.mark.integrity
+def test_one_device_is_one_device_sentence() -> None:
+    assert _spec_plan(device("r", A.PRESENT_DEFINITE, Side.RIGHT)) == [
+        ("Support device is present.", ["r"])
+    ]
+
+
+@pytest.mark.integrity
+def test_a_less_certain_device_keeps_its_sided_sentence() -> None:
+    """Only definite devices render the sideless device sentence; a probable one names its
+    side, so it is no duplicate."""
+    entries = [
+        device("r", A.PRESENT_DEFINITE, Side.RIGHT),
+        device("l", A.PRESENT_PROBABLE, Side.LEFT),
+    ]
+
+    assert _spec_plan(*entries) == [
+        ("Support device is present.", ["r"]),
+        ("Probable left support device.", ["l"]),
+    ]

@@ -3,14 +3,23 @@
     UV_PROJECT_ENVIRONMENT=.venv-models uv sync --extra models
     UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/smoke_test_models.py \\
         --images <folder of public, non-MIMIC .png/.jpg> --config <models.yaml> \\
-        --out runs/smoke [--arms D,A] [--templates <set>] [--limit N] [--show-output]
+        --out runs/smoke [--arms D,A] [--templates <set> | --template-sets V0,V1,V2,V3] \\
+        [--limit N] [--show-output]
 
 Runs the seed graph (arm D) and arm A on every image of the folder, with the models of the
 configuration (see config/models.example.yaml) and, by default, the placeholder template set,
 which is for smoke tests only; --templates config/templates/templates_v0.1.yaml runs the draft
 set instead (decision 0017). Then prints the VLM's image processor class, per arm the parse
-failures per node, the calls per study and the seconds per call, and the peak GPU memory. It
-prints counts and timings only: report text only with --show-output.
+failures per node, the calls per study and the seconds per call, for arm D what the region
+reads and zooms answered (per concept, the studies whose reads say present, indeterminate,
+absent or nothing; each zoom's answer), and the peak GPU memory. It prints counts and timings
+only: report text only with --show-output.
+
+--template-sets V0,V1,V2,V3 runs arm D once per named region-read variant (decision 0020), on
+the same images and the same loaded models, then compares the sets. Arm A runs once, on the
+first set (its template is the same in every variant). A result on public images is
+diagnostic: it says which variants to carry into PILOT, where the wording is chosen (spec v0.7
+§9.4), never which one is better.
 
 **Public images only.** The folder must not hold MIMIC-CXR or any credentialed data: the script
 refuses a folder whose files are laid out like MIMIC-CXR or whose names mention it. Each image
@@ -50,6 +59,7 @@ from chestxpg.executor.runners import (
 from chestxpg.graph import Graph
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
 from chestxpg.models import (
+    TEMPLATE_SET_NAMES,
     BackendsConfig,
     BackendUnavailable,
     ImageStore,
@@ -58,21 +68,26 @@ from chestxpg.models import (
     TemplateSet,
     build_backends,
     load_template_set,
+    named_template_set,
 )
+from chestxpg.state.models import OTHER_CONCEPT_ID
 from chestxpg.tracing import (
     BACKEND_KIND,
     SMOKE_TEST,
     BackendKind,
     JsonlTracer,
+    ReadOutcomes,
     RunManifest,
     load_run,
+    read_outcomes,
     utc_now,
 )
 from chestxpg.vocab import Vocabulary, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_TEMPLATES = REPO_ROOT / "config" / "templates" / "smoke_placeholder.yaml"
-DRAFT_TEMPLATES = REPO_ROOT / "config" / "templates" / "templates_v0.1.yaml"
+TEMPLATES_DIR = REPO_ROOT / "config" / "templates"
+DEFAULT_TEMPLATES = TEMPLATES_DIR / "smoke_placeholder.yaml"
+DRAFT_TEMPLATES = TEMPLATES_DIR / "templates_v0.1.yaml"
 DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.2.yaml"
 REGISTRY_DIR = REPO_ROOT / DEFAULT_REGISTRY_DIR
 CLASSIFIER_TABLE = REPO_ROOT / DEFAULT_CLASSIFIER_TABLE
@@ -107,6 +122,38 @@ def _arms(value: str) -> tuple[str, ...]:
     return tuple(arm for arm in ARMS if arm in names)
 
 
+def _set_names(value: str) -> list[str]:
+    """The named template sets, in the order given; raises `TemplateError`."""
+    names = list(dict.fromkeys(name.strip() for name in value.split(",") if name.strip()))
+    if not names:
+        raise TemplateError(f"--template-sets: give names from {', '.join(TEMPLATE_SET_NAMES)}")
+    for name in names:
+        named_template_set(name, TEMPLATES_DIR)  # an unknown name is an error
+    return names
+
+
+def _template_sets(args: argparse.Namespace) -> list[tuple[str | None, TemplateSet]]:
+    """(name, set) per arm D run: the named sets, or the one --templates gives (no name)."""
+    if args.template_sets is None:
+        path = args.templates or DEFAULT_TEMPLATES
+        return [(None, load_template_set(path, allow_placeholder=True))]
+    return [
+        (name, load_template_set(named_template_set(name, TEMPLATES_DIR)))
+        for name in _set_names(args.template_sets)
+    ]
+
+
+def _region_concepts(vocabulary: Vocabulary) -> list[str]:
+    """Every concept a region read lists or asks, in the vocabulary's region order; OTHER
+    last."""
+    concepts: dict[str, None] = {}
+    for region in vocabulary.region_ids():
+        question_set = vocabulary.question_set(region)
+        concepts.update(dict.fromkeys(question_set.finding_concepts + question_set.yes_no_concepts))
+    other = [OTHER_CONCEPT_ID] if OTHER_CONCEPT_ID in concepts else []
+    return [c for c in concepts if c != OTHER_CONCEPT_ID] + other
+
+
 def _looks_like_mimic(folder: Path) -> bool:
     if "mimic" in folder.name.lower():
         return True
@@ -136,13 +183,20 @@ def _stamp() -> str:
 
 
 def _run_graph(
-    backends: Any, vocabulary: Vocabulary, images: ImageStore, out: Path, refs: list[str]
+    backends: Any,
+    vocabulary: Vocabulary,
+    images: ImageStore,
+    out: Path,
+    refs: list[str],
+    name: str | None = None,
 ) -> Path:
     graph = _smoke_graph(GraphRegistry(REGISTRY_DIR).get(SEED_GRAPH_ID))
     table = load_classifier_table(CLASSIFIER_TABLE, vocabulary)
     runners = standard_runners(vocabulary, RunnerConfig(classifier_table=table))
-    run_id = f"smoke-D-{_stamp()}"
+    run_id = f"smoke-D-{name}-{_stamp()}" if name else f"smoke-D-{_stamp()}"
     config = {**_config(backends), "smoke_max_calls": SMOKE_MAX_CALLS}
+    if name:
+        config["template_set_name"] = name
     manifest = RunManifest.for_run(
         run_id=run_id,
         arm=Arm.D,
@@ -191,9 +245,66 @@ def _calls_per_study(counts: Sequence[int]) -> str:
     return f"  calls per study: mean {statistics.mean(counts):.1f}, max {max(counts)}"
 
 
-def _report_graph(run_dir: Path, show: bool, order: list[str]) -> None:
+def _counts(outcomes: ReadOutcomes) -> list[str]:
+    """What the region reads answered, per concept, and the zooms' answers."""
+    concepts = outcomes.concepts
+    width = max((len(c) for c in concepts), default=0)
+    lines = [
+        f"  region reads, studies of {outcomes.studies}: present / indeterminate / absent / "
+        "not read"
+    ]
+    lines += [
+        f"    {c:<{width}}  {o.present:>3} {o.indeterminate:>3} {o.absent:>3} {o.not_read:>3}"
+        for c, o in concepts.items()
+    ]
+    zooms = ", ".join(f"{answer} {n}" for answer, n in outcomes.zooms.items())
+    lines.append(f"  zooms: {zooms}")
+    return lines
+
+
+def _compared(sets: list[tuple[str, ReadOutcomes]]) -> list[str]:
+    """The sets side by side: per concept present/indeterminate/absent, the zooms' answers
+    (present_definite/present_probable/indeterminate/absent/unparsed), the calls per study."""
+    names = [name for name, _ in sets]
+    rows: list[tuple[str, list[str]]] = [("set", names)]
+    for concept in sets[0][1].concepts:
+        cells = []
+        for _, outcomes in sets:
+            o = outcomes.concepts[concept]
+            cells.append(f"{o.present}/{o.indeterminate}/{o.absent}")
+        rows.append((concept, cells))
+    rows.append(("zooms", ["/".join(str(n) for n in o.zooms.values()) for _, o in sets]))
+    rows.append(
+        (
+            "calls per study",
+            [
+                f"{o.calls_per_study:.1f}" if o.calls_per_study is not None else "n/a"
+                for _, o in sets
+            ],
+        )
+    )
+    width = max(len(label) for label, _ in rows)
+    cell = max(len(c) for _, cells in rows for c in cells)
+    lines = [
+        f"template sets compared (arm D, studies of {sets[0][1].studies}; per concept "
+        "present/indeterminate/absent; zooms present_definite/present_probable/"
+        "indeterminate/absent/unparsed):"
+    ]
+    lines += [
+        f"  {label:<{width}}  " + "  ".join(f"{c:>{cell}}" for c in cells) for label, cells in rows
+    ]
+    return lines
+
+
+def _report_graph(
+    run_dir: Path,
+    show: bool,
+    order: list[str],
+    concepts: list[str],
+    label: str = "",
+) -> ReadOutcomes:
     run = load_run(run_dir)
-    print(f"arm D (seed graph): studies {len(run.studies)}")
+    print(f"arm D (seed graph){label}: studies {len(run.studies)}")
     failures = Counter(c.node_id for c in run.calls if c.status is Outcome.PARSE_FAIL)
     listed = ", ".join(f"{node} {n}" for node, n in sorted(failures.items())) or "none"
     print(f"  parse failures per node: {listed}")
@@ -208,6 +319,10 @@ def _report_graph(run_dir: Path, show: bool, order: list[str]) -> None:
         for n, ref in enumerate(order, start=1):
             report = by_hash[ref].final_state.report
             print(f"  image {n} report: {report.text if report else ''}")
+    outcomes = read_outcomes(run, concepts)
+    for line in _counts(outcomes):
+        print(line)
+    return outcomes
 
 
 def _report_single_pass(run_dir: Path, show: bool, order: list[str]) -> None:
@@ -237,9 +352,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--templates",
         type=Path,
-        default=DEFAULT_TEMPLATES,
         help="a template set (default: the placeholder set; the draft set is "
         "config/templates/templates_v0.1.yaml)",
+    )
+    parser.add_argument(
+        "--template-sets",
+        help="run arm D once per named region-read variant, on the same images: "
+        f"{', '.join(TEMPLATE_SET_NAMES)} (comma-separated; not with --templates)",
     )
     parser.add_argument("--arms", type=_arms, default=ARMS, help="D, A or both (default)")
     parser.add_argument("--limit", type=int, help="at most this many images")
@@ -266,9 +385,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    if args.templates is not None and args.template_sets is not None:
+        print("error: give --templates or --template-sets, not both", file=sys.stderr)
+        return 2
     try:
         config = BackendsConfig.from_file(args.config)
-        templates = load_template_set(args.templates, allow_placeholder=True)
+        sets = _template_sets(args)
+        templates = sets[0][1]
         images = ImageStore.from_directory(args.images)
         vocabulary = load_vocabulary(DEFAULT_VOCABULARY)
         backends = BACKEND_FACTORY(config, templates, images, vocabulary)
@@ -280,7 +403,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # model text may hold characters the console cannot encode (e.g. cp1252 on Windows)
         sys.stdout.reconfigure(errors="backslashreplace")
 
-    if templates.status == "placeholder":
+    if any(t.status == "placeholder" for _, t in sets):
         print("PLACEHOLDER TEMPLATES: smoke test only; nothing here is a result")
     if backends.backend_kind == BackendKind.SCRIPTED.value:
         print("SIMULATED: scripted backends")
@@ -289,7 +412,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"image processor: {(vlm.get('image_processor') or {}).get('class', 'n/a')}")
     print(f"images: {len(refs)}")
     if "D" in args.arms:
-        _report_graph(_run_graph(backends, vocabulary, images, out, refs), args.show_output, refs)
+        concepts = _region_concepts(vocabulary)
+        compared = []
+        for name, chosen in sets:
+            run_with = backends if chosen is templates else backends.with_templates(chosen)
+            run_dir = _run_graph(run_with, vocabulary, images, out, refs, name)
+            label = f", template set {name} ({chosen.id})" if name else ""
+            outcomes = _report_graph(run_dir, args.show_output, refs, concepts, label)
+            compared.append((name or chosen.id, outcomes))
+        if len(compared) > 1:
+            for line in _compared(compared):
+                print(line)
     if "A" in args.arms:
         _report_single_pass(_run_single_pass(backends, out, refs), args.show_output, refs)
     peak = backends.peak_gpu_memory_bytes()

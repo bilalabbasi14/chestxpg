@@ -1,10 +1,13 @@
 """scripts/smoke_test_models.py on scripted backends (decision 0016): the seed graph (arm D) and
 arm A on a folder of public images, then per-node parse-failure counts, calls per study,
-seconds per call and peak GPU memory. It prints counts and timings, and report text only with
---show-output. It refuses an output directory in the repository outside runs/, and a folder
+seconds per call, what the region reads and zooms answered, and peak GPU memory. It prints
+counts and timings, and report text only with --show-output. With --template-sets, arm D
+runs once per named set on the same images and loaded models, and the sets are compared
+(decision 0020). It refuses an output directory in the repository outside runs/, and a folder
 that looks like MIMIC-CXR."""
 
 import importlib.util
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -57,12 +60,14 @@ class Setup:
         self.config.write_text(yaml.safe_dump({"vlm": vlm, "roles": roles}), encoding="utf-8")
         self.unparsable: frozenset[str] = frozenset()
         self.given: dict[str, Any] = {}
+        self.built = 0
 
     def factory(
         self, config: Any, templates: Any, images: Any, vocabulary: Any
     ) -> ScriptedSmokeBackends:
         self.given = {"templates": templates, "vocabulary": vocabulary}
-        return ScriptedSmokeBackends(VOCAB, unparsable=self.unparsable)
+        self.built += 1
+        return ScriptedSmokeBackends(VOCAB, unparsable=self.unparsable, templates=templates)
 
     def args(self, out: Path, *extra: str) -> list[str]:
         return [
@@ -282,3 +287,84 @@ def test_without_the_models_extra_the_script_says_how_to_install_it(
     assert setup.main(setup.args(out), stubs=False) == 2
     assert "--extra models" in capsys.readouterr().err
     assert not out.exists()
+
+
+# ---------------------------------------------------------------------------
+# what the region reads answered, and several template sets (decision 0020)
+# ---------------------------------------------------------------------------
+
+
+def _row(text: str, label: str) -> list[str]:
+    """The cells after `label` on its line."""
+    match = re.search(rf"^\s*{re.escape(label)}\s+(.+)$", text, flags=re.MULTILINE)
+    assert match, label
+    return match.group(1).split()
+
+
+def test_arm_d_s_summary_counts_what_the_region_reads_answered(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The demo's normal reads list no finding and answer every question absent."""
+    setup.main(setup.args(setup.tmp / "out", "--arms", "D"))
+
+    text = capsys.readouterr().out
+    assert "region reads, studies of 2: present / indeterminate / absent / not read" in text
+    assert _row(text, "CARDIOMEGALY") == ["0", "0", "2", "0"]
+    assert _row(text, "LUNG_OPACITY") == ["0", "0", "0", "2"]  # never asked as a question
+    assert (
+        "zooms: present_definite 0, present_probable 0, indeterminate 0, absent 0, unparsed 0"
+        in text
+    )
+
+
+def test_several_template_sets_run_on_the_same_images_and_models(setup: Setup) -> None:
+    out = setup.tmp / "out"
+
+    assert setup.main(setup.args(out, "--template-sets", "V0,V1")) == 0
+
+    (v0,) = _runs(out, "D-V0")
+    (v1,) = _runs(out, "D-V1")
+    assert len(_runs(out, "D")) == 2 and len(_runs(out, "A")) == 1  # arm A once
+    assert setup.built == 1  # the models are loaded once
+    runs = [load_run(v0), load_run(v1)]
+    assert [r.manifest.config["templates"]["id"] for r in runs] == [
+        "templates-v0.1",
+        "templates-v0.1-region-v1",
+    ]
+    assert [r.manifest.config["template_set_name"] for r in runs] == ["V0", "V1"]
+    assert {s.study_hash for s in runs[0].studies} == {s.study_hash for s in runs[1].studies}
+    assert setup.given["templates"].id == "templates-v0.1"  # the first set builds the backends
+
+
+def test_each_set_is_summarised_and_the_sets_are_compared(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    setup.main(setup.args(setup.tmp / "out", "--template-sets", "V0,V2", "--arms", "D"))
+
+    text = capsys.readouterr().out
+    assert "arm D (seed graph), template set V0 (templates-v0.1): studies 2" in text
+    assert "arm D (seed graph), template set V2 (templates-v0.1-region-v2): studies 2" in text
+    comparison = text[text.index("template sets compared") :]
+    assert _row(comparison, "set") == ["V0", "V2"]
+    assert _row(comparison, "CARDIOMEGALY") == ["0/0/2", "0/0/2"]
+    assert _row(comparison, "zooms") == ["0/0/0/0/0", "0/0/0/0/0"]
+    assert _row(comparison, "calls per study")[0] == _row(comparison, "calls per study")[1]
+    assert "PLACEHOLDER" not in text
+
+
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (["--template-sets", "V0,V9"], "V9"),
+        (["--template-sets", ""], "template-sets"),
+        (["--template-sets", "V1", "--templates", "x.yaml"], "not both"),
+    ],
+)
+def test_an_unknown_set_or_both_options_are_refused(
+    setup: Setup, capsys: pytest.CaptureFixture[str], extra: list[str], message: str
+) -> None:
+    out = setup.tmp / "out"
+
+    assert setup.main(setup.args(out, *extra)) == 2
+    assert message in capsys.readouterr().err
+    assert setup.built == 0 and not out.exists()

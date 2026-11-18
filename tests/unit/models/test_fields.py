@@ -533,3 +533,82 @@ def test_advice_is_given_as_written(templates: TemplateSet, tmp_path: Path) -> N
     )
 
     assert controller_fields(context, ["proceed"], templates)["advice"] == "Check the right side."
+
+
+# ---------------------------------------------------------------------------
+# the region-read options of a template set (decision 0020)
+# ---------------------------------------------------------------------------
+
+BOTH = {"region_description": True, "region_findings_without_yes_no": True}
+
+
+@pytest.fixture(scope="module")
+def variant(tmp_path_factory: pytest.TempPathFactory) -> TemplateSet:
+    return load_template_set(
+        template_set_file(tmp_path_factory.mktemp("v") / "v.yaml", options=BOTH)
+    )
+
+
+def _concepts(schema: dict[str, Any], part: str) -> set[tuple[str, str]]:
+    items = schema["properties"][part].get("items", {}).get("anyOf", [])
+    return {
+        (b["properties"]["region"]["const"], b["properties"]["concept"]["const"]) for b in items
+    }
+
+
+def test_a_question_s_concept_is_asked_only_as_a_question(
+    vocab: Vocabulary, variant: TemplateSet
+) -> None:
+    """`region_findings_without_yes_no`: a concept the region asks as a yes/no question is
+    neither listed nor offered in the findings; its question stays."""
+    fields = vlm_fields(region_request(vocab, ["pleura"]), vocab, variant)
+
+    assert fields["finding_concepts"] == 'OTHER <"right", "left", "bilateral", "n/a">'
+    assert fields["yes_no_questions"] == "PLEURAL_FLUID?\nAIR_LEAK?"
+    schema = json.loads(fields["output_schema"])
+    assert _concepts(schema, "findings") == {("pleura", "OTHER")}
+    assert _concepts(schema, "yes_no") == {("pleura", "PLEURAL_FLUID"), ("pleura", "AIR_LEAK")}
+
+
+def test_a_merged_read_drops_each_region_s_own_questions(
+    vocab: Vocabulary, variant: TemplateSet
+) -> None:
+    fields = vlm_fields(region_request(vocab, ["lung_right", "lung_left"]), vocab, variant)
+
+    assert _concepts(json.loads(fields["output_schema"]), "findings") == {
+        ("lung_right", "LUNG_SPOT"),
+        ("lung_right", "OTHER"),
+        ("lung_left", "LUNG_SPOT"),
+        ("lung_left", "OTHER"),
+    }
+    assert "AIR_LEAK=" not in fields["finding_concepts"]
+
+
+def test_a_described_reply_begins_with_its_description(
+    vocab: Vocabulary, variant: TemplateSet
+) -> None:
+    """`region_description`: free text, first in the injected schema and required there."""
+    schema = json.loads(
+        vlm_fields(region_request(vocab, ["heart"]), vocab, variant)["output_schema"]
+    )
+
+    assert next(iter(schema["properties"])) == "description"
+    assert schema["properties"]["description"] == {"type": "string", "minLength": 1}
+    assert schema["required"][0] == "description"
+
+
+def test_without_options_the_injected_schema_is_the_request_s(
+    vocab: Vocabulary, templates: TemplateSet
+) -> None:
+    fields = vlm_fields(region_request(vocab, ["pleura"]), vocab, templates)
+
+    assert json.loads(fields["output_schema"]) == vocab.region_output_schema(["pleura"])
+
+
+def test_the_options_leave_other_reads_alone(
+    vocab: Vocabulary, templates: TemplateSet, variant: TemplateSet
+) -> None:
+    request = targeted_request("AIR_LEAK", crop="crop:right")
+
+    assert vlm_fields(request, vocab, variant)["output_schema"] == '{"type": "object"}'
+    assert vlm_fields(request, vocab, templates)["output_schema"] == '{"type": "object"}'

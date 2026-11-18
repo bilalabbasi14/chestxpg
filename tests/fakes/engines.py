@@ -111,13 +111,17 @@ FRAGMENTS = {
 }
 
 
-def template_set_file(path: Path, *, status: str = "draft") -> Path:
-    content = {
+def template_set_file(
+    path: Path, *, status: str = "draft", options: dict[str, bool] | None = None
+) -> Path:
+    content: dict[str, Any] = {
         "id": "fixture-set",
         "status": status,
         "fragments": FRAGMENTS,
         "tools": {"second_read_v1": "classifier"},
         "templates": TEMPLATES,
     }
+    if options is not None:
+        content["options"] = options
     path.write_text(yaml.safe_dump(content, sort_keys=False), encoding="utf-8")
     return path

@@ -322,3 +322,94 @@ def test_a_missing_set_is_named_without_its_path(tmp_path: Path) -> None:
         load_template_set(tmp_path / "missing.yaml")
 
     assert str(tmp_path) not in str(caught.value)
+
+
+# ---------------------------------------------------------------------------
+# a set that extends another, and set options (decision 0020)
+# ---------------------------------------------------------------------------
+
+
+def _base(folder: Path) -> Path:
+    return template_file(
+        folder / "base.yaml",
+        {"a": "A {@frag}", "b": {"system": "S", "user": "B {@frag}"}},
+        fragments={"frag": "base fragment", "strict_retry": "STRICT"},
+        tools={"second_read_v1": "classifier"},
+    )
+
+
+def _variant(folder: Path, **sections: Any) -> Path:
+    content = {"id": "variant", "status": "draft", "extends": "base.yaml", **sections}
+    path = folder / "variant.yaml"
+    path.write_text(yaml.safe_dump(content), encoding="utf-8")
+    return path
+
+
+def test_a_variant_overrides_the_base_s_templates_and_fragments(tmp_path: Path) -> None:
+    _base(tmp_path)
+    variant = load_template_set(
+        _variant(tmp_path, templates={"a": "A2 {@frag}"}, fragments={"frag": "variant fragment"})
+    )
+
+    assert (variant.id, variant.status) == ("variant", "draft")
+    assert variant.template("a").user == "A2 variant fragment"
+    # a base template expands with the variant's fragments
+    assert (variant.template("b").system, variant.template("b").user) == ("S", "B variant fragment")
+    assert variant.template("a:strict").user.startswith("STRICT")
+    assert variant.tools == {"second_read_v1": "classifier"}
+
+
+def test_a_variant_s_hash_covers_its_base(tmp_path: Path) -> None:
+    base = _base(tmp_path)
+    variant = _variant(tmp_path, templates={"a": "A2"})
+    before = load_template_set(variant).sha256
+
+    base.write_text(base.read_text(encoding="utf-8").replace("base fragment", "changed"), "utf-8")
+
+    assert load_template_set(variant).sha256 != before
+
+
+@pytest.mark.parametrize(
+    ("extends", "message"),
+    [("missing.yaml", "cannot be read"), ("variant.yaml", "extends"), ("../base.yaml", "extends")],
+)
+def test_a_bad_base_is_refused(tmp_path: Path, extends: str, message: str) -> None:
+    _base(tmp_path)
+    path = _variant(tmp_path, templates={"a": "A2"})
+    content = yaml.safe_load(path.read_text(encoding="utf-8")) | {"extends": extends}
+    path.write_text(yaml.safe_dump(content), encoding="utf-8")
+
+    with pytest.raises(TemplateError, match=message):
+        load_template_set(path)
+
+
+def test_options_default_to_off_and_change_the_template_hash(tmp_path: Path) -> None:
+    plain = load_template_set(template_file(tmp_path / "p.yaml", {"z": "Z"}))
+    described = load_template_set(
+        template_file(tmp_path / "d.yaml", {"z": "Z"}, options={"region_description": True})
+    )
+
+    assert plain.options.region_description is False
+    assert plain.options.region_findings_without_yes_no is False
+    assert described.options.region_description is True
+    assert described.template("z").sha256 != plain.template("z").sha256
+    assert plain.template("z").sha256 == _hash(None, "Z")  # no option: the hash is unchanged
+
+
+@pytest.mark.parametrize("options", [{"unknown": True}, {"region_description": "yes"}, ["x"]])
+def test_an_unknown_or_invalid_option_is_refused(tmp_path: Path, options: Any) -> None:
+    with pytest.raises(TemplateError, match="options"):
+        load_template_set(template_file(tmp_path / "t.yaml", {"z": "Z"}, options=options))
+
+
+def test_the_named_sets_are_v0_to_v3() -> None:
+    from chestxpg.models import TEMPLATE_SET_NAMES, named_template_set
+
+    folder = REPO_ROOT / "config" / "templates"
+
+    assert TEMPLATE_SET_NAMES["V0"] == "templates_v0.1.yaml"  # the draft set itself
+    assert list(TEMPLATE_SET_NAMES) == ["V0", "V1", "V2", "V3"]
+    for name in TEMPLATE_SET_NAMES:
+        assert load_template_set(named_template_set(name, folder)).status == "draft"
+    with pytest.raises(TemplateError, match="V9"):
+        named_template_set("V9", folder)

@@ -373,19 +373,6 @@ def test_more_certain_unsided_entry_is_written_separately() -> None:
     ]
 
 
-@pytest.mark.integrity
-def test_unsided_entry_with_a_right_and_a_left_sentence_is_written_separately() -> None:
-    right = entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
-    left = entry("l", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_left", Side.LEFT)
-    unsided = entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA)
-
-    assert _plan(right, left, unsided) == [
-        ("There is right air leak.", ["r"]),
-        ("There is left air leak.", ["l"]),
-        ("There is air leak.", ["u"]),
-    ]
-
-
 def test_unsided_entry_joins_a_single_bilateral_sentence() -> None:
     merged = entry(
         "m",
@@ -416,10 +403,10 @@ def test_unsided_entries_on_their_own_take_the_less_certain_assertion() -> None:
             entry("s", "AIR_LEAK", A.INDETERMINATE, "lung_right", Side.RIGHT),
             entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA),
         ],
-        # a right and a left sentence
+        # a right and a left sentence, one of them less certain than the unsided entry
         [
             entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT),
-            entry("l", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_left", Side.LEFT),
+            entry("l", "AIR_LEAK", A.INDETERMINATE, "lung_left", Side.LEFT),
             entry("u", "AIR_LEAK", A.PRESENT_DEFINITE, "pleura", Side.NA),
         ],
     ],
@@ -465,11 +452,8 @@ def test_template_writer_logs_once(vocab: Vocabulary) -> None:
 # an unsided entry with both a right and a left sentence (decision 0010, 2026-11-19)
 # ---------------------------------------------------------------------------
 
-BOTH = "an unsided entry cannot join a right and a left sentence yet"
-
 
 @pytest.mark.integrity
-@pytest.mark.xfail(strict=True, reason=BOTH)
 def test_an_unsided_entry_less_certain_than_both_sides_is_cited_by_both() -> None:
     right = entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
     left = entry("l", "AIR_LEAK", A.PRESENT_PROBABLE, "lung_left", Side.LEFT)
@@ -482,7 +466,6 @@ def test_an_unsided_entry_less_certain_than_both_sides_is_cited_by_both() -> Non
 
 
 @pytest.mark.integrity
-@pytest.mark.xfail(strict=True, reason=BOTH)
 def test_an_unsided_entry_as_certain_as_both_sides_is_cited_by_both() -> None:
     right = entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
     left = entry("l", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_left", Side.LEFT)
@@ -508,7 +491,6 @@ def test_an_unsided_entry_more_certain_than_one_side_keeps_its_own_sentence() ->
     ]
 
 
-@pytest.mark.xfail(strict=True, reason=BOTH)
 def test_an_unsided_entry_cited_by_both_sides_is_not_logged(
     vocab: Vocabulary, graph: Graph
 ) -> None:
@@ -528,8 +510,6 @@ def test_an_unsided_entry_cited_by_both_sides_is_not_logged(
 # ---------------------------------------------------------------------------
 # the device sentence, once per concept (decision 0010, 2026-11-19)
 # ---------------------------------------------------------------------------
-
-DEVICE = "a device sentence is still written once per side"
 
 
 def _spec_plan(*entries: EvidenceEntry) -> list[tuple[str, list[str]]]:
@@ -551,7 +531,6 @@ def device(entry_id: str, assertion: Assertion, side: Side) -> EvidenceEntry:
 
 
 @pytest.mark.integrity
-@pytest.mark.xfail(strict=True, reason=DEVICE)
 def test_devices_on_both_sides_give_one_device_sentence() -> None:
     """The device sentence has no side, so one per side read as a duplicate."""
     entries = [
@@ -563,7 +542,6 @@ def test_devices_on_both_sides_give_one_device_sentence() -> None:
 
 
 @pytest.mark.integrity
-@pytest.mark.xfail(strict=True, reason=DEVICE)
 def test_an_unsided_device_joins_the_one_device_sentence() -> None:
     entries = [
         device("r", A.PRESENT_DEFINITE, Side.RIGHT),

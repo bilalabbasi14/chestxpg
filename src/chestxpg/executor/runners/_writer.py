@@ -5,7 +5,8 @@ decisions 0005, 0010). The node makes no model call, and the executor's forced t
 `plan_report` is the report the evidence allows, rendered with the vocabulary lexicon:
 - findings: present_* and indeterminate entries. A merged entry is written instead of its
   sources; entries of the same (concept, side) from several regions are written once,
-  citing all of them, with the less certain assertion;
+  citing all of them, with the less certain assertion. A definite device is written once
+  per concept whatever its sides, as the device sentence has no side;
 - negatives: `stateable_negatives` (the 0005 writer rule), "No {display}." once per concept;
 - limitations: one fixed sentence per not_assessed region.
 "No finding" is never written (R5). FINAL_CHECK still checks that each sentence equals the
@@ -98,6 +99,29 @@ def stated_assertion(entries: Sequence[EvidenceEntry]) -> Assertion:
     return max((e.assertion for e in entries), key=FINDING_ASSERTIONS.index)
 
 
+def renders_device_sentence(vocabulary: Vocabulary, concept: str, assertion: Assertion) -> bool:
+    """A definite device: the lexicon's device sentence, which has no side."""
+    if concept == OTHER_CONCEPT_ID or assertion is not Assertion.PRESENT_DEFINITE:
+        return False
+    return vocabulary.concept(concept).kind is ConceptKind.DEVICE and bool(
+        vocabulary.lexicon().device_present
+    )
+
+
+def is_device_sentence(vocabulary: Vocabulary, entries: Sequence[EvidenceEntry]) -> bool:
+    """One device sentence for a concept's definite devices on any sides (decision 0010
+    amendment 2026-11-19): it cites sided entries, all of which render the device
+    sentence."""
+    sided = [e for e in entries if e.side is not Side.NA]
+    return bool(sided) and all(
+        renders_device_sentence(vocabulary, e.concept, e.assertion) for e in sided
+    )
+
+
+def _sided(entries: Sequence[EvidenceEntry]) -> list[EvidenceEntry]:
+    return [e for e in entries if e.side is not Side.NA]
+
+
 def may_join(unsided: EvidenceEntry, sided: Sequence[EvidenceEntry]) -> bool:
     """An unsided entry may join a sided sentence only if it is the same or less certain
     than the assertion that sentence states (so joining never raises the certainty)."""
@@ -106,37 +130,54 @@ def may_join(unsided: EvidenceEntry, sided: Sequence[EvidenceEntry]) -> bool:
     )
 
 
-def finding_groups(state: State) -> dict[GroupKey, list[EvidenceEntry]]:
+def finding_groups(state: State, vocabulary: Vocabulary) -> dict[GroupKey, list[EvidenceEntry]]:
     """Writable findings grouped by (concept, OTHER text, side).
 
+    A definite device renders the device sentence, which has no side, so a concept's
+    definite devices on every side are one group, keyed side n/a (decision 0010 amendment
+    2026-11-19).
+
     The unsided-joins-sided rule (DRAFT(spec§4.5); decision 0010): an entry with side n/a
-    (e.g. a full-image pleura yes/no "present") joins the sided sentence of the same
-    concept and OTHER text only if
-    - exactly ONE sided sentence of that concept exists (right and left, or several sides:
-      no join), and
-    - it is the same or less certain than that sentence's stated assertion.
-    The joined sentence is rendered from its sided entries alone; the unsided entry is
-    cited but never changes the text. Otherwise the unsided entry gets its own sentence
-    (side n/a; with other unsided entries of the concept, the least certain is stated)."""
+    (e.g. a full-image pleura yes/no "present") joins the sided sentences of the same
+    concept and OTHER text if it is the same or less certain than the assertion each of
+    them states, and either
+    - exactly ONE sided sentence of that concept exists, or
+    - exactly a right and a left sentence exist: it is cited by both (amendment
+      2026-11-19).
+    A joined sentence is rendered from its sided entries alone; the unsided entry is cited
+    but never changes the text. Otherwise the unsided entry gets its own sentence (side
+    n/a; with other unsided entries of the concept, the least certain is stated)."""
     sources = {i for e in state.evidence for i in e.derived_from}
     findings = [
         e for e in state.evidence if e.assertion in FINDING_ASSERTIONS and e.entry_id not in sources
     ]
     groups: dict[GroupKey, list[EvidenceEntry]] = {}
     for e in findings:
-        if e.side is not Side.NA:
+        if renders_device_sentence(vocabulary, e.concept, e.assertion):
+            groups.setdefault((e.concept, e.other_text, Side.NA), []).append(e)
+        elif e.side is not Side.NA:
             groups.setdefault((e.concept, e.other_text, e.side), []).append(e)
-    sided_keys = list(groups)
+    sided_keys = [k for k in groups if k[2] is not Side.NA]
     for e in findings:
-        if e.side is not Side.NA:
+        if e.side is not Side.NA or renders_device_sentence(vocabulary, e.concept, e.assertion):
             continue
         same = [k for k in sided_keys if k[:2] == (e.concept, e.other_text)]
-        if len(same) == 1 and may_join(e, groups[same[0]]):
-            groups[same[0]].append(e)
-        else:
-            groups.setdefault((e.concept, e.other_text, Side.NA), []).append(e)
+        for key in _join_targets(e, same, groups) or [(e.concept, e.other_text, Side.NA)]:
+            groups.setdefault(key, []).append(e)
     order = {e.entry_id: i for i, e in enumerate(state.evidence)}
     return dict(sorted(groups.items(), key=lambda kv: min(order[e.entry_id] for e in kv[1])))
+
+
+def _join_targets(
+    unsided: EvidenceEntry, same: list[GroupKey], groups: dict[GroupKey, list[EvidenceEntry]]
+) -> list[GroupKey]:
+    """The sided sentences an unsided entry joins: the one sided sentence of its concept, or
+    a right and a left one; each must state the same or more certainty. Empty: none."""
+    sides = {k[2] for k in same}
+    one_or_pair = len(same) == 1 or (len(same) == 2 and sides == {Side.RIGHT, Side.LEFT})
+    if one_or_pair and all(may_join(unsided, _sided(groups[k])) for k in same):
+        return same
+    return []
 
 
 def group_sentence(vocabulary: Vocabulary, key: GroupKey, entries: Sequence[EvidenceEntry]) -> str:
@@ -155,22 +196,23 @@ def group_sentence(vocabulary: Vocabulary, key: GroupKey, entries: Sequence[Evid
 # type UNSIDED_WRITTEN_SEPARATELY (one of state's ADVISORY_CONFLICT_TYPES).
 
 
-def separately_written(state: State) -> list[str]:
+def separately_written(state: State, vocabulary: Vocabulary) -> list[str]:
     """Unsided entries that get their own sentence although a sided sentence of the same
-    concept exists (the fallback of the join rule)."""
-    groups = finding_groups(state)
-    sided_concepts = {k[:2] for k in groups if k[2] is not Side.NA}
+    concept exists (the fallback of the join rule). An unsided entry in the device
+    sentence, which cites sided entries, is joined, not separate."""
+    groups = finding_groups(state, vocabulary)
+    sided_concepts = {k[:2] for k, entries in groups.items() if _sided(entries)}
     return [
         e.entry_id
         for key, entries in groups.items()
-        if key[2] is Side.NA and key[:2] in sided_concepts
+        if key[2] is Side.NA and not _sided(entries) and key[:2] in sided_concepts
         for e in entries
     ]
 
 
-def log_separately_written(state: State) -> State:
+def log_separately_written(state: State, vocabulary: Vocabulary) -> State:
     """Record the fallback once per study (a later writer call adds nothing new)."""
-    ids = separately_written(state)
+    ids = separately_written(state, vocabulary)
     logged = {tuple(c.entry_ids) for c in state.conflicts if c.type == UNSIDED_WRITTEN_SEPARATELY}
     if not ids or tuple(ids) in logged:
         return state
@@ -197,7 +239,7 @@ def plan_report(state: State, vocabulary: Vocabulary) -> list[ReportSentence]:
     def section(entries: Sequence[EvidenceEntry]) -> int:
         return min(order.get(e.region, len(order)) for e in entries)
 
-    groups = sorted(finding_groups(state).items(), key=lambda kv: section(kv[1]))  # stable
+    groups = sorted(finding_groups(state, vocabulary).items(), key=lambda kv: section(kv[1]))
     sentences = [
         ReportSentence(
             text=group_sentence(vocabulary, key, entries),
@@ -252,7 +294,9 @@ def with_report(
 def render_report(state: State, vocabulary: Vocabulary, source: ReportSource) -> State:
     """`state` with the rendered report as a new version, and the separately written
     unsided entries logged (decision 0010)."""
-    return log_separately_written(with_report(state, plan_report(state, vocabulary), source))
+    return log_separately_written(
+        with_report(state, plan_report(state, vocabulary), source), vocabulary
+    )
 
 
 class TemplateWriter:

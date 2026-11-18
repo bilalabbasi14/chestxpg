@@ -36,6 +36,7 @@ from chestxpg.executor.runners._writer import (
     FINDING_ASSERTIONS,
     TemplateWriter,
     group_sentence,
+    is_device_sentence,
     may_join,
     not_assessed,
     render_negative,
@@ -233,27 +234,42 @@ class _Checks:
             return True  # provenance was checked (and repaired) before
         keys = {(e.concept, e.other_text) for e in cited}
         sides = {e.side for e in cited if e.side is not Side.NA}
-        if (
-            len(keys) != 1
-            or len(sides) > 1
-            or any(e.assertion not in FINDING_ASSERTIONS for e in cited)
-        ):
+        if len(keys) != 1 or any(e.assertion not in FINDING_ASSERTIONS for e in cited):
             return False
-        (concept, other_text), side = next(iter(keys)), (sides.pop() if sides else Side.NA)
+        (concept, other_text) = next(iter(keys))
         unsided = [e for e in cited if e.side is Side.NA]
-        if side is not Side.NA and unsided:
-            # a joined sentence (decision 0010): each unsided entry is the same or less
-            # certain than the sided entries' stated assertion, and no other sided sentence
-            # of this concept exists in the report
-            sided = [e for e in cited if e.side is not Side.NA]
+        sided = [e for e in cited if e.side is not Side.NA]
+        if is_device_sentence(self.vocab, cited):
+            # the device sentence (amendment 2026-11-19): definite devices on any sides, and
+            # unsided entries the same or less certain, in one sentence without a side
             if not all(may_join(u, sided) for u in unsided):
                 return False
-            if self._other_sided(s, concept, other_text):
+            return s.text == group_sentence(self.vocab, (concept, other_text, Side.NA), cited)
+        if len(sides) > 1:
+            return False
+        side = sides.pop() if sides else Side.NA
+        if side is not Side.NA and unsided:
+            # a joined sentence (decision 0010): each unsided entry is the same or less
+            # certain than the sided entries' stated assertion, and the only other sided
+            # sentence of the concept, if any, is the opposite side citing it too
+            if not all(may_join(u, sided) for u in unsided):
+                return False
+            if not self._joins_allowed(s, side, concept, other_text, unsided):
                 return False
         return s.text == group_sentence(self.vocab, (concept, other_text, side), cited)
 
-    def _other_sided(self, s: ReportSentence, concept: str, other_text: str | None) -> bool:
-        """Another finding sentence of the concept with a side."""
+    def _joins_allowed(
+        self,
+        s: ReportSentence,
+        side: Side,
+        concept: str,
+        other_text: str | None,
+        unsided: list[EvidenceEntry],
+    ) -> bool:
+        """A sided sentence citing unsided entries: no other sided sentence of the concept,
+        or exactly one, on the opposite side of a right/left pair, that cites the same
+        unsided entries (amendment 2026-11-19)."""
+        others = []
         for t in self.sentences:
             if t is s or t.kind is not SentenceKind.FINDING:
                 continue
@@ -262,8 +278,16 @@ class _Checks:
                 (e.concept, e.other_text) == (concept, other_text) and e.side is not Side.NA
                 for e in cited
             ):
-                return True
-        return False
+                others.append(t)
+        if not others:
+            return True
+        if len(others) != 1:
+            return False
+        other_cited = self._cited(others[0]) or []
+        other_sides = {e.side for e in other_cited if e.side is not Side.NA}
+        if {side, *other_sides} != {Side.RIGHT, Side.LEFT} or len(other_sides) != 1:
+            return False
+        return {u.entry_id for u in unsided} <= set(others[0].entry_ids)
 
     def _lateral(self, s: ReportSentence) -> bool:
         """Laterality/certainty: a finding's cited entries agree on side and polarity."""
@@ -271,7 +295,8 @@ class _Checks:
             return True
         cited = self._cited(s) or []
         sides = {e.side for e in cited if e.side is not Side.NA}
-        return len(sides) <= 1 and all(e.assertion is not Assertion.ABSENT for e in cited)
+        one_side = len(sides) <= 1 or is_device_sentence(self.vocab, cited)  # sideless device
+        return one_side and all(e.assertion is not Assertion.ABSENT for e in cited)
 
     # DRAFT(spec§5.5): in-pipeline contradiction rules (a)-(c) (decision 0010 answer 4).
     def _contradictions(self) -> set[int]:

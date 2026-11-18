@@ -405,9 +405,6 @@ LEFT_DEFINITE = entry("l", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_left", Side.LEF
 LEFT_INDETERMINATE = entry("l", "AIR_LEAK", A.INDETERMINATE, "lung_left", Side.LEFT)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="an unsided entry cannot join a right and a left sentence yet"
-)
 def test_an_unsided_entry_cited_by_a_right_and_a_left_sentence_is_traced(
     vocab: Vocabulary,
 ) -> None:
@@ -434,7 +431,6 @@ def test_both_sides_citing_an_unsided_entry_more_certain_than_one_is_untraced(
 
 
 @pytest.mark.integrity
-@pytest.mark.xfail(strict=True, reason="a device sentence is still written once per side")
 def test_one_device_sentence_citing_both_sides_passes_every_code_check() -> None:
     from chestxpg.executor.runners._final import check_report
     from chestxpg.state import RegionState

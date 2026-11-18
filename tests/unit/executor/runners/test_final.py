@@ -386,3 +386,74 @@ def test_a_review_without_a_true_or_false_is_unparsed_and_flags_nothing(
     assert ran.codes == []
     assert ran.state.report.final_check.contradiction is True  # type: ignore[union-attr]
     assert [c.status for c in ran.ctx.calls] == ["parse_fail"]
+
+
+# ---------------------------------------------------------------------------
+# the code checks accept the 2026-11-19 sentences (decision 0010)
+# ---------------------------------------------------------------------------
+
+
+def _checked(state: State, vocab: Vocabulary, *sentences: ReportSentence) -> list[str]:
+    from chestxpg.executor.runners._final import check_report
+
+    _, failing = check_report(_with_report(state, *sentences), vocab)
+    return failing
+
+
+RIGHT_DEFINITE = entry("r", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+LEFT_DEFINITE = entry("l", "AIR_LEAK", A.PRESENT_DEFINITE, "lung_left", Side.LEFT)
+LEFT_INDETERMINATE = entry("l", "AIR_LEAK", A.INDETERMINATE, "lung_left", Side.LEFT)
+
+
+@pytest.mark.xfail(
+    strict=True, reason="an unsided entry cannot join a right and a left sentence yet"
+)
+def test_an_unsided_entry_cited_by_a_right_and_a_left_sentence_is_traced(
+    vocab: Vocabulary,
+) -> None:
+    state = _air_leak(RIGHT_DEFINITE, LEFT_DEFINITE, UNSIDED_INDETERMINATE)
+    sentences = [
+        ReportSentence(text="There is right air leak.", entry_ids=["r", "u"], kind=F),
+        ReportSentence(text="There is left air leak.", entry_ids=["l", "u"], kind=F),
+    ]
+
+    assert _checked(state, vocab, *sentences) == []
+
+
+@pytest.mark.integrity
+def test_both_sides_citing_an_unsided_entry_more_certain_than_one_is_untraced(
+    vocab: Vocabulary,
+) -> None:
+    state = _air_leak(RIGHT_DEFINITE, LEFT_INDETERMINATE, UNSIDED_DEFINITE)
+    sentences = [
+        ReportSentence(text="There is right air leak.", entry_ids=["r", "u"], kind=F),
+        ReportSentence(text="Possible left air leak.", entry_ids=["l", "u"], kind=F),
+    ]
+
+    assert _checked(state, vocab, *sentences) == ["traceability"]
+
+
+@pytest.mark.integrity
+@pytest.mark.xfail(strict=True, reason="a device sentence is still written once per side")
+def test_one_device_sentence_citing_both_sides_passes_every_code_check() -> None:
+    from chestxpg.executor.runners._final import check_report
+    from chestxpg.state import RegionState
+    from chestxpg.vocab import load_vocabulary
+    from tests.conftest import SPEC_VOCAB_PATH
+
+    spec = load_vocabulary(SPEC_VOCAB_PATH)
+    regions = {r: RegionState(status=RegionStatus.ASSESSED) for r in spec.region_ids()}
+    devices = [
+        entry("r", "SUPPORT_DEVICE", A.PRESENT_DEFINITE, "devices", Side.RIGHT),
+        entry("l", "SUPPORT_DEVICE", A.PRESENT_DEFINITE, "devices", Side.LEFT),
+    ]
+    state = state_with({}, devices).model_copy(update={"regions": regions})
+    planned = _with_report(state, *plan_report(state, spec))
+    assert planned.report is not None
+    (sentence,) = [s for s in planned.report.sentences if s.kind is F]
+    assert sentence.entry_ids == ["r", "l"]
+
+    checked, failing = check_report(planned, spec)
+    assert failing == []
+    assert checked.report is not None
+    assert checked.report.final_check.traceability and checked.report.final_check.laterality

@@ -10,6 +10,12 @@ A field is built only when a template uses it; a field the request cannot give (
 name for a zoom) is a `TemplateError` then. Structured values are JSON; lists keep their
 order. The placeholder mapping is recorded in decision 0017.
 
+A template set's options change what a region read lists and the schema it injects
+(decision 0020): `region_findings_without_yes_no` leaves out of the findings, listed and
+offered, each concept its region asks as a yes/no question; `region_description` puts a
+required free-text "description" first in the schema. The request itself is unchanged, and
+the parsers never read the description.
+
 Entry IDs begin with the hashed study ID, so a prompt never shows one: it shows a short
 alias instead (`EntryAliases`, decision 0017 amendment 2026-11-10), and the backend reads
 the reply's aliases back to the real IDs.
@@ -53,6 +59,8 @@ YES_NO_PART_MERGED = "yes_no_part_merged"
 
 T = TypeVar("T")
 ALIAS_PREFIX = "e"
+DESCRIPTION = "description"  # the free-text field a described region read begins with
+DESCRIPTION_SCHEMA = {"type": "string", "minLength": 1}
 ENTRY_IDS = "entry_ids"  # the reply field that lists entries (the verifier's flags)
 
 
@@ -171,8 +179,17 @@ class _VLMRequestFields:
         """The region's concepts that the request asks, in the vocabulary's order."""
         return [c for c in concepts if c in self.request.finding_concepts]
 
+    def questions_of(self, region: str) -> list[str]:
+        """The region's yes/no concepts that the request asks."""
+        concepts = self.vocabulary.question_set(region).yes_no_concepts
+        return [c for c in concepts if c in self.request.yes_no_concepts]
+
     def findings_of(self, region: str) -> list[str]:
-        return self.asked(region, self.vocabulary.question_set(region).finding_concepts)
+        asked = self.asked(region, self.vocabulary.question_set(region).finding_concepts)
+        if not self.templates.options.region_findings_without_yes_no:
+            return asked
+        questions = set(self.questions_of(region))
+        return [c for c in asked if c not in questions]
 
     def per_region(self, name: str, lines_of: Callable[[str], list[str]]) -> str:
         covers = self.covers(name)
@@ -214,14 +231,12 @@ class _VLMRequestFields:
         return lines
 
     def question_lines(self, region: str) -> list[str]:
-        concepts = self.vocabulary.question_set(region).yes_no_concepts
         return [
             self.templates.fragment(
                 YES_NO_QUESTION,
                 {"concept_id": c, "concept_display": _display(self.vocabulary, c)},
             )
-            for c in concepts
-            if c in self.request.yes_no_concepts
+            for c in self.questions_of(region)
         ]
 
     def yes_no_part(self, fields: Mapping[str, str]) -> str:
@@ -259,6 +274,37 @@ class _VLMRequestFields:
         ]
         return _quoted(_in_order(sides, [s.value for s in Side]))
 
+    def output_schema(self) -> str:
+        """The request's schema; for a region read, as the set's options change it."""
+        schema = self.request.output_schema
+        options = self.templates.options
+        if not self.request.output_schema_id.startswith(OUTPUT_SCHEMA_PREFIX):
+            return _json(schema)
+        if options.region_findings_without_yes_no:
+            schema = self.without_questions_in_findings(schema)
+        if options.region_description:
+            schema = _described(schema)
+        return _json(schema)
+
+    def without_questions_in_findings(self, schema: dict[str, Any]) -> dict[str, Any]:
+        """The schema without the findings branches of a concept its region asks as a yes/no
+        question."""
+        covers = self.covers("output_schema")
+        dropped = {(r, c) for r in covers for c in self.questions_of(r)}
+        findings = schema["properties"]["findings"]
+        branches = findings.get("items", {}).get("anyOf")
+        if branches is None:
+            return schema
+        kept = [
+            b
+            for b in branches
+            if (b["properties"]["region"]["const"], b["properties"]["concept"]["const"])
+            not in dropped
+        ]
+        items = {**findings["items"], "anyOf": kept}
+        changed = {**findings, "items": items} if kept else {"type": "array", "maxItems": 0}
+        return {**schema, "properties": {**schema["properties"], "findings": changed}}
+
     def region_list(self) -> str:
         return "\n".join(
             self.templates.fragment(
@@ -292,10 +338,18 @@ class _VLMRequestFields:
                 "concept_display": lambda: _display(v, self.concept("concept_display")),
                 "concept_sides": self.concept_sides,
                 "region_list": self.region_list,
-                "output_schema": lambda: _json(self.request.output_schema),
+                "output_schema": self.output_schema,
             }
         )
         return fields
+
+
+def _described(schema: dict[str, Any]) -> dict[str, Any]:
+    """The schema with a required free-text description first. Schemas are printed with
+    sorted keys, and "description" sorts before "findings" and "yes_no"."""
+    properties = {DESCRIPTION: DESCRIPTION_SCHEMA, **schema["properties"]}
+    required = [DESCRIPTION, *(r for r in schema.get("required", []) if r != DESCRIPTION)]
+    return {**schema, "properties": properties, "required": required}
 
 
 def vlm_fields(request: VLMRequest, vocabulary: Vocabulary, templates: TemplateSet) -> Fields:

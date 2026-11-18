@@ -71,6 +71,8 @@ def main(argv: Sequence[str] | None = None, *, serve: Callable[..., Any] | None 
             str(ROOT / "docs" / "spec" / "vocab_v0.2.yaml"),
             "--templates",
             str(ROOT / "graphs" / "templates.txt"),
+            "--classifier-table",
+            str(ROOT / "config" / "classifier_table.yaml"),
             "--serve-frontend",
             str(args.dist),
             "--port",

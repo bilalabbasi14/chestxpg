@@ -57,6 +57,28 @@ def test_serves_a_simulated_demo_run_with_the_frontend_on_localhost(tmp_path: Pa
     assert not serve.runs[0].exists()  # the temporary runs directory is gone
 
 
+def test_the_seed_validates_when_started_outside_the_repository_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Playwright starts the launcher in webapp/: every repository path it gives the API,
+    the classifier table included, must not depend on the working directory."""
+    from fastapi.testclient import TestClient
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_bytes(b"<!doctype html>\n")
+    statuses: list[int] = []
+
+    def serve(app: Any, **kwargs: Any) -> None:
+        with TestClient(app) as client:
+            statuses.append(client.get("/api/v1/graphs/seed-v0-draft/validation").status_code)
+
+    monkeypatch.chdir(tmp_path)
+    assert _launcher().main(["--dist", str(dist)], serve=serve) == 0
+
+    assert statuses == [200]
+
+
 def test_refuses_a_missing_build(tmp_path: Path) -> None:
     serve = RecordingServe()
 

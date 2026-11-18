@@ -5,6 +5,7 @@ from chestxpg.tracing.deltas import StateDelta, apply_delta, diff_states
 from chestxpg.tracing.errors import RunLogError, TracingError
 from chestxpg.tracing.fingerprints import StudyFingerprint, identical_studies, study_fingerprints
 from chestxpg.tracing.measures import MeasureSummary, measure_log, measure_run, summarize
+from chestxpg.tracing.read_outcomes import ConceptOutcomes, ReadOutcomes, read_outcomes
 from chestxpg.tracing.reader import LogProblem, RunLog, load_run
 from chestxpg.tracing.records import (
     BACKEND_KIND,
@@ -29,11 +30,13 @@ __all__ = [
     "SMOKE_TEST",
     "BackendKind",
     "CallRecord",
+    "ConceptOutcomes",
     "DecisionRecord",
     "JsonlTracer",
     "JsonlWriter",
     "LogProblem",
     "MeasureSummary",
+    "ReadOutcomes",
     "RunLog",
     "RunLogError",
     "RunManifest",
@@ -53,6 +56,7 @@ __all__ = [
     "load_run",
     "measure_log",
     "measure_run",
+    "read_outcomes",
     "replay",
     "replay_study",
     "study_fingerprints",

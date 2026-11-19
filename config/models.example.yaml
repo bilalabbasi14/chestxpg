@@ -51,10 +51,10 @@ classifier:
   device: cuda:0
 
 # Every text role names its model: `vlm` (the VLM in text mode, spec §12.1) or a key of
-# text_models. Each role is recorded separately in the run manifest. No model writes the
-# report: it is rendered in code (spec v0.7.3 W-1).
+# text_models. Each role is recorded separately in the run manifest. No model writes or
+# checks the report: it is rendered in code (spec v0.7.3 W-1), and the final check's checks
+# are code (researcher decision 2026-11-19).
 roles:
   guidance: vlm
   controller: vlm
   verifier: vlm
-  final_check: vlm

@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from chestxpg.enums import Assertion, RegionStatus, Side
-from chestxpg.state.models import EvidenceEntry, PathStep, Report
+from chestxpg.state.models import EvidenceEntry, PathStep
 
 
 class _BackendModel(BaseModel):
@@ -153,15 +153,15 @@ class ClassifierResponse(_BackendModel):
     meta: CallMeta
 
 
-# --- Text LLM (report writer, verifier, final check) -------------------------------
+# --- Text LLM (the verifier's review) ----------------------------------------------
 
 
 class TextLLMRole(StrEnum):
-    """The text LLM's roles: the two advisory reviews. The report is rendered in code, with
-    no writer model (spec v0.7.3 W-1)."""
+    """The text LLM's role: the verifier's advisory review. The report is rendered in code,
+    with no writer model (spec v0.7.3 W-1), and the final check makes no model call
+    (researcher decision 2026-11-19)."""
 
     VERIFIER = "verifier"
-    FINAL_CHECK = "final_check"
 
 
 class TextLLMRequest(_BackendModel):
@@ -174,7 +174,6 @@ class TextLLMRequest(_BackendModel):
     evidence: list[EvidenceEntry] = Field(default_factory=list)
     not_assessed_regions: list[str] = Field(default_factory=list)
     quality_flags: list[str] = Field(default_factory=list)
-    report: Report | None = None  # final check only
     output_schema_id: str | None = None
     output_schema: dict[str, Any] | None = None
     decoding: DecodingParams

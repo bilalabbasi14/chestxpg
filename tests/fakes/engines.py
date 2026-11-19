@@ -89,7 +89,6 @@ TEMPLATES: dict[str, Any] = {
     "guidance_v1": "GUIDE {current_node} {subgraph_text}",
     "controller_v1": "CONTROL {advice} | {admissible_actions} | {calls_available}",
     "verifier:*": "VERIFY {evidence_table}",
-    "final_check:F1": "CHECK {numbered_sentences}",
 }
 
 # The fragments the field builders render (decision 0017), in a form the tests can read.
@@ -105,7 +104,6 @@ FRAGMENTS = {
     "no_transitions": "NONE",
     "no_advice": "NO ADVICE",
     "proceed_action": "proceed=go on",
-    "numbered_sentence": "{number}) {text}",
     "yes_no_part": "Q2 {region_id}: {yes_no_questions}",
     "yes_no_part_merged": "Q2M: {yes_no_questions}",
 }

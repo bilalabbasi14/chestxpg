@@ -133,7 +133,7 @@ def test_the_backends_configuration_takes_an_optional_classifier(weights_dir: Pa
             "model_id": "Qwen/Qwen2.5-VL-7B-Instruct",
             "revision": revision,
         },
-        "roles": {"guidance": "vlm", "controller": "vlm", "verifier": "vlm", "final_check": "vlm"},
+        "roles": {"guidance": "vlm", "controller": "vlm", "verifier": "vlm"},
     }
     classifier = _config(weights_dir).model_dump(mode="json")
 

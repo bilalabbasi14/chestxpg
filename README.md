@@ -250,7 +250,7 @@ It runs the seed graph (arm D, with a smoke-only call cap) and arm A (the single
 from the full image in one free-text call), then prints the parse failures per node, the calls
 per study, the seconds per call, what arm D's region reads and zooms answered (per concept, the
 studies read as present, indeterminate, absent or not at all) and the peak GPU memory. It
-prints report text only with `--show-output`. By default it uses
+prints report text only with `--show-output`, each under its image's file name. By default it uses
 `config/templates/smoke_placeholder.yaml`, **placeholder prompts for smoke tests only**: they
 are refused everywhere else and give no results. `--templates
 config/templates/templates_v0.1.yaml` runs the draft template set instead, whose wording is

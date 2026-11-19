@@ -13,7 +13,8 @@ set instead (decision 0017). Then prints the VLM's image processor class, per ar
 failures per node, the calls per study and the seconds per call, for arm D what the region
 reads and zooms answered (per concept, the studies whose reads say present, indeterminate,
 absent or nothing; each zoom's answer), and the peak GPU memory. It prints counts and timings
-only: report text only with --show-output.
+only: report text only with --show-output, each under its image's file name (its path in the
+folder), in name order.
 
 --template-sets V0,V1,V2,V3,V4 runs arm D once per named region-read variant (decision 0020), on
 the same images and the same loaded models, then compares the sets. Arm A runs once, on the
@@ -296,10 +297,17 @@ def _compared(sets: list[tuple[str, ReadOutcomes]]) -> list[str]:
     return lines
 
 
+def _file_names(images: ImageStore, folder: Path, refs: list[str]) -> dict[str, str]:
+    """Each image's path in the folder, by file hash, in name order: what --show-output
+    prints, since the hash order the images run in maps back to no file."""
+    names = {ref: images.path(ref).relative_to(folder).as_posix() for ref in refs}
+    return dict(sorted(names.items(), key=lambda item: item[1]))
+
+
 def _report_graph(
     run_dir: Path,
     show: bool,
-    order: list[str],
+    names: dict[str, str],
     concepts: list[str],
     label: str = "",
 ) -> ReadOutcomes:
@@ -316,16 +324,16 @@ def _report_graph(
     )
     if show:
         by_hash = {s.study_hash: s for s in run.studies}
-        for n, ref in enumerate(order, start=1):
+        for ref, name in names.items():
             report = by_hash[ref].final_state.report
-            print(f"  image {n} report: {report.text if report else ''}")
+            print(f"  {name} report: {report.text if report else ''}")
     outcomes = read_outcomes(run, concepts)
     for line in _counts(outcomes):
         print(line)
     return outcomes
 
 
-def _report_single_pass(run_dir: Path, show: bool, order: list[str]) -> None:
+def _report_single_pass(run_dir: Path, show: bool, names: dict[str, str]) -> None:
     run = load_single_pass_run(run_dir)
     statuses = Counter(s.status for s in run.studies)
     print(
@@ -340,8 +348,8 @@ def _report_single_pass(run_dir: Path, show: bool, order: list[str]) -> None:
     )
     if show:
         by_hash = {s.study_hash: s for s in run.studies}
-        for n, ref in enumerate(order, start=1):
-            print(f"  image {n} findings: {by_hash[ref].findings}")
+        for ref, name in names.items():
+            print(f"  {name} findings: {by_hash[ref].findings}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -399,6 +407,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 2
     refs = images.refs()[: args.limit] if args.limit else images.refs()
+    names = _file_names(images, args.images, refs)
     if args.show_output and hasattr(sys.stdout, "reconfigure"):
         # model text may hold characters the console cannot encode (e.g. cp1252 on Windows)
         sys.stdout.reconfigure(errors="backslashreplace")
@@ -418,13 +427,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             run_with = backends if chosen is templates else backends.with_templates(chosen)
             run_dir = _run_graph(run_with, vocabulary, images, out, refs, name)
             label = f", template set {name} ({chosen.id})" if name else ""
-            outcomes = _report_graph(run_dir, args.show_output, refs, concepts, label)
+            outcomes = _report_graph(run_dir, args.show_output, names, concepts, label)
             compared.append((name or chosen.id, outcomes))
         if len(compared) > 1:
             for line in _compared(compared):
                 print(line)
     if "A" in args.arms:
-        _report_single_pass(_run_single_pass(backends, out, refs), args.show_output, refs)
+        _report_single_pass(_run_single_pass(backends, out, refs), args.show_output, names)
     peak = backends.peak_gpu_memory_bytes()
     print(f"peak GPU memory: {f'{peak / 2**30:.2f} GiB' if peak else 'not available'}")
     return 0

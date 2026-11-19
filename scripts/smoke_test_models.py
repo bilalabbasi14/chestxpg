@@ -3,7 +3,7 @@
     UV_PROJECT_ENVIRONMENT=.venv-models uv sync --extra models
     UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/smoke_test_models.py \\
         --images <folder of public, non-MIMIC .png/.jpg> --config <models.yaml> \\
-        --out runs/smoke [--arms D,A] [--templates <set> | --template-sets V0,V1,V2,V3] \\
+        --out runs/smoke [--arms D,A] [--templates <set> | --template-sets V0,V1,V2,V3,V4] \\
         [--limit N] [--show-output]
 
 Runs the seed graph (arm D) and arm A on every image of the folder, with the models of the
@@ -15,7 +15,7 @@ reads and zooms answered (per concept, the studies whose reads say present, inde
 absent or nothing; each zoom's answer), and the peak GPU memory. It prints counts and timings
 only: report text only with --show-output.
 
---template-sets V0,V1,V2,V3 runs arm D once per named region-read variant (decision 0020), on
+--template-sets V0,V1,V2,V3,V4 runs arm D once per named region-read variant (decision 0020), on
 the same images and the same loaded models, then compares the sets. Arm A runs once, on the
 first set (its template is the same in every variant). A result on public images is
 diagnostic: it says which variants to carry into PILOT, where the wording is chosen (spec v0.7

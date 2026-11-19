@@ -29,8 +29,8 @@ the set's fragments (which the field builders render into prompts), and over the
 options where one is on, is logged with the call (§12.3; decision 0017 amendment 2026-11-10;
 decision 0020).
 
-The region-read variants V0-V3 are named sets (`TEMPLATE_SET_NAMES`, decision 0020): V0 is
-the draft set itself, V1-V3 extend it.
+The region-read variants V0-V4 are named sets (`TEMPLATE_SET_NAMES`, decision 0020): V0 is
+the draft set itself, V1-V4 extend it.
 
 `status: placeholder` marks the smoke-test set (config/templates/smoke_placeholder.yaml): it
 is refused unless the caller passes `allow_placeholder=True`, which only the smoke-test script
@@ -62,12 +62,14 @@ PARTS = frozenset({"system", "user"})
 EXTENDS = "extends"
 OPTIONS = "options"
 # The region-read prompt variants, by name (decision 0020): V0 is the draft set, V1 begins the
-# reply with a description, V2 asks for seen findings only and lists "absent" first, V3 is both.
+# reply with a description, V2 asks for seen findings only and lists "absent" first, V3 is both,
+# and V4 is V3 with findings tied to the description and the heart read asked about its width.
 TEMPLATE_SET_NAMES: dict[str, str] = {
     "V0": "templates_v0.1.yaml",
     "V1": "region_v1.yaml",
     "V2": "region_v2.yaml",
     "V3": "region_v3.yaml",
+    "V4": "region_v4.yaml",
 }
 _FRAGMENT_REF = re.compile(r"\{@([A-Za-z_][A-Za-z0-9_]*)\}")
 _BLANK_RUN = re.compile(r"\n{3,}")

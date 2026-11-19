@@ -523,3 +523,22 @@ def test_seed_with_the_classifier_table_fails_only_b5_on_the_placeholder_cap() -
 
     assert [f.check for f in result.failed] == [C.B5]
     assert result.skipped == []
+
+
+# ---------------------------------------------------------------------------
+# no model call at FINAL_CHECK (researcher decision 2026-11-19)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.xfail(strict=True, reason="the final check still counts one call")
+def test_seed_worst_case_is_29_calls_and_its_reserve_15() -> None:
+    """30 and 16 before, less the final check's review."""
+    from chestxpg.validation._rules import FINAL_CHECK_CALLS
+
+    assert FINAL_CHECK_CALLS == {"F1": 0}
+    graph = seed()
+    assert graph.budget.reserved_for_guaranteed == reserve_at_start(graph, VOCAB) == 15
+    clean = validate(with_cap(graph, 29), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
+    assert clean.ok, failures(clean)
+    over = validate(with_cap(graph, 28), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
+    assert failures(over) == [("B5", "worst-case path needs 29 calls; cap is 28")]

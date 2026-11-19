@@ -191,3 +191,25 @@ def test_a_missing_config_file_is_named_without_its_path(tmp_path: Path) -> None
         BackendsConfig.from_file(tmp_path / "missing.yaml")
 
     assert str(tmp_path) not in str(caught.value)
+
+
+# -- no final-check role (researcher decision 2026-11-19) -------------------------------------
+
+NO_ROLE = "the final check still has a text role"
+
+
+@pytest.mark.xfail(strict=True, reason=NO_ROLE)
+def test_the_text_roles_are_guidance_controller_and_verifier() -> None:
+    from chestxpg.backends.types import TextLLMRequest, TextLLMRole
+
+    assert {role.value for role in TextRole} == {"guidance", "controller", "verifier"}
+    assert {role.value for role in TextLLMRole} == {"verifier"}
+    assert "report" not in TextLLMRequest.model_fields
+
+
+@pytest.mark.xfail(strict=True, reason=NO_ROLE)
+def test_a_config_that_still_names_the_final_check_says_why_it_is_refused() -> None:
+    roles = {"guidance": "vlm", "controller": "vlm", "verifier": "vlm", "final_check": "vlm"}
+
+    with pytest.raises(ModelConfigError, match=r"final_check.*no model call"):
+        BackendsConfig.from_mapping({"vlm": vlm(), "roles": roles})

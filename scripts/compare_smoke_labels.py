@@ -3,7 +3,7 @@
 
     python scripts/compare_smoke_labels.py --images <smoke image folder> \\
         --labels <NIH Data_Entry_2017.csv> --nih-images <NIH image folder> \\
-        --runs <the smoke script's --out folder>
+        --runs <the smoke script's --out folder> [--set <template set name>]
 
 A sanity check, not an evaluation: nothing it prints is a result, and it changes no prompt
 (the wording is tuned on PILOT counts only, spec v0.7 §9.4). For each smoke image it finds the
@@ -16,9 +16,13 @@ reads that file's labels, and prints them next to three lists of concepts:
   outside any sentence that holds a negation cue, the longest term first. This is a keyword
   match, so it misses words the vocabulary does not list (such as "pacemaker").
 Then it counts each concept over the images, the NIH labels mapped by NIH_TO_CONCEPT; a label
-without a concept is listed, not counted.
+without a concept is listed, not counted. For a concept with an NIH label, each arm's count
+reads "on NIH-labelled images / on the others" (decision 0020 amendment 2026-11-20).
 
-The runs are, per arm, the latest smoke run under --runs that holds every image.
+The runs are, per arm, the newest smoke run under --runs that holds every image, by the time
+stamp that ends its name; with --set, arm D's is the newest run of that named template set
+(`smoke-D-<set>-*`). It prints the VLM arm D's manifest records, so a folder per VLM gives the
+comparison per model and set.
 
 **Public data only.** A path that names MIMIC is refused, and the labels file must have NIH's
 columns. It writes nothing, and it prints run and file names, never paths.
@@ -64,6 +68,7 @@ NIH_TO_CONCEPT = {
 PRESENT = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE)
 NONE = "-"
 NOT_FOUND = "not found"
+NOT_RECORDED = "not recorded"
 
 
 class Refused(ValueError):
@@ -163,15 +168,31 @@ def text_concepts(text: str, vocabulary: Vocabulary) -> set[str]:
 # ---------------------------------------------------------------------------
 
 
+def _stamp(run_dir: Path) -> tuple[str, str]:
+    """A run's time stamp, the last part of its name (`smoke-D-[<set>-]<stamp>`), then its
+    name: a named set's run would sort after an unnamed one by name alone."""
+    return run_dir.name.rsplit("-", 1)[-1], run_dir.name
+
+
 def _latest(
     runs: Path, prefix: str, load: Callable[[Path], Any], refs: list[str]
-) -> tuple[str, dict[str, Any]] | None:
-    """The latest run of `prefix` that holds every image: its name and its studies by hash."""
-    for run_dir in sorted((p for p in runs.glob(f"{prefix}*") if p.is_dir()), reverse=True):
-        studies = {s.study_hash: s for s in load(run_dir).studies}
-        if all(ref in studies for ref in refs):
-            return run_dir.name, studies
+) -> tuple[str, Any] | None:
+    """The newest run of `prefix` that holds every image: its name and the loaded run."""
+    for run_dir in sorted((p for p in runs.glob(f"{prefix}*") if p.is_dir()), key=_stamp)[::-1]:
+        run = load(run_dir)
+        if all(ref in {s.study_hash for s in run.studies} for ref in refs):
+            return run_dir.name, run
     return None
+
+
+def _studies(run: Any) -> dict[str, Any]:
+    return {s.study_hash: s for s in run.studies}
+
+
+def _vlm(run: Any) -> str:
+    """The VLM a run's manifest records."""
+    models = run.manifest.config.get("models") or {}
+    return str((models.get("vlm") or {}).get("model_id") or NOT_RECORDED)
 
 
 def _joined(values: Sequence[str]) -> str:
@@ -184,6 +205,32 @@ def _table(rows: list[list[str]]) -> list[str]:
         "  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip()
         for row in rows
     ]
+
+
+def count_rows(
+    vocabulary: Vocabulary,
+    refs: Sequence[str],
+    nih: dict[str, list[str]],
+    found: dict[str, tuple[set[str], set[str], set[str]]],
+) -> list[list[str]]:
+    """Per active concept: the images NIH labels with it, then per column (arm D's reads and
+    report, arm A's text) the images called on, as "on NIH-labelled images / on the others",
+    or, for a concept without an NIH label, the images called on."""
+    labelled = set(NIH_TO_CONCEPT.values())
+    rows = [["concept", "NIH", "D reads", "D report", "A text"]]
+    for concept in vocabulary.active_concept_ids():
+        positive = {
+            ref for ref in refs if any(NIH_TO_CONCEPT.get(label) == concept for label in nih[ref])
+        }
+        cells = []
+        for i in range(3):
+            called = {ref for ref in refs if concept in found[ref][i]}
+            if concept in labelled:
+                cells.append(f"{len(called & positive)}/{len(called - positive)}")
+            else:
+                cells.append(str(len(called)))
+        rows.append([concept, str(len(positive)) if concept in labelled else NONE, *cells])
+    return rows
 
 
 def _refuse_mimic(paths: Sequence[Path | None]) -> None:
@@ -200,26 +247,35 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--nih-images", type=Path, help="the NIH image folder, to find renamed copies"
     )
     parser.add_argument("--runs", type=Path, required=True, help="the smoke runs' folder")
+    parser.add_argument(
+        "--set",
+        help="compare the newest arm D run of this named template set (smoke-D-<set>-*); "
+        "default: the newest arm D run",
+    )
     args = parser.parse_args(argv)
 
+    prefix = f"smoke-D-{args.set}-" if args.set else "smoke-D-"
     try:
         _refuse_mimic([args.images, args.labels, args.nih_images, args.runs])
         vocabulary = load_vocabulary(DEFAULT_VOCABULARY)
         images = ImageStore.from_directory(args.images)
         refs = sorted(images.refs(), key=lambda r: images.path(r).name)
         labels = read_labels(args.labels)
-        graph = _latest(args.runs, "smoke-D-", load_run, refs)
-        if graph is None:
-            raise Refused("--runs holds no smoke-D-* run of these images")
-        single = _latest(args.runs, "smoke-A-", load_single_pass_run, refs)
+        graph_run = _latest(args.runs, prefix, load_run, refs)
+        if graph_run is None:
+            raise Refused(f"--runs holds no {prefix}* run of these images")
+        single_run = _latest(args.runs, "smoke-A-", load_single_pass_run, refs)
     except (Refused, ModelConfigError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     names = nih_names(images, args.nih_images)
+    graph = (graph_run[0], _studies(graph_run[1]))
+    single = (single_run[0], _studies(single_run[1])) if single_run else None
 
     print("SANITY CHECK ONLY: NIH labels next to the smoke runs; not an evaluation, and")
     print("nothing here is a result.")
     print(f"arm D run: {graph[0]}; arm A run: {single[0] if single else 'none'}")
+    print(f"vlm: {_vlm(graph_run[1])}")
     print(f"images: {len(refs)}")
     print("")
 
@@ -246,20 +302,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     mapped = ", ".join(f"{label} -> {concept}" for label, concept in NIH_TO_CONCEPT.items())
     print(f"NIH label -> concept, for the counts: {mapped}")
-    counts = [["concept", "NIH", "D reads", "D report", "A text"]]
-    labelled = set(NIH_TO_CONCEPT.values())
-    for concept in vocabulary.active_concept_ids():
-        nih_count = sum(
-            any(NIH_TO_CONCEPT.get(label) == concept for label in nih[ref]) for ref in refs
-        )
-        counts.append(
-            [
-                concept,
-                str(nih_count) if concept in labelled else NONE,
-                *(str(sum(concept in found[ref][i] for ref in refs)) for i in range(3)),
-            ]
-        )
-    print("\n".join(_table(counts)))
+    print(
+        "D and A columns: images called on NIH-labelled images / on the others; a concept "
+        f"without an NIH label ({NONE}): images called"
+    )
+    print("\n".join(_table(count_rows(vocabulary, refs, nih, found))))
     others = Counter(
         label
         for ref in refs

@@ -233,7 +233,7 @@ def test_the_cap_is_required(data: Data) -> None:
 def test_a_cap_below_the_seed_s_worst_case_is_refused(
     data: Data, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert "30" in _refused(data, capsys, data.args(cap="29"))
+    assert "29" in _refused(data, capsys, data.args(cap="28"))
 
 
 def test_a_log_directory_inside_the_repository_is_refused(

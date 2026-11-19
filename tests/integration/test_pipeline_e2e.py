@@ -305,10 +305,10 @@ def test_zoom_support_on_an_indeterminate_entry() -> None:
     assert "No air leak." not in study.texts
 
 
-def test_the_report_is_rendered_in_code_and_reviewed_once() -> None:
+def test_the_report_is_rendered_and_checked_in_code() -> None:
     """Spec v0.7.3 W-1 (C.6 statements 1 and 2): GENERATE_REPORT makes no model call and its
-    report is `plan_report` in the fixed section order; FINAL_CHECK makes one call, the
-    advisory review, and keeps the report."""
+    report is `plan_report` in the fixed section order; FINAL_CHECK makes no model call
+    either (researcher decision 2026-11-19) and keeps the report."""
     tracer = StepRecordingTracer()
     left = {
         "findings": [f("lung_left", "LUNG_SPOT", side="left")],
@@ -318,11 +318,8 @@ def test_the_report_is_rendered_in_code_and_reviewed_once() -> None:
     report = study.state.report
     assert report is not None
 
-    assert [c.node_id for c in tracer.calls if c.node_id in ("generate", "final")] == ["final"]
-    assert [r.role for r in study.text_llm.requests] == [
-        TextLLMRole.VERIFIER,
-        TextLLMRole.FINAL_CHECK,
-    ]
+    assert [c.node_id for c in tracer.calls if c.node_id in ("generate", "final")] == []
+    assert [r.role for r in study.text_llm.requests] == [TextLLMRole.VERIFIER]
     assert report.sentences == plan_report(study.state, VOCAB)
     assert report.source == "writer" and report.version == 1
     assert study.state.report_versions == [report]

@@ -113,7 +113,7 @@ def test_scripted_backends_are_recorded_in_manifest_and_summary(run_dir: Path) -
     markdown = (run_dir / "summary.md").read_text(encoding="utf-8")
 
     assert manifest["config"][BACKEND_KIND] == BackendKind.SCRIPTED.value
-    assert manifest["config"]["demo_max_calls"] == 30
+    assert manifest["config"]["demo_max_calls"] == 29
     assert summary["backend_kind"] == "scripted"
     assert "**SIMULATED (scripted backends)**" in markdown.splitlines()[2]
 

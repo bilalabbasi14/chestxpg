@@ -79,8 +79,8 @@ CLASSIFIER_TABLE = REPO_ROOT / DEFAULT_CLASSIFIER_TABLE
 SEED_GRAPH_ID = "seed-v0-draft"
 # SMOKE-ONLY: the seed's worst case (decision 0012) and its reserve at START, on an in-memory
 # copy; the call cap itself is set from P0 (spec §3.1).
-SMOKE_MAX_CALLS = 30  # 33 before spec v0.7.3 W-1 (no writer call)
-SMOKE_RESERVED_FOR_GUARANTEED = 16
+SMOKE_MAX_CALLS = 29  # 33 before spec v0.7.3 W-1, 30 before FINAL_CHECK lost its model call
+SMOKE_RESERVED_FOR_GUARANTEED = 15
 ARMS = ("D", "A")
 
 

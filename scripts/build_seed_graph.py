@@ -206,7 +206,7 @@ def build() -> Graph:
         "nodes": nodes,
         "edges": edges,
     }
-    # V7-13: the builder writes the executor's reserve at START (16), a reviewable number
+    # V7-13: the builder writes the executor's reserve at START (15), a reviewable number
     # that B5 checks against the graph.
     reserve = reserve_at_start(Graph.model_validate(data), load_vocabulary(VOCAB_PATH))
     assert reserve is not None, "the seed must be runnable"

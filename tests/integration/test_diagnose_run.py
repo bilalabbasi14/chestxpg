@@ -28,7 +28,6 @@ from chestxpg.backends.scripted import (
 from chestxpg.backends.types import (
     ControllerContext,
     ControllerResponse,
-    TextLLMRole,
     VLMRequest,
     VLMResponse,
 )
@@ -161,17 +160,7 @@ def _run(out_root: Path) -> Path:
                 ScriptedGuidance([f"{MARK}advice Suggested action: {MARK}suggested"]),
                 _MarkerController(),
                 vlm=_ReplyVLM(_scripts(troubled)),
-                text_llm=ScriptedTextLLM(
-                    {
-                        TextLLMRole.FINAL_CHECK: [
-                            {
-                                "contradiction": True,
-                                "sentence_indices": [0],
-                                "reason": f"{MARK}final",
-                            }
-                        ]
-                    }
-                ),
+                text_llm=ScriptedTextLLM(),
                 classifier=ScriptedClassifier({"Cardiomegaly": 0.9}),
             )
             execute(
@@ -276,7 +265,7 @@ def test_the_logs_do_hold_every_marker_the_output_leaves_out(run_dir: Path) -> N
     logs = "".join(p.read_text(encoding="utf-8") for p in sorted(run_dir.glob("*.json*")))
     for marker in (
         "other", "unmapped", "enum", "region", "note", "zoom", " prose", "key", "advice",
-        "suggested", "controller-reason", "final", "node", "template", "model", "action",
+        "suggested", "controller-reason", "node", "template", "model", "action",
         "check", "run", "config", "code", "image",
     ):  # fmt: skip
         assert f"{MARK}{marker}" in logs or f"{MARK}-{marker}" in logs, marker

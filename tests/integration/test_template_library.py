@@ -682,12 +682,12 @@ TEXT_ROLE_MARKS = (
     "Procedure map",
     "Available actions:",
     "inconsistent with each other",
-    "contradict each other",
 )
 
 
 def test_text_models_never_see_an_image(study: SeedStudy) -> None:
-    """I3: the guidance, controller, verifier and final-check calls carry no image."""
+    """I3: the guidance, controller and verifier calls carry no image (the final check makes
+    no call)."""
     text_calls = [
         c for c in study.engine.calls if any(mark in c["prompt"] for mark in TEXT_ROLE_MARKS)
     ]
@@ -712,12 +712,12 @@ def test_guidance_and_controller_see_what_the_design_gives_them(study: SeedStudy
 
 
 def test_no_call_is_made_for_the_report(study: SeedStudy) -> None:
-    """Spec v0.7.3 W-1: the seed study's only report-stage call is the final check's
-    review."""
+    """Spec v0.7.3 W-1: GENERATE_REPORT makes no call; nor does FINAL_CHECK (researcher
+    decision 2026-11-19)."""
     stages = [c.node_id for c in study.tracer.calls]
 
     assert "generate_report" not in stages
-    assert stages.count("final_check") == 1
+    assert "final_check" not in stages
 
 
 def test_verifier_variants_share_one_text(study: SeedStudy, templates: TemplateSet) -> None:

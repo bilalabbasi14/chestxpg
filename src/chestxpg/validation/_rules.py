@@ -69,9 +69,9 @@ CROP_TEMPLATE_SUFFIX = ":crop_"
 # DRAFT(spec§3.4 B5): worst-case model calls per node visit, from the §3.2 table. These are
 # upper bounds for B5, not the realised calls used for budget matching (§9.3).
 # ASSESS_REGION: the node's own `max_calls` (1 + 1 parse retry in §3.1); PROBE: k.
-# GENERATE_REPORT: 0, the report is rendered in code; FINAL_CHECK F1: 1, its advisory
-# review, with no regeneration (spec v0.7.3 §2.3). An unknown variant counts as the most
-# expensive (I4 rejects it).
+# GENERATE_REPORT: 0, the report is rendered in code; FINAL_CHECK F1: 0, its code checks
+# alone: its advisory review was removed (researcher decision 2026-11-19; it was 1 under spec
+# v0.7.3 §2.3). An unknown variant counts as the most expensive (I4 rejects it).
 FIXED_CALLS: dict[NodeType, int] = {
     NodeType.START: 0,
     NodeType.END: 0,
@@ -83,7 +83,7 @@ FIXED_CALLS: dict[NodeType, int] = {
     NodeType.VERIFY_EVIDENCE: 1,
     NodeType.GENERATE_REPORT: 0,
 }
-FINAL_CHECK_CALLS: dict[str, int] = {"F1": 1}
+FINAL_CHECK_CALLS: dict[str, int] = {"F1": 0}
 
 # DRAFT(spec§3.1): the invariant-guaranteed steps the reserve protects: the nodes I1-I4
 # require on every path (§3.2 "Protected by"). QUALITY_CHECK and optional nodes are not.

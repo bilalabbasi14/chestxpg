@@ -61,8 +61,8 @@ GRAPH_ID = "seed-v0-draft"
 
 # DEMO-ONLY call cap: the seed's B5 worst case (decision 0012). The real cap is set from P0
 # (spec §3.1); this value is applied to an in-memory copy only and never registered.
-DEMO_MAX_CALLS = 30  # 33 before spec v0.7.3 W-1 (no writer call)
-DEMO_RESERVED_FOR_GUARANTEED = 16  # the executor's reserve at START (decision 0012)
+DEMO_MAX_CALLS = 29  # 33 before spec v0.7.3 W-1, 30 before FINAL_CHECK lost its model call
+DEMO_RESERVED_FOR_GUARANTEED = 15  # the executor's reserve at START (decision 0012)
 
 Clock = Callable[[], str]
 

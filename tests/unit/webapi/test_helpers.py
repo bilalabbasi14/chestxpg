@@ -46,7 +46,7 @@ def test_graph_diff_is_what_render_diff_renders() -> None:
     assert graph_diff(old, old).is_empty()
 
 
-@pytest.mark.parametrize(("name", "worst"), [("backbone", 19), ("merged_lungs", 17)])
+@pytest.mark.parametrize(("name", "worst"), [("backbone", 18), ("merged_lungs", 16)])
 def test_worst_case_calls_is_the_b5_bound(name: str, worst: int) -> None:
     from chestxpg.validation import worst_case_calls
 
@@ -64,4 +64,4 @@ def test_reserve_at_start_is_the_executor_reserve() -> None:
     from chestxpg.executor import reserve_at_start
 
     graph = load_graph(VALID / "backbone.json")
-    assert reserve_at_start(graph, load_vocabulary(FIXTURE_VOCAB)) == 4 * 2 + 1 + 0 + 1
+    assert reserve_at_start(graph, load_vocabulary(FIXTURE_VOCAB)) == 4 * 2 + 1 + 0 + 0

@@ -2,11 +2,11 @@
 
 - `graph_id`: split-pleura
 - `parent_id`: none
-- graph sha256: cdaed9d44fcda9042665d4b88ab01caa3b642205e1ada988d971686f469fd994
+- graph sha256: c75e8d529cbf19fa08d5a9c7a8ab602ec65b336a63e3f58da723cc29235799cc
 - `schema_version`: 1.1
 - `vocabulary_version`: fixture-validator-vocab 0.0.1-fixture
 - `vocabulary_sha256`: 0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b
-- budget: `max_calls` 40, `reserved_for_guaranteed` 12
+- budget: `max_calls` 40, `reserved_for_guaranteed` 11
 - cycle policy: `allow_cycles` true, `max_revisits_per_node` 1
 - coverage list: lung&#95;right, lung&#95;left, pleura, heart
 

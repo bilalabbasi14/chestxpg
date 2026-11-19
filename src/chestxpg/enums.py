@@ -121,5 +121,7 @@ class FailureCode(StrEnum):
     SYSTEM_FAIL = "system_fail"
     # §5.5 FINAL_CHECK (decisions 0001 amendment, 0010; spec v0.7.3 §2.2)
     UNSUPPORTED_NEGATIVE = "unsupported_negative"  # negative sentence removed (R3)
-    CONTRADICTION_UNRESOLVED = "contradiction_unresolved"  # the advisory LLM review flagged
+    # the final check's advisory LLM review flagged; no longer produced, as the review was
+    # removed (2026-11-19), but kept so older logs still read
+    CONTRADICTION_UNRESOLVED = "contradiction_unresolved"
     FINAL_CHECK_FAILED = "final_check_failed"  # the kept report fails a code check

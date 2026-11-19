@@ -178,6 +178,22 @@ def test_show_output_prints_the_reports(setup: Setup, capsys: pytest.CaptureFixt
     assert FINDINGS in text and "No cardiomegaly" in text
 
 
+def test_shown_reports_and_texts_name_each_image_by_its_file(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Images are run in file-hash order, which no reader can map back to a file: each report
+    and arm A text is printed under its file name (its path in the folder), in name order."""
+    (setup.images / "more").mkdir()
+    (setup.images / "more" / "a.png").write_bytes(b"synthetic image in a subfolder")
+    setup.main(setup.args(setup.tmp / "out", "--show-output"))
+
+    lines = capsys.readouterr().out.splitlines()
+    shown = ["image0.png", "image1.png", "more/a.png"]
+    assert [line.split()[0] for line in lines if " report: " in line] == shown
+    assert [line.split()[0] for line in lines if " findings: " in line] == shown
+    assert not [line for line in lines if re.match(r"\s*image \d+ (report|findings):", line)]
+
+
 def test_shown_text_the_console_cannot_encode_is_escaped(
     setup: Setup, monkeypatch: pytest.MonkeyPatch
 ) -> None:

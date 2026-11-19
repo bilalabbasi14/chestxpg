@@ -402,13 +402,14 @@ def test_an_unknown_or_invalid_option_is_refused(tmp_path: Path, options: Any) -
         load_template_set(template_file(tmp_path / "t.yaml", {"z": "Z"}, options=options))
 
 
-def test_the_named_sets_are_v0_to_v3() -> None:
+def test_the_named_sets_are_v0_to_v4() -> None:
     from chestxpg.models import TEMPLATE_SET_NAMES, named_template_set
 
     folder = REPO_ROOT / "config" / "templates"
 
     assert TEMPLATE_SET_NAMES["V0"] == "templates_v0.1.yaml"  # the draft set itself
-    assert list(TEMPLATE_SET_NAMES) == ["V0", "V1", "V2", "V3"]
+    assert list(TEMPLATE_SET_NAMES) == ["V0", "V1", "V2", "V3", "V4"]
+    assert TEMPLATE_SET_NAMES["V4"] == "region_v4.yaml"
     for name in TEMPLATE_SET_NAMES:
         assert load_template_set(named_template_set(name, folder)).status == "draft"
     with pytest.raises(TemplateError, match="V9"):

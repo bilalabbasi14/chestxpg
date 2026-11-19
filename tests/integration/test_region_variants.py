@@ -1,7 +1,9 @@
 """The region-read prompt variants (decision 0020): V0 is the draft set; V1 begins the reply
 with a free-text description; V2 lists "absent" first, says "Report a finding only if you can
 see it in this image." and does not repeat a question's concept in the findings list; V3 is
-V1 and V2. Each extends V0 and changes the region reads only.
+V1 and V2; V4 is V3 with a finding tied to the description, "possible" tied to
+present_probable or indeterminate, and the heart read asked about the cardiac silhouette's
+width. Each extends V0 and changes the region reads only.
 
 Every graph and arm template ID still renders in every variant, the wording passes B8, and a
 reply valid against the injected schema parses through the real runner with nothing dropped.
@@ -36,12 +38,28 @@ pytestmark = pytest.mark.integrity
 
 FOLDER = REPO_ROOT / "config" / "templates"
 SETS = {name: load_template_set(named_template_set(name, FOLDER)) for name in TEMPLATE_SET_NAMES}
-VARIANTS = ["V1", "V2", "V3"]
-DESCRIBED = ["V1", "V3"]
-SEEN_ONLY = ["V2", "V3"]
+VARIANTS = ["V1", "V2", "V3", "V4"]
+DESCRIBED = ["V1", "V3", "V4"]
+SEEN_ONLY = ["V2", "V3", "V4"]
 SEEN_LINE = "Report a finding only if you can see it in this image."
 DESCRIPTION_LINE = 'Begin your reply with "description"'
 REGION_PREFIX = "assess_region:"
+# V4's lines (decision 0020 amendment 2026-11-19)
+NAMED_LINE = "Report a finding only if your description names it."
+POSSIBLE_LINE = "If your description says possible, use present_probable or indeterminate."
+HEART_LINE = (
+    "In your description, say whether the cardiac silhouette is wider than half the chest width."
+)
+HEART_LINE_MERGED = (
+    "In your description of the heart, say whether the cardiac silhouette is wider than half "
+    "the chest width."
+)
+# reads that cover the heart with other regions: none in a graph yet, any merge is valid (B7)
+MERGED_HEART_IDS = [
+    "assess_region:heart+airway_mediastinum",
+    "assess_region:airway_mediastinum+heart",
+    "assess_region:airway_mediastinum+heart+bones_soft_tissue",
+]
 
 
 def example_for(schema: dict[str, Any], *, description: bool = True) -> dict[str, Any]:
@@ -118,6 +136,7 @@ def test_v0_is_the_draft_set_and_the_variants_extend_it() -> None:
         SETS["V3"].options.region_description,
         SETS["V3"].options.region_findings_without_yes_no,
     ) == (True, True)
+    assert SETS["V4"].options == SETS["V3"].options
 
 
 @pytest.mark.parametrize("name", VARIANTS)
@@ -235,3 +254,75 @@ def test_v0_and_v1_still_list_a_question_s_concept_in_the_findings() -> None:
         prompt = read.calls["assess_region:pleura"]["prompt"]
         assert f"PLEURAL_EFFUSION: {VOCAB.concept('PLEURAL_EFFUSION').display} (side:" in prompt
         assert SEEN_LINE not in prompt
+
+
+# ---------------------------------------------------------------------------
+# V4: V3 with three lines (decision 0020 amendment 2026-11-19)
+# ---------------------------------------------------------------------------
+
+
+def _without(prompt: str, *lines: str) -> str:
+    for line in lines:
+        prompt = prompt.replace("\n" + line, "")
+    return prompt
+
+
+@pytest.mark.parametrize("template_id", _base_assess_ids() + MERGED_HEART_IDS)
+def test_v4_is_v3_with_its_lines_and_nothing_else(template_id: str) -> None:
+    """Both attempts of every region read, the strict retry too."""
+    v4, _ = _read(SETS["V4"], template_id)
+    v3, _ = _read(SETS["V3"], template_id)
+
+    assert set(v4.calls) == set(v3.calls) == {template_id, template_id + ":strict"}
+    for called in v4.calls:
+        mine, theirs = v4.calls[called]["prompt"], v3.calls[called]["prompt"]
+        assert mine != theirs
+        assert _without(mine, NAMED_LINE, POSSIBLE_LINE, HEART_LINE, HEART_LINE_MERGED) == theirs
+
+
+@pytest.mark.parametrize("template_id", _base_assess_ids() + MERGED_HEART_IDS)
+def test_v4_ties_findings_and_possible_to_the_description(template_id: str) -> None:
+    read, _ = _read(SETS["V4"], template_id)
+    prompt = read.calls[template_id]["prompt"]
+
+    # in Part 1, after the seen-only line and before the concept list
+    assert prompt.index("Part 1") < prompt.index(SEEN_LINE) < prompt.index(NAMED_LINE)
+    assert prompt.index(NAMED_LINE) < prompt.index("For each finding give:")
+    # after the assertion values, which both parts use, and before the schema
+    assert prompt.index("- indeterminate:") < prompt.index(POSSIBLE_LINE)
+    assert prompt.index(POSSIBLE_LINE) < prompt.index("Reply with JSON")
+
+
+def test_v4_asks_the_heart_read_about_the_cardiac_silhouette_s_width() -> None:
+    read, _ = _read(SETS["V4"], "assess_region:heart")
+    for called in ("assess_region:heart", "assess_region:heart:strict"):
+        prompt = read.calls[called]["prompt"]
+        assert prompt.index(DESCRIPTION_LINE) < prompt.index(HEART_LINE) < prompt.index("Part 1")
+        assert HEART_LINE_MERGED not in prompt
+
+
+@pytest.mark.parametrize("template_id", MERGED_HEART_IDS)
+def test_v4_asks_a_merged_read_with_the_heart_about_its_width(template_id: str) -> None:
+    read, _ = _read(SETS["V4"], template_id)
+    for called in (template_id, template_id + ":strict"):
+        prompt = read.calls[called]["prompt"]
+        assert prompt.index(DESCRIPTION_LINE) < prompt.index(HEART_LINE_MERGED)
+        assert prompt.index(HEART_LINE_MERGED) < prompt.index("Part 1")
+
+
+@pytest.mark.parametrize(
+    "template_id", [i for i in _base_assess_ids() if "heart" not in i.split(":")[1].split("+")]
+)
+def test_v4_asks_no_other_read_about_the_heart_width(template_id: str) -> None:
+    read, _ = _read(SETS["V4"], template_id)
+
+    assert "half the chest width" not in read.calls[template_id]["prompt"]
+
+
+@pytest.mark.parametrize("template_id", MERGED_HEART_IDS)
+def test_a_merged_read_with_the_heart_renders_and_its_reply_parses(template_id: str) -> None:
+    for name in VARIANTS:
+        read, invalid = _read(SETS[name], template_id)
+        assert invalid == [], name
+        assert read.ran.outcome.value == "ok", name
+        assert [f for f in read.ran.failures if f[0] in {"concept_unmapped", "parse_fail"}] == []

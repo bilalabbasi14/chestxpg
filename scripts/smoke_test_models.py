@@ -3,8 +3,8 @@
     UV_PROJECT_ENVIRONMENT=.venv-models uv sync --extra models
     UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/smoke_test_models.py \\
         --images <folder of public, non-MIMIC .png/.jpg> --config <models.yaml> \\
-        --out runs/smoke [--arms D,A] [--templates <set> | --template-sets V0,V1,V2,V3,V4] \\
-        [--limit N] [--show-output]
+        --out runs/smoke [--vlm <vlm.yaml>] [--arms D,A] \\
+        [--templates <set> | --template-sets V0,V1,V2,V3,V4] [--limit N] [--show-output]
 
 Runs the seed graph (arm D) and arm A on every image of the folder, with the models of the
 configuration (see config/models.example.yaml) and, by default, the placeholder template set,
@@ -21,6 +21,11 @@ the same images and the same loaded models, then compares the sets. Arm A runs o
 first set (its template is the same in every variant). A result on public images is
 diagnostic: it says which variants to carry into PILOT, where the wording is chosen (spec v0.7
 §9.4), never which one is better.
+
+--vlm <file> chooses the VLM for this run: the file's `vlm` section (the configuration's format,
+nothing else in the file) replaces the configuration's, whose roles, text models and
+classifier are kept. So another VLM, such as MedGemma-4B, runs the same template sets; give
+each VLM its own --out folder.
 
 **Public images only.** The folder must not hold MIMIC-CXR or any credentialed data: the script
 refuses a folder whose files are laid out like MIMIC-CXR or whose names mention it. Each image
@@ -41,6 +46,8 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 from chestxpg.arms import (
     SinglePassManifest,
@@ -98,6 +105,7 @@ SEED_GRAPH_ID = "seed-v0-draft"
 SMOKE_MAX_CALLS = 29  # 33 before spec v0.7.3 W-1, 30 before FINAL_CHECK lost its model call
 SMOKE_RESERVED_FOR_GUARANTEED = 15
 ARMS = ("D", "A")
+VLM_SECTION = "vlm"  # the models configuration's section that --vlm replaces
 
 
 # Built from the configuration; replaced by scripted backends in tests.
@@ -142,6 +150,21 @@ def _template_sets(args: argparse.Namespace) -> list[tuple[str | None, TemplateS
         (name, load_template_set(named_template_set(name, TEMPLATES_DIR)))
         for name in _set_names(args.template_sets)
     ]
+
+
+def _backends_config(path: Path, vlm: Path | None) -> BackendsConfig:
+    """The models configuration; with --vlm, its `vlm` section replaced by the file's, which
+    holds that section and nothing else. Raises `ModelConfigError`."""
+    config = BackendsConfig.from_file(path)
+    if vlm is None:
+        return config
+    try:
+        data = yaml.safe_load(vlm.read_bytes())
+    except (OSError, yaml.YAMLError):
+        raise ModelConfigError("--vlm: the file cannot be read as YAML") from None
+    if not isinstance(data, dict) or set(data) != {VLM_SECTION}:
+        raise ModelConfigError(f"--vlm: give a YAML file with a {VLM_SECTION!r} section only")
+    return BackendsConfig.from_mapping({**config.model_dump(), VLM_SECTION: data[VLM_SECTION]})
 
 
 def _region_concepts(vocabulary: Vocabulary) -> list[str]:
@@ -356,6 +379,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Smoke-test the real models on public images.")
     parser.add_argument("--images", type=Path, required=True, help="a folder of public images")
     parser.add_argument("--config", type=Path, required=True, help="the models configuration")
+    parser.add_argument(
+        "--vlm",
+        type=Path,
+        help="a YAML file with a 'vlm' section that replaces the configuration's for this run "
+        "(e.g. MedGemma-4B); its roles, text models and classifier are kept",
+    )
     parser.add_argument("--out", type=Path, required=True, help="where the run logs go")
     parser.add_argument(
         "--templates",
@@ -397,7 +426,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("error: give --templates or --template-sets, not both", file=sys.stderr)
         return 2
     try:
-        config = BackendsConfig.from_file(args.config)
+        config = _backends_config(args.config, args.vlm)
         sets = _template_sets(args)
         templates = sets[0][1]
         images = ImageStore.from_directory(args.images)

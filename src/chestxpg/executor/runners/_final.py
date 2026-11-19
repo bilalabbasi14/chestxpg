@@ -1,37 +1,28 @@
 """FINAL_CHECK runner, the single variant F1 (spec v0.7 §5.5; v0.7.3 W-1 §2.2; R3; decision
-0010).
+0010). It makes no model call: its advisory LLM review was removed (researcher decision
+2026-11-19).
 
 One pass, in this order:
 - code repairs: add a missing limitation sentence; remove a negative that is not a
   stateable negative (logged `unsupported_negative`, one per sentence);
 - the code checks: traceability, contradiction rules (a)-(c), laterality/certainty,
-  negative provenance and coverage;
-- one advisory LLM contradiction review (V7-6), the node's only model call.
+  negative provenance and coverage.
 
 Nothing regenerates and nothing replaces the report: the report is rendered in code
 (GENERATE_REPORT), so a regeneration would reproduce it, and F2 and F4 behaved as F1 does
 (retired; I4 refuses them). The results are recorded on the report. A code check that fails
 on the report as kept is logged `final_check_failed`, naming the failing checks; its expected
 cause is evidence-level side inconsistency (CC-3). A repaired check does not count: the
-removed negatives are logged and recorded (`negative_provenance` false). An LLM flag is
-advisory: it is recorded (`contradiction` false) and logged `contradiction_unresolved`, and it
-never changes the report.
+removed negatives are logged and recorded (`negative_provenance` false).
 
 The executor's forced template (§5.2 budget exhaustion) gets the same code checks, without
-repairs or the review, and the same log (CC-1). FINAL_CHECK never sees it: the run stops after
-it.
+repairs, and the same log (CC-1). FINAL_CHECK never sees it: the run stops after it.
 """
 
 from collections.abc import Sequence
-from typing import Any
 
-from pydantic import BaseModel, ConfigDict
-
-from chestxpg.backends.types import TextLLMRequest, TextLLMRole
 from chestxpg.enums import Assertion, FailureCode, Outcome, RegionStatus, Side
 from chestxpg.executor.interface import NodeContext
-from chestxpg.executor.runners._common import flat_schema, log_response
-from chestxpg.executor.runners._config import DECODING, FINAL_CHECK_TEMPLATE_ID
 from chestxpg.executor.runners._writer import (
     FINDING_ASSERTIONS,
     TemplateWriter,
@@ -51,27 +42,10 @@ from chestxpg.state.models import (
 from chestxpg.state.rules import stateable_negatives
 from chestxpg.vocab.vocabulary import Vocabulary
 
-LLM_FLAG_DETAIL = "advisory LLM flag"
-
-
-# The LLM contradiction review's reply (decision 0017 item 4), whose schema is injected into
-# the template. `sentence_indices` number the report's sentences from 1, as the prompt does;
-# only `contradiction` decides, and a reply without a true or false there is unparsed. No
-# docstring: pydantic would copy it into the schema, and so into the prompt.
-class ContradictionReview(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    contradiction: bool
-    sentence_indices: list[int]
-    reason: str
-
-
-FINAL_CHECK_SCHEMA: dict[str, Any] = flat_schema(ContradictionReview.model_json_schema())
-
 
 class FinalCheckRunner:
-    """Code repairs, the code checks and the advisory LLM review, once (module docstring).
-    Every FINAL_CHECK node runs F1: the variant is not read."""
+    """Code repairs and the code checks, once, with no model call (module docstring). Every
+    FINAL_CHECK node runs F1: the variant is not read."""
 
     def __init__(self, ctx: NodeContext) -> None:
         self.ctx = ctx
@@ -87,34 +61,10 @@ class FinalCheckRunner:
         current, removed = _repair(state, vocab)
         for text in removed:
             ctx.report_failure(FailureCode.UNSUPPORTED_NEGATIVE, text)
-        flagged = self._llm_flags(current)
-        checked, failing = check_report(current, vocab, unsupported=bool(removed), flagged=flagged)
+        checked, failing = check_report(current, vocab, unsupported=bool(removed))
         if failing:
             ctx.report_failure(FailureCode.FINAL_CHECK_FAILED, ", ".join(failing))
-        if flagged:
-            ctx.report_failure(FailureCode.CONTRADICTION_UNRESOLVED, LLM_FLAG_DETAIL)
         return checked, Outcome.OK
-
-    def _llm_flags(self, state: State) -> bool:
-        """The in-pipeline LLM contradiction review (§5.5 "Rules ... + LLM"), advisory."""
-        ctx = self.ctx
-        call_id = ctx.new_call_id()
-        request = TextLLMRequest(
-            call_id=call_id,
-            role=TextLLMRole.FINAL_CHECK,
-            template_id=FINAL_CHECK_TEMPLATE_ID,
-            evidence=list(state.evidence),
-            not_assessed_regions=not_assessed(state, ctx.vocabulary),
-            report=state.report,
-            output_schema=FINAL_CHECK_SCHEMA,
-            decoding=DECODING,
-        )
-        response = ctx.backends.text_llm.generate(request)
-        parsed = response.parsed
-        found = parsed.get("contradiction") if isinstance(parsed, dict) else None
-        status = Outcome.OK if isinstance(found, bool) else Outcome.PARSE_FAIL
-        log_response(ctx, request, call_id, FINAL_CHECK_TEMPLATE_ID, response, status)
-        return found is True
 
 
 # -- code repairs ------------------------------------------------------------------------
@@ -204,11 +154,11 @@ class _Checks:
             if r in self.state.regions
         ) and all(r in limitations for r in not_assessed(state, vocab))
 
-    def result(self, unsupported: bool, flagged: bool) -> FinalCheckResult:
+    def result(self, unsupported: bool) -> FinalCheckResult:
         return FinalCheckResult(
             coverage=self.coverage,
             traceability=not self.untraced,
-            contradiction=not self.contradicting and not flagged,
+            contradiction=not self.contradicting,
             laterality=not self.lateral,
             negative_provenance=not unsupported,
         )
@@ -345,13 +295,12 @@ def _finish(state: State, result: FinalCheckResult) -> State:
 
 
 def check_report(
-    state: State, vocab: Vocabulary, *, unsupported: bool = False, flagged: bool = False
+    state: State, vocab: Vocabulary, *, unsupported: bool = False
 ) -> tuple[State, list[str]]:
-    """The code checks on the report in `state`, recorded on it with the review's verdict:
-    no repair here. `unsupported`: a repair removed a negative; `flagged`: the LLM review
-    found a contradiction. Both are recorded but neither fails a check. Returns the state with
-    the results and the names of the code checks that fail on the report as it stands
-    (`FinalCheckResult` field order), which `final_check_failed` logs."""
+    """The code checks on the report in `state`, recorded on it: no repair here.
+    `unsupported`: a repair removed a negative, which is recorded but fails no check.
+    Returns the state with the results and the names of the code checks that fail on the
+    report as it stands (`FinalCheckResult` field order), which `final_check_failed` logs."""
     checks = _Checks(state, vocab)
     stateable = {n.concept: set(n.entry_ids) for n in stateable_negatives(state, vocab)}
     entries = {e.entry_id: e for e in state.evidence}
@@ -359,8 +308,8 @@ def check_report(
         s.kind is SentenceKind.NEGATIVE and not _supported_negative(s, stateable, entries, vocab)
         for s in checks.sentences
     )
-    failing = [name for name, passed in checks.result(remaining, flagged=False) if passed is False]
-    return _finish(state, checks.result(unsupported or remaining, flagged)), failing
+    failing = [name for name, passed in checks.result(remaining) if passed is False]
+    return _finish(state, checks.result(unsupported or remaining)), failing
 
 
 def check_template(state: State, vocab: Vocabulary) -> tuple[State, list[str]]:

@@ -39,7 +39,7 @@ COMPUTED = None
 # ---------------------------------------------------------------------------------------
 # the backbone (§4.4): QUALITY_CHECK -> (ASSESS -> DECIDE) x 4 -> VERIFY(V1) ->
 # GENERATE_REPORT -> FINAL_CHECK(F1), with a triggered ZOOM after the right lung and an
-# advised PROBE loop at the pleura decision. Worst-case calls = 22 (validator tests).
+# advised PROBE loop at the pleura decision. Worst-case calls = 18 (validator tests).
 # ---------------------------------------------------------------------------------------
 
 
@@ -483,8 +483,8 @@ def b4_cycles_not_allowed(g: Graph) -> None:
 
 
 def b5_cap_too_low(g: Graph) -> None:
-    """Call cap below the worst case (19)."""
-    g["budget"]["max_calls"] = 18
+    """Call cap below the worst case (18)."""
+    g["budget"]["max_calls"] = 17
 
 
 def b5_placeholder_cap(g: Graph) -> None:

@@ -59,7 +59,7 @@ CLASSIFIER = frozenset(
     row.concept
     for row in load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, VOCAB).values()
 )
-TEST_CAP = 30  # an integer stand-in for the P0 cap: the B5 worst case
+TEST_CAP = 29  # an integer stand-in for the P0 cap: the B5 worst case
 C = CheckId
 
 
@@ -147,19 +147,9 @@ def test_seed_fails_only_b5_on_the_placeholder_cap() -> None:
     result = validate(seed(), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
 
     assert failures(result) == [
-        ("B5", "call cap is the placeholder '<set from P0>' (worst case 30 calls)")
+        ("B5", "call cap is the placeholder '<set from P0>' (worst case 29 calls)")
     ]
     assert result.skipped == []
-
-
-def test_seed_worst_case_is_30_calls() -> None:
-    """Spec v0.7.3 §2.3 (C.6 statement 3): 33 before, less GENERATE_REPORT's call and the
-    final check's regeneration (writer and review)."""
-    clean = validate(with_cap(seed(), 30), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
-    assert clean.ok, failures(clean)
-
-    over = validate(with_cap(seed(), 29), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
-    assert failures(over) == [("B5", "worst-case path needs 30 calls; cap is 29")]
 
 
 def test_seed_edge_text_passes_b8_and_b9() -> None:
@@ -176,24 +166,24 @@ def test_seed_is_built_against_vocabulary_v0_2() -> None:
     assert graph.vocabulary_version == VOCAB.version == "0.2.0-draft"
 
 
-def test_seed_reserve_at_start_is_16() -> None:
+def test_seed_reserve_at_start_is_15() -> None:
     """Spec v0.7.3 §2.3 (C.6 statement 3): 7 region reads of 2 calls, the verifier 1,
-    GENERATE_REPORT 0, FINAL_CHECK 1."""
+    GENERATE_REPORT 0, FINAL_CHECK 0 (no model call, researcher decision 2026-11-19)."""
     view = GraphView.build(seed(), VOCAB)
 
-    assert view.reserve["start"] == 7 * 2 + 1 + 0 + 1 == 16
+    assert view.reserve["start"] == 7 * 2 + 1 + 0 + 0 == 15
 
 
 def test_seed_records_its_reserve_at_start() -> None:
     """V7-13: the builder writes the reserve at START, a reviewable number in the graph."""
     graph = seed()
 
-    assert graph.budget.reserved_for_guaranteed == reserve_at_start(graph, VOCAB) == 16
+    assert graph.budget.reserved_for_guaranteed == reserve_at_start(graph, VOCAB) == 15
     wrong = validate(
-        with_cap(graph, 30, reserved=15), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER
+        with_cap(graph, 29, reserved=14), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER
     )
     assert failures(wrong) == [
-        ("B5", "reserved_for_guaranteed is 15; the reserve at START is 16 calls")
+        ("B5", "reserved_for_guaranteed is 14; the reserve at START is 15 calls")
     ]
 
 
@@ -262,7 +252,7 @@ class SeedStudy:
         table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, VOCAB)
         self.graph = seed()
         self.state: State = execute(
-            with_cap(self.graph, TEST_CAP, reserved=16),
+            with_cap(self.graph, TEST_CAP, reserved=15),
             SEED_INPUT,
             vocabulary=VOCAB,
             backends=make_backends(
@@ -319,7 +309,7 @@ def test_region_read_whose_retry_raises_traces_both_calls() -> None:
     tracer = StepRecordingTracer()
     table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, VOCAB)
     state = execute(
-        with_cap(seed(), TEST_CAP, reserved=16),
+        with_cap(seed(), TEST_CAP, reserved=15),
         SEED_INPUT,
         vocabulary=VOCAB,
         backends=make_backends(vlm=vlm),
@@ -496,7 +486,7 @@ def test_logged_initial_state_is_the_executors_for_the_seed() -> None:
     """Decision 0013: replay starts from the logged initial state, never a rebuilt one."""
     study = SeedStudy()
     (start,) = [s for s in study.tracer.steps if s.kind is StepKind.STUDY_START]
-    view = GraphView.build(with_cap(study.graph, TEST_CAP, reserved=16), VOCAB)
+    view = GraphView.build(with_cap(study.graph, TEST_CAP, reserved=15), VOCAB)
 
     assert start.initial_state == initial_state(view, SEED_INPUT)
 
@@ -530,7 +520,6 @@ def test_seed_with_the_classifier_table_fails_only_b5_on_the_placeholder_cap() -
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason="the final check still counts one call")
 def test_seed_worst_case_is_29_calls_and_its_reserve_15() -> None:
     """30 and 16 before, less the final check's review."""
     from chestxpg.validation._rules import FINAL_CHECK_CALLS

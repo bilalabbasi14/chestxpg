@@ -140,10 +140,11 @@ def test_statement_1_the_run_records_the_section_order(corpus: RunLog) -> None:
 # 2. FINAL_CHECK makes one call, never regenerates, never replaces the report
 
 
-def test_statement_2_final_check_makes_one_call_and_keeps_the_report(corpus: RunLog) -> None:
+def test_statement_2_final_check_makes_no_call_and_keeps_the_report(corpus: RunLog) -> None:
+    """Its advisory review was removed (researcher decision 2026-11-19)."""
     for study in corpus.studies:
         state = study.final_state
-        assert _calls_at(corpus, study.study_hash, FINAL) == 1, study.study_hash
+        assert _calls_at(corpus, study.study_hash, FINAL) == 0, study.study_hash
         assert state.report is not None and state.report.version == 1
         assert study.report_versions == [state.report]
         assert all(f.code is not FailureCode.FORCED_TEMPLATE for f in state.failures)
@@ -152,14 +153,16 @@ def test_statement_2_final_check_makes_one_call_and_keeps_the_report(corpus: Run
 # 3. the seed's worst case and reserve
 
 
-def test_statement_3_the_seed_s_worst_case_is_30_and_its_reserve_16() -> None:
+def test_statement_3_the_seed_s_worst_case_is_29_and_its_reserve_15() -> None:
+    """30 and 16 under spec v0.7.3 §2.3, less the final check's review."""
+
     def capped(cap: int) -> Any:
         return SEED.model_copy(update={"budget": SEED.budget.model_copy(update={"max_calls": cap})})
 
-    assert validate(capped(30), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER).ok
-    over = validate(capped(29), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
-    assert [f.message for f in over.failed] == ["worst-case path needs 30 calls; cap is 29"]
-    assert SEED.budget.reserved_for_guaranteed == reserve_at_start(SEED, VOCAB) == 16
+    assert validate(capped(29), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER).ok
+    over = validate(capped(28), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
+    assert [f.message for f in over.failed] == ["worst-case path needs 29 calls; cap is 28"]
+    assert SEED.budget.reserved_for_guaranteed == reserve_at_start(SEED, VOCAB) == 15
 
 
 # 4. F2 and F4 fail I4

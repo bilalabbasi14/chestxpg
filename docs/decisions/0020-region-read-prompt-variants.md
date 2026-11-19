@@ -127,3 +127,47 @@ recorded with those counts (§4.5).
   either option the placeholder set is used, as before.
 - **The template-hash change:** a new set with an option on gets new template hashes. V0's
   hashes are unchanged.
+
+## Amendments
+
+### 2026-11-19 — V4: findings tied to the description, and the heart's width (researcher decision)
+**Problem.** V3's descriptions, logged on public images, showed two kinds of over-call:
+- **The answer contradicts the reply's own description:**
+  - the mediastinum was described "without significant widening" and answered enlarged;
+  - fractures were answered where the description listed anatomy only;
+  - consolidation was described as "possible" and answered `present_definite`.
+- **The description is itself the over-call:** the heart was described as enlarged on films
+  whose labels have no cardiomegaly.
+
+**Decision.** `config/templates/region_v4.yaml`, named V4 (`templates-v0.1-region-v4`,
+`status: draft`), is V3 with three lines and nothing else. It has V3's options and repeats its
+fragments, since a set extends one base only.
+- **After "Report a finding only if you can see it in this image."** in Part 1: *Report a
+  finding only if your description names it.* (fragment `described_only`). It concerns the
+  findings list; the yes/no answers are reached by the next line only.
+- **After the assertion values**, which Part 1 and Part 2 both use: *If your description says
+  possible, use present_probable or indeterminate.* (fragment `possible_rule`).
+- **In a read that covers the heart**, after the description line: *In your description, say
+  whether the cardiac silhouette is wider than half the chest width.* (fragment `heart_width`).
+  In a merged read it reads *In your description of the heart, …* (`heart_width_merged`).
+  **[CLIN]**: the criterion and its wording need clinical sign-off.
+  - **How the heart read gets its own text:** an exact template ID wins over a pattern. V4
+    gives `assess_region:heart` its own template.
+  - **Merged reads:** `assess_region:heart+*`, `assess_region:*+heart` and
+    `assess_region:*+heart+*` (one YAML anchor) win over `assess_region:*+*` because a
+    longer pattern wins. No graph merges the heart yet, but B7 accepts any merge.
+  - The strict retries are derived from these, as before.
+- **Unchanged:**
+  - rules G1-G9 hold and the wording passes the B8 linter;
+  - the code still never reads the description;
+  - V0-V3 are unchanged.
+- **The methodology is unchanged:** a public-image result says which variants to carry into
+  PILOT, where the wording is chosen (§9.4).
+
+**Tests:** `tests/integration/test_region_variants.py`:
+- every region read, with its strict retry, is V3's prompt plus these lines and nothing else;
+- the two lines' places;
+- the heart lines in the heart read and in merged reads with the heart, and in no other read;
+- merged reads with the heart render and parse in every variant.
+
+`tests/unit/models/test_templates.py`: the named sets are V0-V4.

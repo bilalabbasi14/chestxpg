@@ -43,7 +43,7 @@ graphs/         graph registry (`_index.json`, one canonical JSON per graph), th
                 manifest (`templates.txt`) and the arm template manifest (`arm_templates.txt`)
 config/         draft classifier label -> concept table; CheXbert's output heads; an example
                 model configuration; the draft prompt template set v0.1, its region-read
-                variants V1-V3 and the smoke-test placeholder templates
+                variants V1-V4 and the smoke-test placeholder templates
 scripts/        seed-graph builder, demo run, data preparation, report exports and scoring,
                 model smoke test, spec checksums
 webapp/         reviewer web app (React, TypeScript, Vite) over the reviewer API
@@ -254,11 +254,14 @@ prints report text only with `--show-output`. By default it uses
 `config/templates/smoke_placeholder.yaml`, **placeholder prompts for smoke tests only**: they
 are refused everywhere else and give no results. `--templates
 config/templates/templates_v0.1.yaml` runs the draft template set instead, whose wording is
-tuned on PILOT and frozen before any experiment (decision 0017). `--template-sets V0,V1,V2,V3`
+tuned on PILOT and frozen before any experiment (decision 0017). `--template-sets V0,V1,V2,V3,V4`
 runs arm D once per region-read variant on the same images and loaded models, then compares
 them (decision 0020: V1 begins the reply with a description, V2 asks for seen findings only,
-lists "absent" first and does not repeat a question's concept as a finding, V3 is both). A
-result on public images says which variants to try on PILOT, not which is better. Its runs use the `SMOKE` split, allowed only in a manifest
+lists "absent" first and does not repeat a question's concept as a finding, V3 is both, V4 is
+V3 with a finding tied to the description, "possible" tied to present_probable or
+indeterminate, and the heart read asked whether the cardiac silhouette is wider than half the
+chest width). A result on public images says which variants to try on PILOT, not which is
+better. Its runs use the `SMOKE` split, allowed only in a manifest
 marked `smoke_test: true`: the measures (`python -m chestxpg.tracing summarize`) and the report
 export (`export_reports.py`) refuse them unless given `--allow-smoke`, and the reviewer app
 lists them without measures. Real-model tests: `uv run pytest --gpu
@@ -406,4 +409,4 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
 | [0017](docs/decisions/0017-prompt-template-library.md) | Prompt template library v0.1 (draft): the template-set format, the placeholder mapping, the disagreements settled |
 | [0018](docs/decisions/0018-p0-runner-and-run-environment.md) | The P0 runner (`run_pilot.py`, its determinism check) and the run environment in the manifest |
 | [0019](docs/decisions/0019-classifier-second-read-and-run-diagnostics.md) | The TorchXRayVision second-read classifier and its label table, SECOND_READ target concepts, run diagnostics (`diagnose_run.py`) |
-| [0020](docs/decisions/0020-region-read-prompt-variants.md) | Region-read prompt variants V1-V3 (`extends` and `options` in a template set), the smoke script's `--template-sets` comparison and read outcomes |
+| [0020](docs/decisions/0020-region-read-prompt-variants.md) | Region-read prompt variants V1-V4 (`extends` and `options` in a template set), the smoke script's `--template-sets` comparison and read outcomes |

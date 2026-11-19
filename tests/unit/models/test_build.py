@@ -60,53 +60,41 @@ def test_a_model_serving_every_role_is_loaded_once(tmp_path: Path, images: Image
 
 
 def test_roles_on_another_model_share_its_one_engine(tmp_path: Path, images: ImageStore) -> None:
-    backends, loaded = _build(_config(final_check="text", verifier="text"), tmp_path, images)
+    backends, loaded = _build(_config(controller="text", verifier="text"), tmp_path, images)
 
     assert [m.model_id for m in loaded] == [
         "Qwen/Qwen2.5-VL-7B-Instruct",
         "Qwen/Qwen2.5-7B-Instruct",
     ]
-    assert backends.engine_for(TextRole.FINAL_CHECK) is backends.engine_for(TextRole.VERIFIER)
+    assert backends.engine_for(TextRole.CONTROLLER) is backends.engine_for(TextRole.VERIFIER)
     assert backends.engine_for(TextRole.GUIDANCE) is backends.vlm.engine
 
 
-def test_the_verifier_and_final_check_can_use_different_models(
-    tmp_path: Path, images: ImageStore
-) -> None:
-    """The text-LLM protocol serves two roles, the reviews (no writer: spec v0.7.3 W-1);
-    each request is sent to its role's model."""
+def test_the_verifier_s_review_goes_to_its_role_s_model(tmp_path: Path, images: ImageStore) -> None:
+    """The text-LLM protocol serves one role, the verifier's review (no writer: spec v0.7.3
+    W-1; no final-check model: researcher decision 2026-11-19)."""
     from chestxpg.backends.types import DecodingParams, TextLLMRequest
-    from chestxpg.state import Report
 
-    backends, _ = _build(_config(final_check="text"), tmp_path, images)
+    backends, _ = _build(_config(verifier="text"), tmp_path, images)
     verifier = TextLLMRequest(
         call_id="v", role=TextLLMRole.VERIFIER, template_id="verifier:V1",
         decoding=DecodingParams(temperature=0),
     )  # fmt: skip
-    report = Report(text="No big heart.", version=1)
-    review = verifier.model_copy(
-        update={
-            "role": TextLLMRole.FINAL_CHECK,
-            "template_id": "final_check:F1",
-            "report": report,
-        }
-    )
 
-    assert backends.text_llm.generate(review).meta.model_id == "Qwen/Qwen2.5-7B-Instruct"
-    assert backends.text_llm.generate(verifier).meta.model_id == "Qwen/Qwen2.5-VL-7B-Instruct"
-    assert set(TextLLMRole) == {TextLLMRole.VERIFIER, TextLLMRole.FINAL_CHECK}
+    assert backends.text_llm.generate(verifier).meta.model_id == "Qwen/Qwen2.5-7B-Instruct"
+    assert set(TextLLMRole) == {TextLLMRole.VERIFIER}
 
 
 def test_the_manifest_config_records_each_role_the_templates_and_the_classifier(
     tmp_path: Path, images: ImageStore
 ) -> None:
-    backends, _ = _build(_config(final_check="text"), tmp_path, images)
+    backends, _ = _build(_config(verifier="text"), tmp_path, images)
 
     config = backends.manifest_config()
 
     assert set(config["models"]) == {"vlm", *(r.value for r in TextRole)}
-    assert config["models"]["final_check"]["model_id"] == "Qwen/Qwen2.5-7B-Instruct"
-    assert "report_writer" not in config["models"]
+    assert config["models"]["verifier"]["model_id"] == "Qwen/Qwen2.5-7B-Instruct"
+    assert "report_writer" not in config["models"] and "final_check" not in config["models"]
     assert config["models"]["vlm"]["implementation"] == "fake engine"
     # the image processor that ran, class and settings (decision 0017 amendment
     # 2026-11-13); the text roles take no image
@@ -128,7 +116,7 @@ def test_the_manifest_config_records_the_environment_and_each_model_s_placement(
 ) -> None:
     """Decision 0018: GPUs, driver and CUDA, package versions; per role its dtype (already
     recorded) and its device map."""
-    backends, _ = _build(_config(final_check="text"), tmp_path, images, gpu=True)
+    backends, _ = _build(_config(verifier="text"), tmp_path, images, gpu=True)
 
     config = backends.manifest_config()
 
@@ -152,7 +140,7 @@ def test_the_placeholder_classifier_gives_no_probabilities(
 
 
 def test_peak_gpu_memory_is_the_largest_engine_s(tmp_path: Path, images: ImageStore) -> None:
-    on_gpu, _ = _build(_config(final_check="text"), tmp_path, images, gpu=True)
+    on_gpu, _ = _build(_config(verifier="text"), tmp_path, images, gpu=True)
     on_cpu, _ = _build(_config(), tmp_path, images)
 
     assert on_gpu.peak_gpu_memory_bytes() == 2**30

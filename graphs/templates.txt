@@ -11,12 +11,11 @@ guidance_v1
 controller_v1
 second_read_v1
 
-# Verifier variants (verifier:<code>) and the final check's single variant (spec v0.7.3
-# §2.5 retires final_check:F2 and final_check:F4)
+# Verifier variants (verifier:<code>). The final check has no template: it makes no model
+# call (researcher decision 2026-11-19; spec v0.7.3 §2.5 had already retired F2 and F4)
 verifier:V1
 verifier:V2
 verifier:V3
-final_check:F1
 
 # ASSESS_REGION, single regions on the full image (assess_region:<region>)
 assess_region:airway_mediastinum

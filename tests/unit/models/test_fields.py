@@ -32,7 +32,7 @@ from chestxpg.models.fields import (
     vlm_fields,
 )
 from chestxpg.models.parsing import controller_schema
-from chestxpg.state import PathStep, Report, ReportSentence, SentenceKind, Support, SupportSource
+from chestxpg.state import PathStep, Support, SupportSource
 from chestxpg.vocab import Vocabulary, load_vocabulary
 from tests.conftest import FIXTURES_DIR
 from tests.fakes.engines import template_set_file
@@ -372,38 +372,6 @@ def test_the_verifier_sees_one_line_per_entry(vocab: Vocabulary, templates: Temp
         },
     ]
     assert aliases.mapping == {"e1": eid(5), "e2": eid(4)}  # in the order the rows show them
-
-
-def test_the_final_check_sees_numbered_sentences_only(
-    vocab: Vocabulary, templates: TemplateSet
-) -> None:
-    report = Report(
-        text="A. B.",
-        version=1,
-        sentences=[
-            ReportSentence(text="A.", entry_ids=["e1"], kind=SentenceKind.FINDING),
-            ReportSentence(text="B.", entry_ids=["e2"], kind=SentenceKind.NEGATIVE),
-        ],
-    )
-    request = TextLLMRequest(
-        call_id="f",
-        role=TextLLMRole.FINAL_CHECK,
-        template_id="final_check:F1",
-        report=report,
-        decoding=ZERO,
-    )
-
-    fields = text_fields(request, vocab, templates)
-
-    assert fields["numbered_sentences"] == "1) A.\n2) B."
-    # no writer fields: the report is rendered in code (spec v0.7.3 W-1)
-    assert set(fields) == {
-        "evidence_table",
-        "numbered_sentences",
-        "output_schema",
-    }
-    with pytest.raises(TemplateError, match="output_schema"):
-        fields["output_schema"]  # the request gives none
 
 
 # ---------------------------------------------------------------------------

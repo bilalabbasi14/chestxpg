@@ -90,7 +90,6 @@ fragments:
   no_transitions: "(none)"
   no_advice: "(no advice)"
   proceed_action: "proceed: continue to the next step without an optional check"
-  numbered_sentence: "{number}. {text}"
 
 tools:
   # SECOND_READ is the classifier, not a prompted model: no prompt text (template design
@@ -306,25 +305,6 @@ templates:
       Reply with JSON matching this schema:
       {output_schema}
       Use an empty flags list if there are none.
-
-  # the advisory contradiction review of the final check's single variant, F1 (template
-  # design §9; spec v0.7.3 §2.5 retires F2 and F4). GENERATE_REPORT has no template: the
-  # report is rendered in code (W-1)
-  final_check:F1:
-    system: |-
-      You check a chest radiograph Findings section for statements that contradict
-      each other. You do not see the image. Reply with JSON only.
-    user: |-
-      Report sentences:
-      {numbered_sentences}
-
-      Do any sentences contradict each other (for example, a finding stated as
-      present in one sentence and absent in another, or stated on one side and as
-      bilateral)? Do not judge whether the report is correct.
-
-      Reply with JSON matching this schema, with the numbers of the contradicting
-      sentences in sentence_indices and a one-sentence reason, or an empty reason:
-      {output_schema}
 
   # arm A, the single pass: free-text findings from the full image (template design §11)
   arm_a_findings_v1:

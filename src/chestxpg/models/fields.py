@@ -46,7 +46,6 @@ HOP_HEADING = "hop_heading"
 NO_TRANSITIONS = "no_transitions"
 NO_ADVICE = "no_advice"
 PROCEED_ACTION = "proceed_action"
-NUMBERED_SENTENCE = "numbered_sentence"
 # Part 2 of a region read, left out when the read asks no yes/no question
 YES_NO_PART = "yes_no_part"
 YES_NO_PART_MERGED = "yes_no_part_merged"
@@ -308,7 +307,8 @@ def free_text_fields(request: VLMFreeTextRequest) -> Fields:
 
 
 # ---------------------------------------------------------------------------
-# the text LLM: the verifier's and the final check's reviews (no writer: spec v0.7.3 W-1)
+# the text LLM: the verifier's review (no writer: spec v0.7.3 W-1; the final check makes no
+# model call: researcher decision 2026-11-19)
 # ---------------------------------------------------------------------------
 
 
@@ -337,14 +337,6 @@ def text_fields(
             lines.append(json.dumps(row, ensure_ascii=False))
         return "\n".join(lines)
 
-    def numbered_sentences() -> str:
-        if request.report is None:
-            raise _unavailable("numbered_sentences", "the request carries no report")
-        return "\n".join(
-            templates.fragment(NUMBERED_SENTENCE, {"number": str(n), "text": s.text})
-            for n, s in enumerate(request.report.sentences, start=1)
-        )
-
     def output_schema() -> str:
         if request.output_schema is None:
             raise _unavailable("output_schema", "the request carries no schema")
@@ -353,7 +345,6 @@ def text_fields(
     return Fields(
         {
             "evidence_table": evidence_table,
-            "numbered_sentences": numbered_sentences,
             "output_schema": output_schema,
         }
     )

@@ -721,8 +721,8 @@ def test_no_call_is_made_for_the_report(study: SeedStudy) -> None:
 
 
 def test_verifier_variants_share_one_text(study: SeedStudy, templates: TemplateSet) -> None:
-    """G7: V1-V3 differ in code rules only. The final check has one variant left, F1
-    (spec v0.7.3 §2.5: G7 is moot for it)."""
+    """G7: V1-V3 differ in code rules only. The final check has no template: it makes no
+    model call (researcher decision 2026-11-19)."""
     rendered = set()
     for code in ("V1", "V2", "V3"):
         request = TextLLMRequest(
@@ -738,7 +738,6 @@ def test_verifier_variants_share_one_text(study: SeedStudy, templates: TemplateS
         assert templates.template(request.template_id).key == "verifier:*"
 
     assert len(rendered) == 1
-    assert templates.template("final_check:F1").key == "final_check:F1"
 
 
 def test_arm_a_s_single_pass_is_the_design_s_free_text_prompt(templates: TemplateSet) -> None:
@@ -930,7 +929,6 @@ def test_a_reply_without_the_yes_no_list_fails_where_questions_are_asked(
     assert list(read.calls) == ["assess_region:pleura", "assess_region:pleura:strict"]
 
 
-@pytest.mark.xfail(strict=True, reason="the final check still has its review template")
 def test_the_final_check_review_template_is_gone() -> None:
     """FINAL_CHECK makes no model call (researcher decision 2026-11-19): no template set or
     manifest has its review, nor the fragment only it used."""

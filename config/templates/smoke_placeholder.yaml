@@ -25,7 +25,6 @@ fragments:
   no_transitions: "none"
   no_advice: "none"
   proceed_action: "proceed"
-  numbered_sentence: "{number}. {text}"
   yes_no_part: "Answer each of: {yes_no_questions}."
   yes_no_part_merged: "Answer each of: {yes_no_questions}."
 
@@ -68,10 +67,6 @@ templates:
   "verifier:*": >-
     [SMOKE TEST PLACEHOLDER] Review these evidence entries for inconsistencies:
     {evidence_table}. Reply with one JSON object: {output_schema}
-
-  final_check:F1: >-
-    [SMOKE TEST PLACEHOLDER] Do these sentences contradict each other? {numbered_sentences}.
-    Reply with one JSON object: {output_schema}
 
   arm_a_findings_v1: >-
     [SMOKE TEST PLACEHOLDER] Write the FINDINGS section of a radiology report for this

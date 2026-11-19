@@ -128,24 +128,14 @@ def test_every_text_role_may_use_the_vlm_s_language_model() -> None:
 
 def test_roles_may_use_a_separate_text_model() -> None:
     text = vlm(family="causal-lm", model_id="Qwen/Qwen2.5-7B-Instruct")
-    roles = ROLES | {"final_check": "text", "controller": "text"}
+    roles = ROLES | {"verifier": "text", "controller": "text"}
 
     config = BackendsConfig.from_mapping(
         {"vlm": vlm(), "text_models": {"text": text}, "roles": roles}
     )
 
-    assert config.model_for(TextRole.FINAL_CHECK).model_id == "Qwen/Qwen2.5-7B-Instruct"
+    assert config.model_for(TextRole.VERIFIER).model_id == "Qwen/Qwen2.5-7B-Instruct"
     assert config.model_for(TextRole.GUIDANCE) is config.vlm
-
-
-def test_the_text_roles_have_no_report_writer() -> None:
-    """Spec v0.7.3 W-1: GENERATE_REPORT renders in code, so no model writes the report."""
-    assert {role.value for role in TextRole} == {
-        "guidance",
-        "controller",
-        "verifier",
-        "final_check",
-    }
 
 
 def test_a_config_that_still_names_the_report_writer_says_why_it_is_refused() -> None:
@@ -195,10 +185,7 @@ def test_a_missing_config_file_is_named_without_its_path(tmp_path: Path) -> None
 
 # -- no final-check role (researcher decision 2026-11-19) -------------------------------------
 
-NO_ROLE = "the final check still has a text role"
 
-
-@pytest.mark.xfail(strict=True, reason=NO_ROLE)
 def test_the_text_roles_are_guidance_controller_and_verifier() -> None:
     from chestxpg.backends.types import TextLLMRequest, TextLLMRole
 
@@ -207,7 +194,6 @@ def test_the_text_roles_are_guidance_controller_and_verifier() -> None:
     assert "report" not in TextLLMRequest.model_fields
 
 
-@pytest.mark.xfail(strict=True, reason=NO_ROLE)
 def test_a_config_that_still_names_the_final_check_says_why_it_is_refused() -> None:
     roles = {"guidance": "vlm", "controller": "vlm", "verifier": "vlm", "final_check": "vlm"}
 

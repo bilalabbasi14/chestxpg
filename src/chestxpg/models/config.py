@@ -26,8 +26,15 @@ from chestxpg.models.errors import ModelConfigError
 REVISION_PATTERN = r"^[0-9a-f]{40}$"
 DEVICE_PATTERN = r"^(auto|cpu|cuda(:[0-9]+)?)$"
 VLM_ROLE_MODEL = "vlm"  # a role served by the VLM's language model in text mode
-# The role spec v0.7.3 W-1 retired, named in the error for a configuration that still has it.
+# Retired roles, each named in the error for a configuration that still has it: the writer
+# (spec v0.7.3 W-1) and the final check, which makes no model call (researcher decision
+# 2026-11-19).
 RETIRED_WRITER_ROLE = "report_writer"
+RETIRED_FINAL_CHECK_ROLE = "final_check"
+RETIRED_ROLES = {
+    RETIRED_WRITER_ROLE: "the report is rendered in code, with no model (spec v0.7.3 W-1)",
+    RETIRED_FINAL_CHECK_ROLE: "FINAL_CHECK makes no model call: its checks are code",
+}
 
 
 class ModelFamily(StrEnum):
@@ -50,12 +57,12 @@ IMAGE_PROCESSORS = {
 
 class TextRole(StrEnum):
     """The text-model roles (spec §2); the refiner comes with evolution (M7). No model
-    writes the report: it is rendered in code (spec v0.7.3 W-1)."""
+    writes the report: it is rendered in code (spec v0.7.3 W-1); nor checks it: FINAL_CHECK
+    makes no model call (researcher decision 2026-11-19)."""
 
     GUIDANCE = "guidance"
     CONTROLLER = "controller"
     VERIFIER = "verifier"
-    FINAL_CHECK = "final_check"
 
 
 class ModelConfig(BaseModel):
@@ -171,11 +178,9 @@ class BackendsConfig(BaseModel):
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any]) -> "BackendsConfig":
         roles = data.get("roles")
-        if isinstance(roles, Mapping) and RETIRED_WRITER_ROLE in roles:
-            raise ModelConfigError(
-                f"roles: {RETIRED_WRITER_ROLE} is not a role any more: the report is rendered "
-                "in code, with no model (spec v0.7.3 W-1); remove it"
-            )
+        for retired, why in RETIRED_ROLES.items():
+            if isinstance(roles, Mapping) and retired in roles:
+                raise ModelConfigError(f"roles: {retired} is not a role any more: {why}; remove it")
         try:
             config = cls.model_validate(dict(data))
         except ValidationError as error:

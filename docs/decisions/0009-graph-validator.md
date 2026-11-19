@@ -559,3 +559,12 @@ With vocabulary v0.2 (spec v0.7 §4.5, V7-9) the B8 blockable-term table holds 1
   `tests/fixtures/graphs/classifier_table.yaml`.
 
 **Tests:** `tests/unit/validation/test_second_read.py`, `test_fixtures.py`.
+
+### 2026-11-19 — FINAL_CHECK costs no call in B5 (researcher decision)
+`FINAL_CHECK_CALLS` is `{"F1": 0}`: the final check makes no model call. The seed's worst case
+falls from 30 to 29 calls and its reserve at START from 16 to 15. The backbone fixture's worst
+case falls from 19 to 18 and its reserve from 10 to 9. Every fixture's reserve is rebuilt, and
+`B5_cap_too_low` now sets the cap 17.
+
+**Tests:** `tests/unit/validation/test_validator.py`, `test_fixtures.py`,
+`tests/unit/executor/test_budget_failures.py`, `test_loop.py`.

@@ -416,3 +416,13 @@ code (decision 0010 amendment 2026-11-13).
 
 **Tests:** `tests/integration/test_template_library.py`, `tests/unit/models/test_templates.py`,
 `test_fields.py`, `tests/unit/validation/test_templates.py`.
+
+### 2026-11-19 — The final check's template retired (researcher decision)
+FINAL_CHECK makes no model call. Removed:
+- `final_check:F1`, from both template sets and from the template manifest;
+- the `numbered_sentence` fragment and the `numbered_sentences` field, which only it used.
+
+The template sets' hashes change. The PILOT watch item "contradiction flags", 5 unresolved
+in the smoke test, came from this review and no longer applies.
+
+**Tests:** `tests/integration/test_template_library.py`, `tests/unit/validation/test_templates.py`.

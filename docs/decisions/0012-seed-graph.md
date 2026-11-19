@@ -244,3 +244,11 @@ same ID, so its file hash changed. It still fails only the B5 placeholder cap (w
   thresholds stay placeholders, `DRAFT(spec§20#39)`, chosen on PILOT before M3.
 
 **Tests:** `tests/integration/test_seed_graph.py`, `tests/unit/executor/runners/test_classifier_table.py`.
+
+### 2026-11-19 — Worst case 29, reserve 15 (researcher decision)
+FINAL_CHECK makes no model call, so the seed's worst case is 29 calls and its recorded reserve
+at START 15: 7 region reads of 2 calls, the verifier 1, GENERATE_REPORT 0, FINAL_CHECK 0. The
+seed is rebuilt with that reserve; its hash is now `309b2f80…`. The demo and smoke caps are
+29.
+
+**Tests:** `tests/integration/test_seed_graph.py`, `test_code_report.py`.

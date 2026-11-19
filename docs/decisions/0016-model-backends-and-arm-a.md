@@ -325,3 +325,13 @@ frontend types and the web app fixtures are regenerated.
 
 **Tests:** `tests/unit/models/test_classifier.py`, `test_build.py`,
 `tests/integration/test_real_models.py` (marked `gpu`).
+
+### 2026-11-19 — No final-check role (researcher decision)
+- **The roles:** `TextRole` and `TextLLMRole` lose `final_check`. The text-model roles are
+  guidance, controller and verifier, and the text LLM serves the verifier only.
+  - A configuration that still names `final_check` is refused, and the message says why, as
+    for `report_writer`.
+  - `config/models.example.yaml` no longer lists it.
+- **The request:** `TextLLMRequest.report` is removed; only the final check used it.
+
+**Tests:** `tests/unit/models/test_config.py`, `test_build.py`, `test_fields.py`.

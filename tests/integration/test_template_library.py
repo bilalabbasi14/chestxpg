@@ -928,3 +928,20 @@ def test_a_reply_without_the_yes_no_list_fails_where_questions_are_asked(
 
     assert read.ran.outcome is Outcome.PARSE_FAIL
     assert list(read.calls) == ["assess_region:pleura", "assess_region:pleura:strict"]
+
+
+@pytest.mark.xfail(strict=True, reason="the final check still has its review template")
+def test_the_final_check_review_template_is_gone() -> None:
+    """FINAL_CHECK makes no model call (researcher decision 2026-11-19): no template set or
+    manifest has its review, nor the fragment only it used."""
+    import yaml
+
+    from tests.conftest import REPO_ROOT
+
+    assert "final_check:F1" not in GRAPH_IDS
+    for name in ("templates_v0.1.yaml", "smoke_placeholder.yaml"):
+        data = yaml.safe_load(
+            (REPO_ROOT / "config" / "templates" / name).read_text(encoding="utf-8")
+        )
+        assert "final_check:F1" not in data["templates"], name
+        assert "numbered_sentence" not in data["fragments"], name

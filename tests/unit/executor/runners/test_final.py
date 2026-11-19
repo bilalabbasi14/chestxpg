@@ -453,3 +453,33 @@ def test_one_device_sentence_citing_both_sides_passes_every_code_check() -> None
     assert failing == []
     assert checked.report is not None
     assert checked.report.final_check.traceability and checked.report.final_check.laterality
+
+
+# ---------------------------------------------------------------------------
+# FINAL_CHECK makes no model call (researcher decision 2026-11-19)
+# ---------------------------------------------------------------------------
+
+NO_REVIEW = "the final check still has its LLM review"
+
+
+@pytest.mark.xfail(strict=True, reason=NO_REVIEW)
+def test_the_final_check_makes_no_model_call(vocab: Vocabulary, graph: Graph) -> None:
+    state = _normal()
+    state = _with_report(state, *plan_report(state, vocab))
+    llm = ScriptedTextLLM()
+    node = FinalCheckNode(id="final", type=NodeType.FINAL_CHECK, variant="F1_full")
+    ran = run_node(vocab, graph, node, state, make_backends(text_llm=llm))
+
+    assert ran.ctx.calls == [] and llm.requests == []
+    assert ran.failures == []
+    assert _fields(ran.state.report.final_check) == (True, True, True, True, True)  # type: ignore[union-attr]
+
+
+@pytest.mark.xfail(strict=True, reason=NO_REVIEW)
+def test_contradiction_is_the_code_rules_alone() -> None:
+    """No verdict from a review can be passed to the checks any more."""
+    import inspect
+
+    from chestxpg.executor.runners._final import check_report
+
+    assert "flagged" not in inspect.signature(check_report).parameters

@@ -65,7 +65,7 @@ class Setup:
     def factory(
         self, config: Any, templates: Any, images: Any, vocabulary: Any
     ) -> ScriptedSmokeBackends:
-        self.given = {"templates": templates, "vocabulary": vocabulary}
+        self.given = {"config": config, "templates": templates, "vocabulary": vocabulary}
         self.built += 1
         return ScriptedSmokeBackends(VOCAB, unparsable=self.unparsable, templates=templates)
 
@@ -384,3 +384,77 @@ def test_an_unknown_set_or_both_options_are_refused(
     assert setup.main(setup.args(out, *extra)) == 2
     assert message in capsys.readouterr().err
     assert setup.built == 0 and not out.exists()
+
+
+# ---------------------------------------------------------------------------
+# the VLM per run (decision 0020 amendment 2026-11-20)
+# ---------------------------------------------------------------------------
+
+MEDGEMMA = {
+    "family": "medgemma",
+    "model_id": "google/medgemma-4b-it",
+    "revision": "e" * 40,
+    "dtype": "float32",
+    "device": "auto",
+}
+
+
+def _vlm_file(setup: Setup, data: Any, name: str = "vlm.yaml") -> Path:
+    path = setup.tmp / name
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    return path
+
+
+def test_a_vlm_file_replaces_only_the_configuration_s_vlm(setup: Setup) -> None:
+    from chestxpg.models import BackendsConfig, ModelFamily
+
+    vlm = _vlm_file(setup, {"vlm": MEDGEMMA})
+
+    assert setup.main(setup.args(setup.tmp / "out", "--vlm", str(vlm))) == 0
+
+    given, configured = setup.given["config"], BackendsConfig.from_file(setup.config)
+    assert given.vlm.family is ModelFamily.MEDGEMMA
+    assert (given.vlm.model_id, given.vlm.dtype) == ("google/medgemma-4b-it", "float32")
+    assert given.roles == configured.roles and given.classifier == configured.classifier
+    assert given.text_models == configured.text_models
+
+
+def test_the_template_sets_run_with_the_vlm_a_file_chooses(setup: Setup) -> None:
+    out = setup.tmp / "out"
+    vlm = _vlm_file(setup, {"vlm": MEDGEMMA})
+
+    assert setup.main(setup.args(out, "--vlm", str(vlm), "--template-sets", "V3,V4")) == 0
+
+    assert setup.built == 1  # one model for both sets
+    assert setup.given["config"].vlm.model_id == "google/medgemma-4b-it"
+    assert [p.name.split("-")[2] for p in _runs(out, "D")] == ["V3", "V4"]
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        ({"vlm": MEDGEMMA, "roles": {"verifier": "vlm"}}, "--vlm"),
+        ([MEDGEMMA], "--vlm"),
+        ({"vlm": {**MEDGEMMA, "family": "causal-lm"}}, "not a vision model"),
+        ({"vlm": {**MEDGEMMA, "revision": "main"}}, "revision"),
+    ],
+)
+def test_a_vlm_file_that_is_not_one_vision_model_is_refused(
+    setup: Setup, capsys: pytest.CaptureFixture[str], data: Any, message: str
+) -> None:
+    out = setup.tmp / "out"
+    vlm = _vlm_file(setup, data)
+
+    assert setup.main(setup.args(out, "--vlm", str(vlm))) == 2
+    assert message in capsys.readouterr().err
+    assert setup.built == 0 and not out.exists()
+
+
+def test_a_vlm_file_that_cannot_be_read_is_refused(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = setup.tmp / "out"
+
+    assert setup.main(setup.args(out, "--vlm", str(setup.tmp / "missing.yaml"))) == 2
+    assert "--vlm" in capsys.readouterr().err
+    assert setup.built == 0

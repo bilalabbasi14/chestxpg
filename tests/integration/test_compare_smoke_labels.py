@@ -67,7 +67,7 @@ class Kaggle:
             ]
         )
         self.runs = tmp / "smoke-runs"
-        self._smoke_runs()
+        self.smoke(self.runs)
 
     def write_labels(self, rows: list[list[str]], header: list[str] = NIH_COLUMNS) -> None:
         with self.labels.open("w", newline="", encoding="utf-8") as f:
@@ -75,10 +75,15 @@ class Kaggle:
             writer.writerow(header)
             writer.writerows(rows)
 
-    def _smoke_runs(self) -> None:
+    def smoke(self, out: Path, *extra: str, stamp: str | None = None) -> None:
+        """The smoke script on scripted backends; `stamp` fixes its runs' time stamp."""
         smoke = _load("smoke_test_models")
         smoke.REPO_ROOT = self.tmp / "repo"
-        smoke.BACKEND_FACTORY = lambda *_: ScriptedSmokeBackends(VOCAB)
+        smoke.BACKEND_FACTORY = lambda _, templates, *__: ScriptedSmokeBackends(
+            VOCAB, templates=templates
+        )
+        if stamp is not None:
+            smoke._stamp = lambda: stamp
         config = self.tmp / "models.yaml"
         vlm = {"family": "qwen2.5-vl", "model_id": "Qwen/Qwen2.5-VL-7B-Instruct"}
         roles = {role.value: "vlm" for role in TextRole}
@@ -86,8 +91,8 @@ class Kaggle:
             yaml.safe_dump({"vlm": {**vlm, "revision": "f" * 40}, "roles": roles}),
             encoding="utf-8",
         )
-        args = ["--images", str(self.images), "--config", str(config), "--out", str(self.runs)]
-        assert smoke.main(args) == 0
+        args = ["--images", str(self.images), "--config", str(config), "--out", str(out)]
+        assert smoke.main([*args, *extra]) == 0
 
     def args(self, *extra: str) -> list[str]:
         return [
@@ -135,9 +140,82 @@ def test_the_counts_map_nih_labels_to_concepts_and_say_so(
     assert "SANITY CHECK ONLY" in text and "not an evaluation" in text
     assert "Effusion -> PLEURAL_EFFUSION" in text
     counts = {line.split()[0]: line.split()[1:] for line in text.splitlines() if line}
-    assert counts["PLEURAL_EFFUSION"] == ["1", "0", "0", "0"]  # NIH, D reads, D report, A
-    assert counts["CARDIOMEGALY"] == ["1", "0", "0", "0"]
+    # NIH, then D reads, D report and A text: on NIH-labelled images / on the others
+    assert counts["PLEURAL_EFFUSION"] == ["1", "0/0", "0/0", "0/0"]
+    assert counts["CARDIOMEGALY"] == ["1", "0/0", "0/0", "0/0"]
+    assert counts["ENLARGED_CARDIOMEDIASTINUM"] == ["-", "0", "0", "0"]  # no NIH label
     assert str(kaggle.tmp) not in text  # run and file names only, never paths
+
+
+def test_calls_are_counted_on_labelled_images_and_on_the_others(script: Any) -> None:
+    """A labelled concept's cells are the images called that NIH labels with it, then those
+    it does not; a concept without an NIH label counts the images called."""
+    nih = {"a": ["Cardiomegaly"], "b": ["No Finding"], "c": ["Effusion"]}
+    found = {
+        "a": ({"CARDIOMEGALY"}, {"CARDIOMEGALY"}, set()),
+        "b": ({"CARDIOMEGALY", "ENLARGED_CARDIOMEDIASTINUM"}, {"CARDIOMEGALY"}, set()),
+        "c": (set(), set(), {"PLEURAL_EFFUSION"}),
+    }
+
+    rows = {row[0]: row[1:] for row in script.count_rows(VOCAB, ["a", "b", "c"], nih, found)}
+
+    assert rows["concept"] == ["NIH", "D reads", "D report", "A text"]
+    assert rows["CARDIOMEGALY"] == ["1", "1/1", "1/1", "0/0"]
+    assert rows["PLEURAL_EFFUSION"] == ["1", "0/0", "0/0", "1/0"]
+    assert rows["ENLARGED_CARDIOMEDIASTINUM"] == ["-", "1", "0", "0"]
+
+
+def test_the_header_names_the_runs_and_the_vlm(
+    script: Any, kaggle: Kaggle, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert script.main(kaggle.args()) == 0
+
+    text = capsys.readouterr().out
+    assert "vlm: fake-model" in text  # the scripted backends' model, from arm D's manifest
+    assert "on NIH-labelled images / on the others" in text
+
+
+# ---------------------------------------------------------------------------
+# which runs (decision 0020 amendment 2026-11-20)
+# ---------------------------------------------------------------------------
+
+
+def _arm_d_run(text: str) -> str:
+    line = next(line for line in text.splitlines() if line.startswith("arm D run: "))
+    return line.removeprefix("arm D run: ").split(";")[0]
+
+
+def test_a_set_chooses_that_template_set_s_run(
+    script: Any, kaggle: Kaggle, capsys: pytest.CaptureFixture[str]
+) -> None:
+    kaggle.smoke(kaggle.runs, "--template-sets", "V3,V4", "--arms", "D")
+    capsys.readouterr()
+
+    for name in ("V3", "V4"):
+        assert script.main(kaggle.args("--set", name)) == 0
+        assert _arm_d_run(capsys.readouterr().out).startswith(f"smoke-D-{name}-")
+
+
+def test_the_latest_run_is_the_newest_not_the_last_by_name(
+    script: Any, kaggle: Kaggle, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A named set's run sorts after an unnamed one by name ("V" after a digit)."""
+    runs = kaggle.tmp / "other-runs"
+    kaggle.smoke(runs, "--template-sets", "V4", "--arms", "D", stamp="20000101T000000Z")
+    kaggle.smoke(runs, "--arms", "D", stamp="20300101T000000Z")
+    capsys.readouterr()
+    args = kaggle.args()
+    args[args.index("--runs") + 1] = str(runs)
+
+    assert script.main(args) == 0
+    assert _arm_d_run(capsys.readouterr().out) == "smoke-D-20300101T000000Z"
+
+
+def test_a_set_without_a_run_is_refused(
+    script: Any, kaggle: Kaggle, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert script.main(kaggle.args("--set", "V9")) == 2
+    assert "smoke-D-V9-" in capsys.readouterr().err
 
 
 def test_every_mapped_concept_is_in_the_vocabulary(script: Any) -> None:

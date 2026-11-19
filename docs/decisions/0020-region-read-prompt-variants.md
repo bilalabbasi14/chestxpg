@@ -171,3 +171,34 @@ fragments, since a set extends one base only.
 - merged reads with the heart render and parse in every variant.
 
 `tests/unit/models/test_templates.py`: the named sets are V0-V4.
+
+### 2026-11-20 — The VLM per run, and the label check per model and set (researcher decision)
+**Problem.** MedGemma-4B should run the same template sets as Qwen2.5-VL, and the NIH label
+check should be read per model and per set. Two things stood in the way:
+- **The VLM:** the smoke script took it from the models configuration alone, so another VLM
+  meant a second copy of the whole configuration.
+- **The run the check reads:** `compare_smoke_labels.py` took "the latest" arm D run as the
+  last by name. A named set's run (`smoke-D-V4-…`) sorts after an unnamed one
+  (`smoke-D-2026…`) whatever their times, and there was no way to choose a set.
+
+**Decision:**
+- **`--vlm <file>`** (smoke script): a YAML file with a `vlm` section and nothing else, in
+  the configuration's format. It replaces the configuration's `vlm`; the roles, text models and
+  classifier are kept. The result is validated like any configuration, so a text model or a
+  revision that is not a commit is refused before any model loads. The manifest records the
+  VLM, as before. Each VLM gets its own `--out` folder, so run names do not change.
+- **`compare_smoke_labels.py`:**
+  - **Which runs:** the newest run is found by the time stamp that ends its name, then by
+    name. `--set <name>` takes the newest arm D run of that set (`smoke-D-<name>-*`); a set
+    without a run is refused.
+  - **The header** names the VLM that arm D's manifest records.
+  - **The counts** split each arm's count for a concept with an NIH label as "on
+    NIH-labelled images / on the others", so a set with as many labelled images as unlabelled
+    ones shows hits and over-calls apart. A concept without an NIH label keeps its total.
+  - **Still a sanity check** on public images, not an evaluation.
+
+**Tests:**
+- `tests/integration/test_smoke_models.py`: the VLM replaced and the rest kept; the sets run
+  with it; files that are not one vision model refused.
+- `tests/integration/test_compare_smoke_labels.py`: `--set`; the newest run by time, not by
+  name; a set without a run refused; the split counts; the VLM in the header.

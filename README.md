@@ -261,7 +261,10 @@ lists "absent" first and does not repeat a question's concept as a finding, V3 i
 V3 with a finding tied to the description, "possible" tied to present_probable or
 indeterminate, and the heart read asked whether the cardiac silhouette is wider than half the
 chest width). A result on public images says which variants to try on PILOT, not which is
-better. Its runs use the `SMOKE` split, allowed only in a manifest
+better. `--vlm <file>` swaps the configuration's `vlm` section for the file's (MedGemma-4B, say)
+and keeps its roles, so another VLM runs the same sets; give each VLM its own `--out`.
+`scripts/compare_smoke_labels.py --runs <out> [--set V4]` prints the NIH labels next to a
+VLM's runs of one set. Its runs use the `SMOKE` split, allowed only in a manifest
 marked `smoke_test: true`: the measures (`python -m chestxpg.tracing summarize`) and the report
 export (`export_reports.py`) refuse them unless given `--allow-smoke`, and the reviewer app
 lists them without measures. Real-model tests: `uv run pytest --gpu

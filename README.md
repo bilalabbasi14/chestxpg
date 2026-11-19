@@ -227,9 +227,9 @@ UV_PROJECT_ENVIRONMENT=.venv-models uv sync --extra models    # torch 2.9.1, tra
 (PowerShell: `$env:UV_PROJECT_ENVIRONMENT = ".venv-models"` first.) Copy
 `config/models.example.yaml`, which pins Qwen2.5-VL-7B-Instruct and MedGemma-4B by commit, and
 set the paths of your local copies; a model without a path downloads its pinned revision at run
-time. Each text role (guidance, controller, verifier, final check) names its model: the VLM in
+time. Each text role (guidance, controller, verifier) names its model: the VLM in
 text mode or a separate one. Each role is recorded separately in the run manifest. No model
-writes the report: GENERATE_REPORT renders it in code.
+writes or checks the report: GENERATE_REPORT renders it and FINAL_CHECK checks it, in code.
 
 **The second-read classifier** (decision 0019) is TorchXRayVision 1.5.7 with the
 `densenet121-res224-all` weights, set in the configuration's `classifier` section. Download its

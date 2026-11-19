@@ -130,3 +130,9 @@ entry (decision 0017 amendment 2026-11-13).
 
 ### 2026-11-17 — The classifier library's version (decision 0019)
 The environment record's packages include `torchxrayvision`.
+
+### 2026-11-19 — The seed's worst case is 29 (researcher decision)
+`--max-calls` must be at least 29, the seed's worst case now that FINAL_CHECK makes no model
+call.
+
+**Tests:** `tests/integration/test_run_pilot.py`.

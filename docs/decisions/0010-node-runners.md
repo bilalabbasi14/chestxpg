@@ -552,3 +552,38 @@ Nothing regenerates, there is no template fallback, and FINAL_CHECK never logs
 
 **Tests:** `tests/unit/executor/runners/test_reads.py`, `test_classifier_table.py`,
 `test_replay.py`.
+
+### 2026-11-19 — The device sentence once; an unsided entry joins both sides; no LLM review (researcher decisions)
+- **The device sentence once per concept.** The device sentence ("{subtype_display} is
+  present.") has no side, so a definite device on each side was written twice. A concept's
+  definite devices on any sides are now one group and one sentence, citing all of them.
+  - A probable or possible device keeps its sided sentence ("Probable left support
+    device."), which is not a duplicate.
+  - An unsided device entry joins the device sentence on the usual rule: the same or less
+    certain.
+- **An unsided entry with both a right and a left sentence.** It is cited by both and not
+  written on its own, if it is the same or less certain than the assertion each of them
+  states.
+  - Joining still never raises a sentence's certainty. An entry more certain than either
+    side keeps its own sentence, and `unsided_written_separately` is logged as before.
+  - Exactly one other sided sentence is allowed: the opposite side of a right/left pair.
+    Any other combination of sides keeps the earlier rule.
+- **The code checks follow:**
+  - **Traceability** accepts the device sentence citing several sides. It also accepts a
+    sided sentence citing an unsided entry when the only other sided sentence of the concept
+    is the opposite side and cites the same entry.
+  - **Laterality** accepts the device sentence citing several sides.
+  - **The contradiction rules (a)–(c) are unchanged.** A device written both bilateral and
+    one-sided in one device sentence still fails rule (b), as two identical sentences did.
+- **FINAL_CHECK makes no model call.** Its advisory LLM contradiction review is removed.
+  - `contradiction` is rules (a)–(c) alone, and `check_report` no longer takes a review
+    verdict.
+  - `contradiction_unresolved` is no longer produced. The code stays, so older logs still
+    read.
+  - This departs from spec v0.7.3 §2.2, which keeps an advisory LLM contradiction review in
+    the final check. It is an item for spec v0.8.
+- **Not measured:** the verifier review's `llm_flag` rate on the smoke runs. The smoke logs
+  are not in this repository.
+
+**Tests:** `tests/unit/executor/runners/test_writer.py`, `test_final.py`,
+`tests/integration/test_pipeline_e2e.py`, `test_code_report.py`.

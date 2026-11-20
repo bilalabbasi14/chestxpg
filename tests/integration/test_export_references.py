@@ -164,3 +164,34 @@ def test_a_missing_reports_directory_is_named_by_its_option(
 
     assert _main(tmp_path, "--manifest", str(path), "--out", str(tmp_path / "r.jsonl")) == 2
     assert "--reports-dir" in capsys.readouterr().err
+
+
+def test_limit_exports_the_first_studies_and_prints_the_count(
+    manifest: tuple[DataDirs, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    dirs, path = manifest
+    monkeypatch.setenv(KEY_VARIABLE, RUN_KEY)
+    out = tmp_path / "reference.jsonl"
+
+    assert _main(tmp_path, *_args(dirs, path, out), "--limit", "1") == 0
+
+    read = read_report_file(out, "reference")
+    assert set(read.texts) == {read_manifest(path)[0].study_hash}
+    assert "studies exported: 1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("limit", ["0", "-3", "two"])
+def test_a_limit_that_is_not_a_positive_integer_is_refused(
+    manifest: tuple[DataDirs, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limit: str
+) -> None:
+    dirs, path = manifest
+    monkeypatch.setenv(KEY_VARIABLE, RUN_KEY)
+    out = tmp_path / "reference.jsonl"
+
+    with pytest.raises(SystemExit) as caught:
+        _main(tmp_path, *_args(dirs, path, out), "--limit", limit)
+    assert caught.value.code == 2
+    assert not out.exists()

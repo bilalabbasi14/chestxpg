@@ -207,3 +207,90 @@ def test_the_export_metadata_is_json_serialisable(
     exported = export_references(out / "manifest_test.csv", dirs.reports, tmp_path / "r.jsonl", KEY)
 
     assert json.loads(json.dumps(exported.__dict__))["studies"] == exported.studies
+
+
+# --limit (P0 runs the first N studies of a manifest; decision 0015, amendment 2026-11-20)
+
+
+def test_a_limit_exports_the_first_studies_in_manifest_order(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    manifest = out / "manifest_test.csv"
+    rows = read_manifest(manifest)
+    assert len(rows) >= 2  # the fixture gives a limit something to cut
+    target = tmp_path / "reference.jsonl"
+
+    exported = export_references(manifest, dirs.reports, target, KEY, limit=1)
+
+    read = read_report_file(target, "reference")
+    assert set(read.texts) == {rows[0].study_hash}  # the run_pilot.py --limit selection
+    assert exported.studies == read.header.studies == 1
+
+
+def test_a_limited_export_names_the_whole_manifest_and_the_limit(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    manifest = out / "manifest_test.csv"
+    target = tmp_path / "reference.jsonl"
+    export_references(manifest, dirs.reports, target, KEY, limit=1)
+
+    source = read_report_file(target, "reference").header.source
+
+    assert source["manifest"] == "manifest_test.csv"
+    assert source["manifest_sha256"] == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert source["first"] == 1
+
+
+def test_without_a_limit_the_header_names_none_and_the_bytes_are_unchanged(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    manifest = out / "manifest_test.csv"
+    plain, limited = tmp_path / "plain.jsonl", tmp_path / "all.jsonl"
+    export_references(manifest, dirs.reports, plain, KEY)
+    export_references(manifest, dirs.reports, limited, KEY, limit=None)
+
+    assert "first" not in read_report_file(plain, "reference").header.source
+    assert plain.read_bytes() == limited.read_bytes()
+
+
+def test_a_limit_above_the_manifest_size_exports_every_study(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    manifest = out / "manifest_test.csv"
+    target = tmp_path / "reference.jsonl"
+
+    exported = export_references(manifest, dirs.reports, target, KEY, limit=10_000)
+
+    assert exported.studies == len(read_manifest(manifest))
+
+
+def test_every_row_s_hash_is_checked_even_beyond_the_limit(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    rows = _rows(out / "manifest_test.csv")
+    rows[-1]["study_hash"] = "0" * 64
+    manifest = _write_manifest(
+        tmp_path / "manifest_test.csv", MANIFEST_COLUMNS, [list(r.values()) for r in rows]
+    )
+    target = tmp_path / "reference.jsonl"
+
+    with pytest.raises(DataFileError, match=f"line {len(rows) + 1}: the study hash"):
+        export_references(manifest, dirs.reports, target, KEY, limit=1)
+    assert not target.exists()
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_a_limit_below_one_is_refused(
+    prepared: tuple[DataDirs, Path], tmp_path: Path, limit: int
+) -> None:
+    dirs, out = prepared
+    target = tmp_path / "reference.jsonl"
+
+    with pytest.raises(ValueError, match="at least 1"):
+        export_references(out / "manifest_test.csv", dirs.reports, target, KEY, limit=limit)
+    assert not target.exists()

@@ -108,8 +108,14 @@ templates:
       - rotation: "none", "mild", "marked" or "unknown"
       - inspiration: "adequate", "low" or "unknown"
       - penetration: "adequate", "under", "over" or "unknown"
-      - affected_regions: the regions below whose assessment is limited by image
-        quality, artefact or positioning. Use [] if none.
+      - affected_regions: one entry {{"region": "<region ID>", "reason": "<reason>"}} for
+        each region below whose assessment image quality limits, with one of these reasons:
+        - "cut_off": part of the region is outside the image
+        - "overlying_object": an object lies over the region and hides it
+        - "rotation": rotation distorts the region
+        - "exposure": the region is too dark or too bright to assess
+        - "motion": the region is blurred by motion
+        Name a region only for one of these reasons. Use [] if none.
 
       Regions:
       {region_list}

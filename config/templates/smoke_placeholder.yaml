@@ -35,8 +35,9 @@ templates:
   quality_v1: >-
     [SMOKE TEST PLACEHOLDER] This is a frontal chest radiograph. Describe its technical
     quality. Reply with one JSON object with projection, rotation, inspiration and
-    penetration, and a list "affected_regions" of the regions whose assessment the image
-    quality affects, from: {region_list}. Schema: {output_schema}
+    penetration, and a list "affected_regions" with one {{"region", "reason"}} object per
+    region whose assessment the image quality limits, the region from: {region_list}, the
+    reason from the schema. Schema: {output_schema}
 
   "assess_region:*": >-
     [SMOKE TEST PLACEHOLDER] Region: {region_displays}. {quality_note} Assess only these

@@ -1,9 +1,9 @@
 """The region-read prompt variants (decision 0020): V0 is the draft set; V1 begins the reply
 with a free-text description; V2 lists "absent" first, says "Report a finding only if you can
 see it in this image." and does not repeat a question's concept in the findings list; V3 is
-V1 and V2; V4 is V3 with a finding tied to the description, "possible" tied to
-present_probable or indeterminate, and the heart read asked about the cardiac silhouette's
-width. Each extends V0 and changes the region reads only.
+V1 and V2; V4 is V3 with a finding tied to the description and "possible" tied to
+present_probable or indeterminate (its heart-width line was dropped on 2026-11-20). Each extends
+V0 and changes the region reads only.
 
 Every graph and arm template ID still renders in every variant, the wording passes B8, and a
 reply valid against the injected schema parses through the real runner with nothing dropped.
@@ -44,16 +44,9 @@ SEEN_ONLY = ["V2", "V3", "V4"]
 SEEN_LINE = "Report a finding only if you can see it in this image."
 DESCRIPTION_LINE = 'Begin your reply with "description"'
 REGION_PREFIX = "assess_region:"
-# V4's lines (decision 0020 amendment 2026-11-19)
+# V4's lines (decision 0020 amendments 2026-11-19 and 2026-11-20)
 NAMED_LINE = "Report a finding only if your description names it."
 POSSIBLE_LINE = "If your description says possible, use present_probable or indeterminate."
-HEART_LINE = (
-    "In your description, say whether the cardiac silhouette is wider than half the chest width."
-)
-HEART_LINE_MERGED = (
-    "In your description of the heart, say whether the cardiac silhouette is wider than half "
-    "the chest width."
-)
 # reads that cover the heart with other regions: none in a graph yet, any merge is valid (B7)
 MERGED_HEART_IDS = [
     "assess_region:heart+airway_mediastinum",
@@ -257,7 +250,7 @@ def test_v0_and_v1_still_list_a_question_s_concept_in_the_findings() -> None:
 
 
 # ---------------------------------------------------------------------------
-# V4: V3 with three lines (decision 0020 amendment 2026-11-19)
+# V4: V3 with two lines (decision 0020 amendments 2026-11-19 and 2026-11-20)
 # ---------------------------------------------------------------------------
 
 
@@ -277,7 +270,7 @@ def test_v4_is_v3_with_its_lines_and_nothing_else(template_id: str) -> None:
     for called in v4.calls:
         mine, theirs = v4.calls[called]["prompt"], v3.calls[called]["prompt"]
         assert mine != theirs
-        assert _without(mine, NAMED_LINE, POSSIBLE_LINE, HEART_LINE, HEART_LINE_MERGED) == theirs
+        assert _without(mine, NAMED_LINE, POSSIBLE_LINE) == theirs
 
 
 @pytest.mark.parametrize("template_id", _base_assess_ids() + MERGED_HEART_IDS)
@@ -293,30 +286,14 @@ def test_v4_ties_findings_and_possible_to_the_description(template_id: str) -> N
     assert prompt.index(POSSIBLE_LINE) < prompt.index("Reply with JSON")
 
 
-def test_v4_asks_the_heart_read_about_the_cardiac_silhouette_s_width() -> None:
-    read, _ = _read(SETS["V4"], "assess_region:heart")
-    for called in ("assess_region:heart", "assess_region:heart:strict"):
-        prompt = read.calls[called]["prompt"]
-        assert prompt.index(DESCRIPTION_LINE) < prompt.index(HEART_LINE) < prompt.index("Part 1")
-        assert HEART_LINE_MERGED not in prompt
-
-
-@pytest.mark.parametrize("template_id", MERGED_HEART_IDS)
-def test_v4_asks_a_merged_read_with_the_heart_about_its_width(template_id: str) -> None:
+@pytest.mark.parametrize("template_id", _base_assess_ids() + MERGED_HEART_IDS)
+def test_no_v4_read_asks_about_the_heart_s_width(template_id: str) -> None:
+    """The width line was dropped (2026-11-20): the heart read is V3's plus V4's two lines."""
     read, _ = _read(SETS["V4"], template_id)
+
     for called in (template_id, template_id + ":strict"):
         prompt = read.calls[called]["prompt"]
-        assert prompt.index(DESCRIPTION_LINE) < prompt.index(HEART_LINE_MERGED)
-        assert prompt.index(HEART_LINE_MERGED) < prompt.index("Part 1")
-
-
-@pytest.mark.parametrize(
-    "template_id", [i for i in _base_assess_ids() if "heart" not in i.split(":")[1].split("+")]
-)
-def test_v4_asks_no_other_read_about_the_heart_width(template_id: str) -> None:
-    read, _ = _read(SETS["V4"], template_id)
-
-    assert "half the chest width" not in read.calls[template_id]["prompt"]
+        assert "chest width" not in prompt and "cardiac silhouette" not in prompt
 
 
 @pytest.mark.parametrize("template_id", MERGED_HEART_IDS)

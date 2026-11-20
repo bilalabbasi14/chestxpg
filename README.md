@@ -225,8 +225,8 @@ UV_PROJECT_ENVIRONMENT=.venv-models uv sync --extra models    # torch 2.9.1, tra
 ```
 
 (PowerShell: `$env:UV_PROJECT_ENVIRONMENT = ".venv-models"` first.) Copy
-`config/models.example.yaml`, which pins Qwen2.5-VL-7B-Instruct and MedGemma-4B by commit, and
-set the paths of your local copies; a model without a path downloads its pinned revision at run
+`config/models.example.yaml`, which pins MedGemma-4B, the PILOT's VLM, and Qwen2.5-VL-7B-Instruct
+by commit, and set the paths of your local copies; a model without a path downloads its pinned revision at run
 time. Each text role (guidance, controller, verifier) names its model: the VLM in
 text mode or a separate one. Each role is recorded separately in the run manifest. No model
 writes or checks the report: GENERATE_REPORT renders it and FINAL_CHECK checks it, in code.

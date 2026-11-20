@@ -275,7 +275,7 @@ FINAL_CHECK_CODES = {
 }
 # QUALITY_CHECK's ignored flags (decision 0010 amendment 2026-11-20); covered by the quality
 # runner tests in tests/unit/executor/runners/test_assess.py
-QUALITY_CODES = {FailureCode.QUALITY_FLAG_WITHOUT_REASON}
+QUALITY_CODES = {FailureCode.QUALITY_FLAG_WITHOUT_REASON, FailureCode.QUALITY_FLAG_NOT_APPLIED}
 # a finding kept with its attributes set to n/a (decision 0010 amendment 2026-11-20); covered
 # by the region runner tests in tests/unit/executor/runners/test_assess.py
 ITEM_CODES = {FailureCode.ATTRIBUTE_COERCED}

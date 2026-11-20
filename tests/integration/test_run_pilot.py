@@ -9,6 +9,7 @@ images, a made-up key and scripted backends. No real data and no model."""
 
 import hashlib
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -179,6 +180,48 @@ def test_the_manifest_records_the_cap_the_data_and_the_code(data: Data) -> None:
     }
     assert manifest.config["models"] == ScriptedSmokeBackends(VOCAB).manifest_config()["models"]
     assert manifest.code_version
+
+
+# every region flagged with a reason (decision 0010 amendment 2026-11-20)
+FLAGGED = {
+    "projection": "PA",
+    "rotation": "none",
+    "inspiration": "adequate",
+    "penetration": "adequate",
+    "affected_regions": [{"region": r, "reason": "cut_off"} for r in VOCAB.region_ids()],
+}
+
+
+def _flagged(data: Data) -> None:
+    data.factory = lambda *_: ScriptedSmokeBackends(VOCAB, quality=FLAGGED)
+
+
+def test_the_quality_flags_are_advisory_by_default_and_recorded(data: Data) -> None:
+    _flagged(data)
+    data.main(data.args("--arms", "D"))
+
+    (graph_dir,) = data.runs("pilot-D-")
+    run = load_run(graph_dir)
+    assert run.manifest.config["quality_flags"] == "advisory"
+    assert [s.final_state.quality.flags for s in run.studies] == [[], []]
+    codes = {f.code.value for s in run.studies for f in s.final_state.failures}
+    assert "quality_flag_not_applied" in codes
+
+
+def test_hedge_applies_the_quality_flags(data: Data) -> None:
+    _flagged(data)
+    data.main(data.args("--arms", "D", "--quality-flags", "hedge"))
+
+    (graph_dir,) = data.runs("pilot-D-")
+    run = load_run(graph_dir)
+    assert run.manifest.config["quality_flags"] == "hedge"
+    assert {tuple(s.final_state.quality.flags) for s in run.studies} == {tuple(VOCAB.region_ids())}
+
+
+def test_an_unknown_quality_flags_mode_is_refused(data: Data) -> None:
+    with pytest.raises(SystemExit):
+        data.main(data.args("--quality-flags", "ignore"))
+    assert not data.out.exists()  # refused before anything ran
 
 
 def test_the_script_prints_counts_only(data: Data, capsys: pytest.CaptureFixture[str]) -> None:
@@ -370,6 +413,33 @@ def test_a_rerun_with_another_setup_is_refused(
     assert data.main(data.args("--determinism", str(earlier), cap="31")) == 2
     assert "setup" in capsys.readouterr().err
     assert data.runs("pilot-D-determinism-") == []
+
+
+def test_a_rerun_with_another_quality_flags_mode_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    earlier = _earlier(data)
+    capsys.readouterr()
+
+    assert data.main(data.args("--determinism", str(earlier), "--quality-flags", "hedge")) == 2
+    assert "quality_flags" in capsys.readouterr().err
+    assert data.runs("pilot-D-determinism-") == []
+
+
+def test_an_earlier_run_that_recorded_no_mode_hedged(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Runs before the mode was recorded applied the flags: only a hedge rerun matches them."""
+    earlier = _earlier(data)
+    path = earlier / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    del manifest["config"]["quality_flags"]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    capsys.readouterr()
+
+    assert data.main(data.args("--determinism", str(earlier))) == 2
+    assert "quality_flags" in capsys.readouterr().err
+    assert data.main(data.args("--determinism", str(earlier), "--quality-flags", "hedge")) == 0
 
 
 def test_the_determinism_check_runs_arm_d_only(

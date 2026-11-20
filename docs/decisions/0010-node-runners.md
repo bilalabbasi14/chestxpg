@@ -667,3 +667,11 @@ images:
 - `tests/unit/executor/runners/test_replay.py`: a coerced finding replays as an answer.
 - `tests/integration/test_diagnose_run.py`: a missing zone is no longer a dropped item.
 - `tests/unit/executor/test_contract.py` and `test_budget_failures.py`: the code list.
+
+### 2026-11-20 — An OTHER text's own full stop (researcher decision)
+The lexicon ends an OTHER sentence ("There is {side_adj} {other_text}."). An OTHER text that
+ends in a full stop, as replies often do, gave "..". The writer now drops the text's trailing
+full stops before rendering. The evidence keeps the text as given, so the OTHER checks, the
+grouping and the traceability rule are unchanged.
+
+**Tests:** `tests/unit/executor/runners/test_writer.py`.

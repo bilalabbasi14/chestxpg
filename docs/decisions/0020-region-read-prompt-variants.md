@@ -237,3 +237,33 @@ So the V3 and V4 wording was barely seen on MedGemma.
     given, and negatives are written;
   - the manifest and the printout say so, for every template set.
 - `tests/integration/test_compare_smoke_labels.py`: the header says so only for such a run.
+
+### 2026-11-20 — What was said and what was kept; "Possible" apart (researcher decision)
+**Problem.** On 16 public NIH images, the smoke script's read table and the NIH label check
+disagreed. For example, MedGemma-4B's V3 reads said the enlarged cardiomediastinum was present
+on 15 studies, and 1 kept it. The table counted the parsed replies, before the item parser and
+the verifier, while the check counted the final evidence. And the check's "D report" column
+counted "Possible …" sentences (indeterminate) as calls, so MedGemma's hedged reports looked
+like calls of every concept.
+
+**Decision:**
+- **`read_outcomes` (tracing)** also returns `kept`: the same per-concept count over each
+  study's final evidence (the strongest assertion of its entries, else none). `concepts` still
+  counts what the replies said.
+- **The smoke script** prints both on each concept's line ("what the replies said | what the
+  evidence kept"). Its comparison of sets has a "said" and a "kept" column per set; the zooms
+  and the calls per study are counted once.
+- **`compare_smoke_labels.py`:**
+  - "D report" counts the concepts of finding sentences that state them present (definite or
+    probable);
+  - a new "D possible" counts those of "Possible …" sentences;
+  - a sentence states the least certain assertion of the entries it cites, as the writer
+    writes it.
+- **Still a sanity check** on public images, not an evaluation.
+
+**Tests:**
+- `tests/unit/tracing/test_read_outcomes.py`: what the evidence kept, counted as the replies
+  are.
+- `tests/integration/test_smoke_models.py`: both counts, in the summary and the comparison.
+- `tests/integration/test_compare_smoke_labels.py`: stated and possible sentences apart; a
+  sentence's least certain entry decides.

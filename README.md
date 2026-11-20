@@ -249,7 +249,8 @@ UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/smoke_test_models.py \
 It runs the seed graph (arm D, with a smoke-only call cap) and arm A (the single pass: findings
 from the full image in one free-text call), then prints the parse failures per node, the calls
 per study, the seconds per call, what arm D's region reads and zooms answered (per concept, the
-studies read as present, indeterminate, absent or not at all) and the peak GPU memory. It
+studies read as present, indeterminate, absent or not at all, next to what the final evidence
+kept) and the peak GPU memory. It
 prints report text only with `--show-output`, each under its image's file name. By default it uses
 `config/templates/smoke_placeholder.yaml`, **placeholder prompts for smoke tests only**: they
 are refused everywhere else and give no results. `--templates
@@ -266,7 +267,8 @@ and keeps its roles, so another VLM runs the same sets; give each VLM its own `-
 `--ignore-quality-flags`, a diagnostic, clears the quality check's region flags in arm D, so
 the region reads are seen without the quality note and the quality hedge; the manifest records
 it. `scripts/compare_smoke_labels.py --runs <out> [--set V4]` prints the NIH labels next to a
-VLM's runs of one set. Its runs use the `SMOKE` split, allowed only in a manifest
+VLM's runs of one set, with the report's stated and "Possible ..." sentences counted apart. Its
+runs use the `SMOKE` split, allowed only in a manifest
 marked `smoke_test: true`: the measures (`python -m chestxpg.tracing summarize`) and the report
 export (`export_reports.py`) refuse them unless given `--allow-smoke`, and the reviewer app
 lists them without measures. Real-model tests: `uv run pytest --gpu

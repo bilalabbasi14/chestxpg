@@ -12,8 +12,9 @@ configuration (see config/models.example.yaml) and, by default, the placeholder 
 which is for smoke tests only; --templates config/templates/templates_v0.1.yaml runs the draft
 set instead (decision 0017). Then prints the VLM's image processor class, per arm the parse
 failures per node, the calls per study and the seconds per call, for arm D what the region
-reads and zooms answered (per concept, the studies whose reads say present, indeterminate,
-absent or nothing; each zoom's answer), and the peak GPU memory. It prints counts and timings
+reads and zooms answered (per concept, the studies whose replies say present, indeterminate,
+absent or nothing, next to what each study's final evidence kept; each zoom's answer), and the
+peak GPU memory. It prints counts and timings
 only: report text only with --show-output, each under its image's file name (its path in the
 folder), in name order.
 
@@ -98,6 +99,7 @@ from chestxpg.tracing import (
     BACKEND_KIND,
     SMOKE_TEST,
     BackendKind,
+    ConceptOutcomes,
     JsonlTracer,
     ReadOutcomes,
     RunManifest,
@@ -315,41 +317,56 @@ def _calls_per_study(counts: Sequence[int]) -> str:
     return f"  calls per study: mean {statistics.mean(counts):.1f}, max {max(counts)}"
 
 
+def _four(o: ConceptOutcomes) -> str:
+    return f"{o.present:>3} {o.indeterminate:>3} {o.absent:>3} {o.not_read:>3}"
+
+
 def _counts(outcomes: ReadOutcomes) -> list[str]:
-    """What the region reads answered, per concept, and the zooms' answers."""
+    """Per concept, what the region reads' replies said and what the evidence kept; the
+    zooms' answers."""
     concepts = outcomes.concepts
     width = max((len(c) for c in concepts), default=0)
     lines = [
-        f"  region reads, studies of {outcomes.studies}: present / indeterminate / absent / "
-        "not read"
+        f"  region reads, studies of {outcomes.studies}, per concept present / indeterminate / "
+        "absent / none: what the replies said | what the evidence kept"
     ]
     lines += [
-        f"    {c:<{width}}  {o.present:>3} {o.indeterminate:>3} {o.absent:>3} {o.not_read:>3}"
-        for c, o in concepts.items()
+        f"    {c:<{width}}  {_four(o)}   | {_four(outcomes.kept[c])}" for c, o in concepts.items()
     ]
     zooms = ", ".join(f"{answer} {n}" for answer, n in outcomes.zooms.items())
     lines.append(f"  zooms: {zooms}")
     return lines
 
 
+def _three(o: ConceptOutcomes) -> str:
+    return f"{o.present}/{o.indeterminate}/{o.absent}"
+
+
 def _compared(sets: list[tuple[str, ReadOutcomes]]) -> list[str]:
-    """The sets side by side: per concept present/indeterminate/absent, the zooms' answers
-    (present_definite/present_probable/indeterminate/absent/unparsed), the calls per study."""
-    names = [name for name, _ in sets]
-    rows: list[tuple[str, list[str]]] = [("set", names)]
+    """The sets side by side, each as what the replies said and what the evidence kept: per
+    concept present/indeterminate/absent; the zooms' answers (present_definite/
+    present_probable/indeterminate/absent/unparsed) and the calls per study, said only."""
+    rows: list[tuple[str, list[str]]] = [
+        ("set", [f"{name} {part}" for name, _ in sets for part in ("said", "kept")])
+    ]
     for concept in sets[0][1].concepts:
         cells = []
         for _, outcomes in sets:
-            o = outcomes.concepts[concept]
-            cells.append(f"{o.present}/{o.indeterminate}/{o.absent}")
+            cells += [_three(outcomes.concepts[concept]), _three(outcomes.kept[concept])]
         rows.append((concept, cells))
-    rows.append(("zooms", ["/".join(str(n) for n in o.zooms.values()) for _, o in sets]))
+    rows.append(
+        ("zooms", [cell for _, o in sets for cell in ("/".join(map(str, o.zooms.values())), "-")])
+    )
     rows.append(
         (
             "calls per study",
             [
-                f"{o.calls_per_study:.1f}" if o.calls_per_study is not None else "n/a"
+                cell
                 for _, o in sets
+                for cell in (
+                    f"{o.calls_per_study:.1f}" if o.calls_per_study is not None else "n/a",
+                    "-",
+                )
             ],
         )
     )
@@ -357,8 +374,8 @@ def _compared(sets: list[tuple[str, ReadOutcomes]]) -> list[str]:
     cell = max(len(c) for _, cells in rows for c in cells)
     lines = [
         f"template sets compared (arm D, studies of {sets[0][1].studies}; per concept "
-        "present/indeterminate/absent; zooms present_definite/present_probable/"
-        "indeterminate/absent/unparsed):"
+        "present/indeterminate/absent, as the replies said and as the evidence kept; zooms "
+        "present_definite/present_probable/indeterminate/absent/unparsed):"
     ]
     lines += [
         f"  {label:<{width}}  " + "  ".join(f"{c:>{cell}}" for c in cells) for label, cells in rows

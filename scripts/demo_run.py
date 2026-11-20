@@ -82,7 +82,6 @@ def _finding(region: str, concept: str, assertion: str, side: str = "n/a") -> di
         "assertion": assertion,
         "side": side,
         "zone": "n/a",
-        "severity": "n/a",
     }
 
 

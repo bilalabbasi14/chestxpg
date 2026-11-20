@@ -70,7 +70,6 @@ templates:
       - side: one of the sides listed with its concept; use "n/a", where it is listed,
         if the side is not applicable or cannot be determined
       - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
-      - severity: "n/a"
       If there are no abnormalities, give an empty findings list.
 
       {yes_no_part}
@@ -105,7 +104,6 @@ templates:
       - side: one of the sides listed with its concept; use "n/a", where it is listed,
         if the side is not applicable or cannot be determined
       - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
-      - severity: "n/a"
       If there are no abnormalities, give an empty findings list.
 
       {yes_no_part}
@@ -138,7 +136,6 @@ templates:
       - assertion: present_definite, present_probable or indeterminate
       - side: one of the sides listed with its concept
       - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
-      - severity: "n/a"
       If there are no abnormalities, give an empty findings list.
 
       {yes_no_part}

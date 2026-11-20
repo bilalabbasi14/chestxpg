@@ -335,3 +335,26 @@ frontend types and the web app fixtures are regenerated.
 - **The request:** `TextLLMRequest.report` is removed; only the final check used it.
 
 **Tests:** `tests/unit/models/test_config.py`, `test_build.py`, `test_fields.py`.
+
+### 2026-11-20 — MedGemma-4B is the PILOT's VLM (researcher decision)
+Spec v0.7 §12.1 leaves the VLM open: one open VLM of 4-8B parameters [DECISION]. The researcher
+chose **MedGemma-4B**:
+- **The model:** `google/medgemma-4b-it` at revision `290cda5eeccbee130f987c4ad74a59ae6f196408`,
+  gated under the Health AI Developer Foundations terms.
+- **The example configuration** (`config/models.example.yaml`) names it as the `vlm`.
+  Qwen2.5-VL-7B-Instruct, at its pinned revision, stays as a commented alternative.
+- **Every text role still names `vlm`,** so MedGemma also serves guidance, the controller
+  and the verifier, in text mode.
+- **Precision:**
+  - bfloat16 where the GPU has it;
+  - float32 on a GPU without it (a T4), since Gemma 3 models overflow in float16.
+
+  In float32 over two T4s the smoke runs peaked at about 17 GiB.
+- **Public-image smoke runs** informed the choice; they are diagnostics, not results. There,
+  with the quality flags advisory (decision 0010, amendment 2026-11-20), MedGemma's region
+  reads over-called less than Qwen2.5-VL's. It still called the enlarged cardiomediastinum on
+  every image.
+- **No code names a model.** The run manifests record the VLM and each role as before.
+
+**Tests:** `tests/unit/models/test_config.py`: the example configuration is valid, its VLM is
+MedGemma-4B at that revision, and every text role uses it.

@@ -125,3 +125,33 @@ def test_the_model_is_real_and_says_what_ran_it(fakes: None, tmp_path: Path) -> 
 def test_no_pairs_need_no_call(fakes: None, tmp_path: Path) -> None:
     assert load_green_model(tmp_path).judge([]) == []
     assert FakeGreen.instances[0].calls == []
+
+
+# Batch size (decision 0015, amendment 2026-11-21): GREEN's package judges pairs in batches of
+# 8; a 20 GB GPU cannot hold that batch, so the adapter can set a smaller one.
+
+
+def test_by_default_the_package_keeps_its_authors_batch_size_of_8(
+    fakes: None, tmp_path: Path
+) -> None:
+    load_green_model(tmp_path)
+
+    assert FakeGreen.instances[0].batch_size == 8  # type: ignore[attr-defined]
+
+
+def test_a_smaller_batch_size_is_set_on_the_package_and_recorded(
+    fakes: None, tmp_path: Path
+) -> None:
+    model = load_green_model(tmp_path, batch_size=4)
+
+    assert FakeGreen.instances[0].batch_size == 4  # type: ignore[attr-defined]
+    assert "batch size 4" in model.description.implementation
+
+
+@pytest.mark.parametrize("size", [0, -1])
+def test_a_batch_size_below_one_is_refused_before_the_package_loads(
+    fakes: None, tmp_path: Path, size: int
+) -> None:
+    with pytest.raises(EvaluationError, match="batch size"):
+        load_green_model(tmp_path, batch_size=size)
+    assert FakeGreen.instances == []

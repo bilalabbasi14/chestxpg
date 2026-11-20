@@ -634,3 +634,29 @@ def test_radgraph_cannot_run_until_its_inference_is_decided(
     assert setup.main(setup.args(out, evaluators="radgraph"), stubs=False) == 2
     assert "radgraph" in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_green_gets_its_authors_batch_size_of_8_by_default(setup: Setup) -> None:
+    assert setup.main(setup.args(setup.tmp / "scores", evaluators="green")) == 0
+
+    (options,) = [o for name, o in setup.calls if name == "green"]
+    assert options == {"batch_size": 8}
+
+
+def test_green_batch_size_is_passed_to_its_loader(setup: Setup) -> None:
+    out = setup.tmp / "scores"
+
+    assert setup.main(setup.args(out, "--green-batch-size", "4", evaluators="green")) == 0
+
+    (options,) = [o for name, o in setup.calls if name == "green"]
+    assert options == {"batch_size": 4}
+
+
+@pytest.mark.parametrize("size", ["0", "-2", "four"])
+def test_a_green_batch_size_that_is_not_a_positive_integer_is_refused(
+    setup: Setup, size: str
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        setup.main(setup.args(setup.tmp / "scores", "--green-batch-size", size))
+    assert caught.value.code == 2
+    assert setup.calls == []

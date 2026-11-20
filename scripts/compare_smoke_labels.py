@@ -69,6 +69,7 @@ PRESENT = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE)
 NONE = "-"
 NOT_FOUND = "not found"
 NOT_RECORDED = "not recorded"
+QUALITY_FLAGS_IGNORED = "quality_flags_ignored"  # the smoke script's manifest key
 
 
 class Refused(ValueError):
@@ -276,6 +277,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     print("nothing here is a result.")
     print(f"arm D run: {graph[0]}; arm A run: {single[0] if single else 'none'}")
     print(f"vlm: {_vlm(graph_run[1])}")
+    if graph_run[1].manifest.config.get(QUALITY_FLAGS_IGNORED):
+        print("quality flags: IGNORED (diagnostic run): arm D's quality check flagged no region")
     print(f"images: {len(refs)}")
     print("")
 

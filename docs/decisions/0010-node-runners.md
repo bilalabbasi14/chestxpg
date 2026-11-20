@@ -587,3 +587,40 @@ Nothing regenerates, there is no template fallback, and FINAL_CHECK never logs
 
 **Tests:** `tests/unit/executor/runners/test_writer.py`, `test_final.py`,
 `tests/integration/test_pipeline_e2e.py`, `test_code_report.py`.
+
+### 2026-11-20 — A reason for each quality flag (researcher decision)
+**Problem.** On 16 public NIH images, MedGemma-4B rated every image's projection PA, rotation
+none, and inspiration and penetration adequate. Yet it listed 5-7 of the 7 coverage regions
+in `affected_regions` on every image. Those flags put the quality note in the regions'
+prompts, and the verifier hedged their `present_*` entries. A flag needed no reason, so
+nothing told such a list from a real limitation.
+
+**Decision:**
+- **The reply:** `affected_regions` lists `{"region", "reason"}` objects. The reason is one
+  of `cut_off`, `overlying_object`, `rotation`, `exposure` or `motion`
+  (`DRAFT(spec§3.2)`). The schema requires both fields.
+- **Parsing:**
+  - **Flagged:** a coverage region with a reason on the list, once each, in reply order.
+  - **Ignored and logged `quality_flag_without_reason`:** a coverage region without such a
+    reason. That covers a missing reason, a reason off the list, and a bare region ID (the
+    reply format before this amendment). The detail is the region ID.
+  - **Dropped without a log, as before:** a flag that names no coverage region.
+  - **Unaffected:** the quality fields are stored as before, and the node's outcome stays
+    `ok`.
+- **Stored:** `Quality.flags` still holds the regions only. The reasons stay in the call
+  log, so the state is unchanged.
+- **Unchanged downstream:** a flagged region gets the quality note, the verifier hedges its
+  `present_*` entries (§5.4), and no negative is written for its concepts.
+- **The failure code** is new in `FailureCode`. The run measures count it with every other
+  code, and the API export and the web app's types are regenerated.
+- **Departure:** spec v0.7 §3.2 has QUALITY_CHECK list "the coverage regions affected by
+  artefacts", with no reason. It is an item for spec v0.8.
+
+**Tests:**
+- `tests/unit/executor/runners/test_assess.py`:
+  - each reason flags its region;
+  - flags without a valid reason are ignored and logged;
+  - a region with two reasons is flagged once;
+  - flags outside the coverage are dropped without a log;
+  - the schema.
+- `tests/unit/executor/test_contract.py` and `test_budget_failures.py`: the code list.

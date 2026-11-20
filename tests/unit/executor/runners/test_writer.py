@@ -94,6 +94,18 @@ def test_other_is_rendered_with_its_text(
     assert _texts(state_with(ASSESSED, [other]), vocab) == [text]
 
 
+@pytest.mark.parametrize("given", ["small calcified granuloma.", "small calcified granuloma.. "])
+def test_an_other_text_s_own_full_stop_is_not_doubled(vocab: Vocabulary, given: str) -> None:
+    """Decision 0010 amendment 2026-11-20: the lexicon ends the sentence; the evidence keeps
+    the text as given."""
+    other = entry("o", "OTHER", A.INDETERMINATE, "lung_right", Side.RIGHT, other_text=given)
+
+    assert _texts(state_with(ASSESSED, [other]), vocab) == [
+        "Possible right small calcified granuloma."
+    ]
+    assert other.other_text == given
+
+
 # ---------------------------------------------------------------------------
 # writer rules
 # ---------------------------------------------------------------------------

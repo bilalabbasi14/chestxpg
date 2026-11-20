@@ -259,9 +259,8 @@ tuned on PILOT and frozen before any experiment (decision 0017). `--template-set
 runs arm D once per region-read variant on the same images and loaded models, then compares
 them (decision 0020: V1 begins the reply with a description, V2 asks for seen findings only,
 lists "absent" first and does not repeat a question's concept as a finding, V3 is both, V4 is
-V3 with a finding tied to the description, "possible" tied to present_probable or
-indeterminate, and the heart read asked whether the cardiac silhouette is wider than half the
-chest width). A result on public images says which variants to try on PILOT, not which is
+V3 with a finding tied to the description and "possible" tied to present_probable or
+indeterminate). A result on public images says which variants to try on PILOT, not which is
 better. `--vlm <file>` swaps the configuration's `vlm` section for the file's (MedGemma-4B, say)
 and keeps its roles, so another VLM runs the same sets; give each VLM its own `--out`.
 `--ignore-quality-flags`, a diagnostic, clears the quality check's region flags in arm D, so

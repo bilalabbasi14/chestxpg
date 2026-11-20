@@ -267,3 +267,28 @@ like calls of every concept.
 - `tests/integration/test_smoke_models.py`: both counts, in the summary and the comparison.
 - `tests/integration/test_compare_smoke_labels.py`: stated and possible sentences apart; a
   sentence's least certain entry decides.
+
+### 2026-11-20 — V4 without the heart-width line (researcher decision)
+**Problem.** Run on 16 public NIH images (8 "No Finding"), V4's heart-width line made the
+heart read worse:
+- **The descriptions echoed the question.** Qwen2.5-VL-7B described the cardiac silhouette as
+  "widened" on 12 of 16 images, mostly in the question's words ("extending beyond half the chest
+  width") or in words that say nothing of size ("beyond the midline of the chest").
+- **The calls followed:** cardiomegaly on 11 of the 14 images without an NIH cardiomegaly
+  label, against 8 with V3.
+- **The two other lines did what they say:** each of the four heart descriptions that read
+  normal was answered absent, and "possible" descriptions were answered `present_probable`.
+
+**Decision.** V4 is V3 with two lines: *Report a finding only if your description names it.*
+and *If your description says possible, use present_probable or indeterminate.*
+- **Removed:** the `heart_width` and `heart_width_merged` fragments, the
+  `assess_region:heart` template and the merged-heart patterns (`assess_region:heart+*`,
+  `*+heart`, `*+heart+*`). The heart read falls back to `assess_region:*` and a merged read
+  with the heart to `assess_region:*+*`, as in V3.
+- **The [CLIN] item** on the width criterion's wording is closed, since no prompt asks it.
+- **V4's hashes change.** V0-V3 are unchanged.
+
+**Tests:** `tests/integration/test_region_variants.py`:
+- every region read, merged reads with the heart and the strict retries included, is V3's
+  prompt plus the two lines and nothing else;
+- no V4 read asks about the cardiac silhouette's width.

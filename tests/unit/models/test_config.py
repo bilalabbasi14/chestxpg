@@ -199,3 +199,22 @@ def test_a_config_that_still_names_the_final_check_says_why_it_is_refused() -> N
 
     with pytest.raises(ModelConfigError, match=r"final_check.*no model call"):
         BackendsConfig.from_mapping({"vlm": vlm(), "roles": roles})
+
+
+# ---------------------------------------------------------------------------
+# the example configuration (decision 0016 amendment 2026-11-20)
+# ---------------------------------------------------------------------------
+
+EXAMPLE = Path(__file__).resolve().parents[3] / "config" / "models.example.yaml"
+PILOT_VLM = ("google/medgemma-4b-it", "290cda5eeccbee130f987c4ad74a59ae6f196408")
+
+
+@pytest.mark.integrity
+def test_the_example_configuration_is_valid_and_its_vlm_is_the_pilot_s() -> None:
+    """MedGemma-4B at its pinned revision; every text role uses it, as the VLM in text mode."""
+    config = BackendsConfig.from_file(EXAMPLE)
+
+    assert config.vlm.family is ModelFamily.MEDGEMMA
+    assert (config.vlm.model_id, config.vlm.revision) == PILOT_VLM
+    assert set(config.roles) == set(TextRole)
+    assert set(config.roles.values()) == {"vlm"}

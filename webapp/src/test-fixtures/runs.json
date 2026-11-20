@@ -189,6 +189,15 @@
               },
               "total": 0
             },
+            "attribute_coerced": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
             "budget_floor": {
               "per_study": 0.0,
               "studies": {

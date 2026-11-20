@@ -125,3 +125,6 @@ class FailureCode(StrEnum):
     # removed (2026-11-19), but kept so older logs still read
     CONTRADICTION_UNRESOLVED = "contradiction_unresolved"
     FINAL_CHECK_FAILED = "final_check_failed"  # the kept report fails a code check
+    # QUALITY_CHECK: an affected region without a reason on the list, ignored (decision 0010
+    # amendment 2026-11-20)
+    QUALITY_FLAG_WITHOUT_REASON = "quality_flag_without_reason"

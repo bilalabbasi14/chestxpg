@@ -100,11 +100,15 @@ def _row(values: list[str], name: str, line: int) -> ManifestRow:
 
 
 def export_references(
-    manifest: Path, reports_dir: Path, out: Path, hash_key: bytes
+    manifest: Path, reports_dir: Path, out: Path, hash_key: bytes, *, limit: int | None = None
 ) -> ReferenceExport:
-    """Write the Findings of every manifest study to `out`. Raises `DataFileError` for an
-    existing output, a hash the key does not give (checked for every row before any report is
-    read), or a report that is missing or no longer gives a Findings section."""
+    """Write the Findings of the manifest's studies to `out`: all of them, or with `limit` the
+    first `limit` in manifest order, the selection `scripts/run_pilot.py --limit` runs. Raises
+    `ValueError` for a limit below 1, and `DataFileError` for an existing output, a hash the key
+    does not give (checked for every row, the unselected ones too, before any report is read), or
+    a report that is missing or no longer gives a Findings section."""
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be at least 1")
     if out.exists():
         raise DataFileError(f"{out.name}: already exists")
     rows = read_manifest(manifest)
@@ -114,7 +118,7 @@ def export_references(
                 f"{manifest.name}: line {line}: the study hash does not match the key"
             )
     texts: dict[str, str] = {}
-    for row in rows:
+    for row in rows[:limit]:
         report = read_report(reports_dir, row.subject_id, row.study_id, hash_key)
         if report is None:
             raise DataFileError(f"report of study {row.study_hash}: not found")
@@ -125,18 +129,21 @@ def export_references(
             )
         texts[row.study_hash] = findings.text
     manifest_sha256 = file_sha256(manifest)
+    source: dict[str, str | int | bool | None] = {
+        "dataset": DATASET,
+        "section": "Findings",
+        "manifest": manifest.name,
+        "manifest_sha256": manifest_sha256,
+        "study_hash": _HASH_SCHEME,
+    }
+    if limit is not None:
+        source["first"] = limit  # the manifest's first `limit` studies; absent when all
     header = ReportFileHeader(
         kind=ReportKind.REFERENCE,
         label=REFERENCE_LABEL,
         machine_generated=False,
         studies=len(texts),
-        source={
-            "dataset": DATASET,
-            "section": "Findings",
-            "manifest": manifest.name,
-            "manifest_sha256": manifest_sha256,
-            "study_hash": _HASH_SCHEME,
-        },
+        source=source,
     )
     output_sha256 = write_report_file(out, header, texts)
     return ReferenceExport(

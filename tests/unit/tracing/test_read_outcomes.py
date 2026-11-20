@@ -1,12 +1,14 @@
 """What the region reads and zooms of a run answered (decision 0020): per concept, the studies
 whose region reads assert it present (definite or probable), else indeterminate, else absent,
 else not at all; and each zoom's answer. Read from the parsed replies in the call log, so the
-count shows the prompts' effect before the verifier changes anything."""
+count shows the prompts' effect before the verifier changes anything. Next to it, the same
+count over each study's final evidence: what was kept (decision 0020 amendment 2026-11-20)."""
 
 from pathlib import Path
 from typing import Any
 
-from chestxpg.enums import Outcome
+from chestxpg.enums import Assertion, Outcome, Side, Zone
+from chestxpg.state import EvidenceEntry
 from chestxpg.tracing import JsonlTracer, load_run, read_outcomes
 from tests.unit.tracing.conftest import bare_state, call, counting_clock, manifest, study
 
@@ -18,6 +20,32 @@ def _reply(findings: list[tuple[str, str]], answers: list[tuple[str, str]]) -> d
         "findings": [{"concept": c, "assertion": a} for c, a in findings],
         "yes_no": [{"concept": c, "answer": a} for c, a in answers],
     }
+
+
+def _kept(name: str, concept: str, assertion: Assertion, region: str) -> EvidenceEntry:
+    return EvidenceEntry(
+        entry_id=f"{name}-{concept}",
+        concept=concept,
+        assertion=assertion,
+        side=Side.NA,
+        zone=Zone.NA,
+        severity="n/a",
+        region=region,
+        source_node=f"assess_{region}",
+        input="full_image",
+        call_id=f"{name}-assess_{region}",
+    )
+
+
+# s1's final evidence: the pleura's probable air leak hedged by the verifier, the fluid absent;
+# s2 kept nothing (its "air leak" was no concept ID, its heart read did not parse)
+KEPT = {
+    "s1": [
+        _kept("s1", "AIR_LEAK", Assertion.INDETERMINATE, "pleura"),
+        _kept("s1", "PLEURAL_FLUID", Assertion.ABSENT, "pleura"),
+    ],
+    "s2": [],
+}
 
 
 def _run(tmp_path: Path) -> Path:
@@ -68,7 +96,8 @@ def _run(tmp_path: Path) -> Path:
         for record in calls:
             tracer.log_call(record)
         for name in ("s1", "s2"):
-            tracer.log_study(study(bare_state(name)))
+            state = bare_state(name).model_copy(update={"evidence": KEPT[name]})
+            tracer.log_study(study(state))
     return path
 
 
@@ -84,6 +113,20 @@ def test_each_study_counts_once_per_concept(tmp_path: Path) -> None:
         "AIR_LEAK": (1, 1, 0, 0),  # s1: the pleura's probable over the lung's absent
         "BIG_HEART": (0, 0, 0, 2),  # s2's heart read did not parse
         "LUNG_SPOT": (0, 1, 0, 1),
+        "PLEURAL_FLUID": (0, 0, 1, 1),
+    }
+
+
+def test_the_evidence_kept_is_counted_the_same_way(tmp_path: Path) -> None:
+    """Per concept, each study by its final evidence's strongest assertion, else none: the
+    parser's drops and the verifier's changes show against what the reads said."""
+    outcomes = read_outcomes(load_run(_run(tmp_path)), CONCEPTS)
+
+    kept = {c: (o.present, o.indeterminate, o.absent, o.not_read) for c, o in outcomes.kept.items()}
+    assert kept == {
+        "AIR_LEAK": (0, 1, 0, 1),  # said present in s1 and s2; kept as indeterminate in s1
+        "BIG_HEART": (0, 0, 0, 2),
+        "LUNG_SPOT": (0, 0, 0, 2),  # said indeterminate in s1, kept nowhere
         "PLEURAL_FLUID": (0, 0, 1, 1),
     }
 

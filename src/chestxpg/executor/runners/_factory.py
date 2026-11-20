@@ -26,8 +26,11 @@ def standard_runners(vocabulary: Vocabulary, config: RunnerConfig | None = None)
     def second_read(ctx: NodeContext) -> NodeRunner:
         return SecondReadRunner(ctx, config)
 
+    def quality(ctx: NodeContext) -> NodeRunner:
+        return QualityRunner(ctx, config.quality_flags)
+
     factories: dict[NodeType, RunnerFactory] = {
-        NodeType.QUALITY_CHECK: QualityRunner,
+        NodeType.QUALITY_CHECK: quality,
         NodeType.ASSESS_REGION: AssessRunner,
         NodeType.RECORD: RecordRunner,
         NodeType.ZOOM: ZoomRunner,

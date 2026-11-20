@@ -3,6 +3,7 @@ PILOT (spec §3.2, §9.4); only IDs appear here."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import StrEnum
 
 from chestxpg.backends.types import DecodingParams
 
@@ -41,10 +42,27 @@ TARGETED_SCHEMA_ID = "targeted_answer_v2"
 DECODING = DecodingParams(temperature=0)
 
 
+class QualityFlagUse(StrEnum):
+    """What QUALITY_CHECK's region flags do (decision 0010 amendment 2026-11-20, "Quality
+    flags advisory").
+
+    - `hedge` (spec v0.7 §3.2, §5.4): the flags are stored, so a flagged region's read gets
+      the quality note, the verifier hedges its present_* entries, and no negative is written
+      for its concepts.
+    - `advisory`: each flag is logged `quality_flag_not_applied` and none is stored, so
+      nothing acts on it. The quality fields are stored either way.
+    """
+
+    HEDGE = "hedge"
+    ADVISORY = "advisory"
+
+
 @dataclass(frozen=True)
 class RunnerConfig:
     """`classifier_table`: label -> concept/threshold; without it SECOND_READ has no runner
-    and a graph using it is refused (decision 0007)."""
+    and a graph using it is refused (decision 0007). `quality_flags`: hedge, as the spec has
+    it, unless a run chooses advisory (decision 0010 amendment 2026-11-20)."""
 
     classifier_table: Mapping[str, ClassifierLabel] | None = None
     probe_temperature: float = PROBE_TEMPERATURE
+    quality_flags: QualityFlagUse = QualityFlagUse.HEDGE

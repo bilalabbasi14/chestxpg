@@ -6,6 +6,7 @@ prompt. Here the images and labels are synthetic and the runs come from scripted
 
 import csv
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -174,20 +175,54 @@ def test_the_header_names_the_runs_and_the_vlm(
     text = capsys.readouterr().out
     assert "vlm: fake-model" in text  # the scripted backends' model, from arm D's manifest
     assert "on NIH-labelled images / on the others" in text
-    assert "quality flags" not in text  # said only when a run ignored them
+    assert "quality flags: advisory" in text  # the smoke script's default, from the manifest
 
 
-def test_the_header_says_when_arm_d_ignored_the_quality_flags(
-    script: Any, kaggle: Kaggle, capsys: pytest.CaptureFixture[str]
-) -> None:
-    runs = kaggle.tmp / "diagnostic-runs"
-    kaggle.smoke(runs, "--arms", "D,A", "--ignore-quality-flags")
-    capsys.readouterr()
+def _runs_with(kaggle: Kaggle, name: str, *extra: str) -> list[str]:
+    runs = kaggle.tmp / name
+    kaggle.smoke(runs, "--arms", "D,A", *extra)
     args = kaggle.args()
     args[args.index("--runs") + 1] = str(runs)
+    return args
+
+
+def test_the_header_names_the_quality_flags_mode_arm_d_ran_with(
+    script: Any, kaggle: Kaggle, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = _runs_with(kaggle, "hedge-runs", "--quality-flags", "hedge")
+    capsys.readouterr()
 
     assert script.main(args) == 0
-    assert "quality flags: IGNORED (diagnostic run)" in capsys.readouterr().out
+    assert "quality flags: hedge" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("config", "said"),
+    [
+        ({"quality_flags_ignored": True}, "quality flags: ignored (diagnostic run)"),
+        ({}, "quality flags: not recorded"),
+    ],
+)
+def test_the_header_reads_an_older_run_s_manifest(
+    script: Any,
+    kaggle: Kaggle,
+    capsys: pytest.CaptureFixture[str],
+    config: dict[str, Any],
+    said: str,
+) -> None:
+    """Runs before the mode was recorded: ignored by the earlier diagnostic, or not recorded
+    (they hedged)."""
+    args = _runs_with(kaggle, "older-runs")
+    (run_dir,) = (kaggle.tmp / "older-runs").glob("smoke-D-*")
+    path = run_dir / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    del manifest["config"]["quality_flags"]
+    manifest["config"].update(config)
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    capsys.readouterr()
+
+    assert script.main(args) == 0
+    assert said in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------

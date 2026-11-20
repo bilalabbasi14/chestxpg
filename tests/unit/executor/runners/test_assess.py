@@ -7,6 +7,7 @@ import yaml
 
 from chestxpg.backends.scripted import EMPTY, UNPARSABLE, ScriptedVLM
 from chestxpg.enums import Assertion, Outcome, RegionStatus, Side, Zone
+from chestxpg.executor.runners import QualityFlagUse, RunnerConfig
 from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import AssessRegionNode, Graph
 from chestxpg.state import ConflictStatus
@@ -502,9 +503,62 @@ def test_agreeing_finding_and_answer_are_no_conflict(vocab: Vocabulary, graph: G
 REASONS = ["cut_off", "overlying_object", "rotation", "exposure", "motion"]
 
 
-def _quality(vocab: Vocabulary, graph: Graph, reply: object) -> Ran:
+def _quality(
+    vocab: Vocabulary, graph: Graph, reply: object, config: RunnerConfig | None = None
+) -> Ran:
     vlm = ScriptedVLM({"quality_v1": [reply]})
-    return run_node(vocab, graph, node_of(graph, "quality"), state_with(), make_backends(vlm=vlm))
+    node = node_of(graph, "quality")
+    return run_node(vocab, graph, node, state_with(), make_backends(vlm=vlm), config=config)
+
+
+# advisory quality flags (decision 0010 amendment 2026-11-20, "Quality flags advisory")
+ADVISORY = RunnerConfig(quality_flags=QualityFlagUse.ADVISORY)
+
+
+def test_the_quality_flags_hedge_by_default_as_the_spec_has_them() -> None:
+    assert [mode.value for mode in QualityFlagUse] == ["hedge", "advisory"]
+    assert RunnerConfig().quality_flags is QualityFlagUse.HEDGE
+
+
+def test_advisory_flags_are_logged_but_not_stored(vocab: Vocabulary, graph: Graph) -> None:
+    reply = {
+        "projection": "PA",
+        "affected_regions": [
+            {"region": "pleura", "reason": "cut_off"},
+            {"region": "heart", "reason": "motion"},
+            {"region": "pleura", "reason": "exposure"},  # a second reason: logged once
+        ],
+    }
+    ran = _quality(vocab, graph, reply, ADVISORY)
+
+    assert ran.outcome is Outcome.OK
+    assert ran.state.quality.flags == []  # so no quality note, no hedge, negatives allowed
+    assert ran.state.quality.projection == "PA"  # the fields are stored as before
+    assert ran.failures == [
+        ("quality_flag_not_applied", "pleura: cut_off"),
+        ("quality_flag_not_applied", "heart: motion"),
+    ]
+
+
+def test_advisory_mode_still_logs_a_flag_without_a_reason(vocab: Vocabulary, graph: Graph) -> None:
+    reply = {"affected_regions": ["lung_left", {"region": "heart", "reason": "rotation"}]}
+    ran = _quality(vocab, graph, reply, ADVISORY)
+
+    assert ran.state.quality.flags == []
+    assert ran.failures == [
+        ("quality_flag_without_reason", "lung_left"),
+        ("quality_flag_not_applied", "heart: rotation"),
+    ]
+
+
+def test_hedge_mode_stores_the_flags_and_logs_none_as_not_applied(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    reply = {"affected_regions": [{"region": "heart", "reason": "rotation"}]}
+    ran = _quality(vocab, graph, reply, RunnerConfig(quality_flags=QualityFlagUse.HEDGE))
+
+    assert ran.state.quality.flags == ["heart"]
+    assert ran.failures == []
 
 
 def test_quality_check_stores_fields_and_affected_regions(vocab: Vocabulary, graph: Graph) -> None:

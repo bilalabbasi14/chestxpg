@@ -36,6 +36,7 @@ def test_failure_codes_match_failure_table() -> None:
         "final_check_failed",  # §5.2, §5.5 (spec v0.7.1 CC-1; v0.7.3 §2.2)
         "quality_flag_without_reason",  # §3.2, decision 0010 amendment 2026-11-20
         "attribute_coerced",  # §5.2, decision 0010 amendment 2026-11-20
+        "quality_flag_not_applied",  # §3.2, decision 0010 amendment 2026-11-20
     }
 
 

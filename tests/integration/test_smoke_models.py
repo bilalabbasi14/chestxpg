@@ -468,17 +468,17 @@ def test_a_vlm_file_that_cannot_be_read_is_refused(
     assert setup.built == 0
 
 
-# -- --ignore-quality-flags (decision 0020, 2026-11-20 amendment) ---------------------------
+# -- --quality-flags (decisions 0010 and 0020, 2026-11-20 amendments) -----------------------
 
-# every quality field fine, yet every region flagged (with a reason, decision 0010 amendment
-# 2026-11-20): what MedGemma-4B answered on NIH images, then without reasons
+# every quality field fine, yet every region flagged with a reason: what MedGemma-4B answered on
+# NIH images
 REGIONS = list(VOCAB.region_ids())
 FLAGGED = {
     "projection": "PA",
     "rotation": "none",
     "inspiration": "adequate",
     "penetration": "adequate",
-    "affected_regions": [{"region": r, "reason": "exposure"} for r in REGIONS],
+    "affected_regions": [{"region": r, "reason": "cut_off"} for r in REGIONS],
 }
 
 
@@ -491,61 +491,70 @@ def _negatives(run_dir: Path) -> list[int]:
     ]
 
 
-def test_by_default_the_quality_check_s_region_flags_are_kept(setup: Setup) -> None:
+def _not_applied(run_dir: Path) -> list[list[str]]:
+    """Per study, the details of its `quality_flag_not_applied` records."""
+    return [
+        [f.detail for f in study.final_state.failures if f.code.value == "quality_flag_not_applied"]
+        for study in load_run(run_dir).studies
+    ]
+
+
+def test_by_default_the_quality_flags_are_logged_but_not_applied(setup: Setup) -> None:
     setup.quality = FLAGGED
     out = setup.tmp / "out"
 
     assert setup.main(setup.args(out, "--arms", "D")) == 0
 
-    run = load_run(_runs(out, "D")[0])
-    assert [s.final_state.quality.flags for s in run.studies] == [REGIONS] * 2
-    assert "quality_flags_ignored" not in run.manifest.config
-    assert _negatives(_runs(out, "D")[0]) == [0, 0]  # no negative where a region is flagged
-
-
-def test_ignoring_quality_flags_clears_them_after_the_quality_check(setup: Setup) -> None:
-    setup.quality = FLAGGED
-    out = setup.tmp / "out"
-
-    assert setup.main(setup.args(out, "--arms", "D", "--ignore-quality-flags")) == 0
-
-    run = load_run(_runs(out, "D")[0])
+    (run_dir,) = _runs(out, "D")
+    run = load_run(run_dir)
+    assert run.manifest.config["quality_flags"] == "advisory"
     assert [s.final_state.quality.flags for s in run.studies] == [[], []]
     assert {s.final_state.quality.projection for s in run.studies} == {"PA"}  # fields kept
+    assert _not_applied(run_dir) == [[f"{r}: cut_off" for r in REGIONS]] * 2
+    assert all(n > 0 for n in _negatives(run_dir))  # nothing stops the normal reads' negatives
     quality_calls = [c for c in run.calls if c.node_id == "quality_check"]
-    assert len(quality_calls) == 2  # the check still runs, and its reply is logged as given
-    assert all(c.parsed_output == FLAGGED for c in quality_calls)
+    assert all(c.parsed_output == FLAGGED for c in quality_calls)  # logged as given
 
 
-def test_with_quality_flags_ignored_the_normal_reads_negatives_are_written(setup: Setup) -> None:
+def test_hedge_applies_the_flags_as_the_spec_has_them(setup: Setup) -> None:
     setup.quality = FLAGGED
     out = setup.tmp / "out"
 
-    setup.main(setup.args(out, "--arms", "D", "--ignore-quality-flags"))
+    assert setup.main(setup.args(out, "--arms", "D", "--quality-flags", "hedge")) == 0
 
-    assert all(n > 0 for n in _negatives(_runs(out, "D")[0]))
+    (run_dir,) = _runs(out, "D")
+    run = load_run(run_dir)
+    assert run.manifest.config["quality_flags"] == "hedge"
+    assert [s.final_state.quality.flags for s in run.studies] == [REGIONS] * 2
+    assert _not_applied(run_dir) == [[], []]
+    assert _negatives(run_dir) == [0, 0]  # no negative where a region is flagged
 
 
-def test_the_manifest_and_the_summary_say_quality_flags_were_ignored(
-    setup: Setup, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("mode", ["advisory", "hedge"])
+def test_the_summary_names_the_mode(
+    setup: Setup, capsys: pytest.CaptureFixture[str], mode: str
 ) -> None:
-    out = setup.tmp / "out"
+    setup.main(setup.args(setup.tmp / "out", "--quality-flags", mode))
 
-    setup.main(setup.args(out, "--ignore-quality-flags"))
-
-    assert load_run(_runs(out, "D")[0]).manifest.config["quality_flags_ignored"] is True
-    assert "QUALITY FLAGS IGNORED: diagnostic run" in capsys.readouterr().out
+    assert f"quality flags: {mode}" in capsys.readouterr().out
 
 
-def test_every_template_set_runs_with_quality_flags_ignored(setup: Setup) -> None:
+def test_every_template_set_runs_with_the_mode(setup: Setup) -> None:
     setup.quality = FLAGGED
     out = setup.tmp / "out"
 
-    assert setup.main(setup.args(out, "--template-sets", "V0,V3", "--ignore-quality-flags")) == 0
+    assert setup.main(setup.args(out, "--template-sets", "V0,V3", "--quality-flags", "hedge")) == 0
 
     runs = _runs(out, "D")
     assert len(runs) == 2
     for run_dir in runs:
         run = load_run(run_dir)
-        assert run.manifest.config["quality_flags_ignored"] is True
-        assert {tuple(s.final_state.quality.flags) for s in run.studies} == {()}
+        assert run.manifest.config["quality_flags"] == "hedge"
+        assert {tuple(s.final_state.quality.flags) for s in run.studies} == {tuple(REGIONS)}
+
+
+@pytest.mark.parametrize("extra", [["--quality-flags", "ignore"], ["--ignore-quality-flags"]])
+def test_an_unknown_mode_or_the_old_option_is_refused(setup: Setup, extra: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        setup.main(setup.args(setup.tmp / "out", *extra))
+    assert setup.built == 0

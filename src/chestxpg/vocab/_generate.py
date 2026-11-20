@@ -202,7 +202,8 @@ def _finding_branch(region: str, concept: FileConcept, region_sides: list[str]) 
         "assertion": {"enum": assertions},
         "side": {"enum": sides},
         "zone": {"enum": list(zones)},
-        "severity": {"const": "n/a"},  # D13: no severity scale approved yet
+        # no severity: D13 approves no scale, so it is not asked and code sets n/a
+        # (decision 0004 amendment 2026-11-20)
     }
     return _object(properties, list(properties))
 

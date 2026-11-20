@@ -173,6 +173,20 @@ def test_the_header_names_the_runs_and_the_vlm(
     text = capsys.readouterr().out
     assert "vlm: fake-model" in text  # the scripted backends' model, from arm D's manifest
     assert "on NIH-labelled images / on the others" in text
+    assert "quality flags" not in text  # said only when a run ignored them
+
+
+def test_the_header_says_when_arm_d_ignored_the_quality_flags(
+    script: Any, kaggle: Kaggle, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runs = kaggle.tmp / "diagnostic-runs"
+    kaggle.smoke(runs, "--arms", "D,A", "--ignore-quality-flags")
+    capsys.readouterr()
+    args = kaggle.args()
+    args[args.index("--runs") + 1] = str(runs)
+
+    assert script.main(args) == 0
+    assert "quality flags: IGNORED (diagnostic run)" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------

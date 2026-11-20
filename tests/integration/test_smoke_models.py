@@ -59,6 +59,7 @@ class Setup:
         roles = {role.value: "vlm" for role in TextRole}
         self.config.write_text(yaml.safe_dump({"vlm": vlm, "roles": roles}), encoding="utf-8")
         self.unparsable: frozenset[str] = frozenset()
+        self.quality: dict[str, Any] | None = None
         self.given: dict[str, Any] = {}
         self.built = 0
 
@@ -67,7 +68,9 @@ class Setup:
     ) -> ScriptedSmokeBackends:
         self.given = {"config": config, "templates": templates, "vocabulary": vocabulary}
         self.built += 1
-        return ScriptedSmokeBackends(VOCAB, unparsable=self.unparsable, templates=templates)
+        return ScriptedSmokeBackends(
+            VOCAB, unparsable=self.unparsable, templates=templates, quality=self.quality
+        )
 
     def args(self, out: Path, *extra: str) -> list[str]:
         return [
@@ -458,3 +461,84 @@ def test_a_vlm_file_that_cannot_be_read_is_refused(
     assert setup.main(setup.args(out, "--vlm", str(setup.tmp / "missing.yaml"))) == 2
     assert "--vlm" in capsys.readouterr().err
     assert setup.built == 0
+
+
+# -- --ignore-quality-flags (decision 0020, 2026-11-20 amendment) ---------------------------
+
+# every quality field fine, yet every region flagged: what MedGemma-4B answered on NIH images
+FLAGGED = {
+    "projection": "PA",
+    "rotation": "none",
+    "inspiration": "adequate",
+    "penetration": "adequate",
+    "affected_regions": list(VOCAB.region_ids()),
+}
+
+
+def _negatives(run_dir: Path) -> list[int]:
+    """Per study, the negative sentences of its report."""
+    return [
+        sum(s.kind.value == "negative" for s in study.final_state.report.sentences)
+        for study in load_run(run_dir).studies
+        if study.final_state.report
+    ]
+
+
+def test_by_default_the_quality_check_s_region_flags_are_kept(setup: Setup) -> None:
+    setup.quality = FLAGGED
+    out = setup.tmp / "out"
+
+    assert setup.main(setup.args(out, "--arms", "D")) == 0
+
+    run = load_run(_runs(out, "D")[0])
+    assert [s.final_state.quality.flags for s in run.studies] == [FLAGGED["affected_regions"]] * 2
+    assert "quality_flags_ignored" not in run.manifest.config
+    assert _negatives(_runs(out, "D")[0]) == [0, 0]  # no negative where a region is flagged
+
+
+def test_ignoring_quality_flags_clears_them_after_the_quality_check(setup: Setup) -> None:
+    setup.quality = FLAGGED
+    out = setup.tmp / "out"
+
+    assert setup.main(setup.args(out, "--arms", "D", "--ignore-quality-flags")) == 0
+
+    run = load_run(_runs(out, "D")[0])
+    assert [s.final_state.quality.flags for s in run.studies] == [[], []]
+    assert {s.final_state.quality.projection for s in run.studies} == {"PA"}  # fields kept
+    quality_calls = [c for c in run.calls if c.node_id == "quality_check"]
+    assert len(quality_calls) == 2  # the check still runs, and its reply is logged as given
+    assert all(c.parsed_output == FLAGGED for c in quality_calls)
+
+
+def test_with_quality_flags_ignored_the_normal_reads_negatives_are_written(setup: Setup) -> None:
+    setup.quality = FLAGGED
+    out = setup.tmp / "out"
+
+    setup.main(setup.args(out, "--arms", "D", "--ignore-quality-flags"))
+
+    assert all(n > 0 for n in _negatives(_runs(out, "D")[0]))
+
+
+def test_the_manifest_and_the_summary_say_quality_flags_were_ignored(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = setup.tmp / "out"
+
+    setup.main(setup.args(out, "--ignore-quality-flags"))
+
+    assert load_run(_runs(out, "D")[0]).manifest.config["quality_flags_ignored"] is True
+    assert "QUALITY FLAGS IGNORED: diagnostic run" in capsys.readouterr().out
+
+
+def test_every_template_set_runs_with_quality_flags_ignored(setup: Setup) -> None:
+    setup.quality = FLAGGED
+    out = setup.tmp / "out"
+
+    assert setup.main(setup.args(out, "--template-sets", "V0,V3", "--ignore-quality-flags")) == 0
+
+    runs = _runs(out, "D")
+    assert len(runs) == 2
+    for run_dir in runs:
+        run = load_run(run_dir)
+        assert run.manifest.config["quality_flags_ignored"] is True
+        assert {tuple(s.final_state.quality.flags) for s in run.studies} == {()}

@@ -1,15 +1,19 @@
-"""QUALITY_CHECK runner (spec §3.2; decision 0010 answer 5, decision 0017 item 2).
+"""QUALITY_CHECK runner (spec §3.2; decision 0010 answer 5 and amendment 2026-11-20,
+decision 0017 item 2).
 
-The reply gives the four quality fields and `affected_regions`, the coverage regions whose
-assessment image quality limits; regions outside the coverage are dropped. The fields are
-stored as strings and the regions as `Quality.flags`. The verifier then hedges present_*
-findings there (§5.3), and no negative is stated for those regions' concepts.
+The reply gives the four quality fields and `affected_regions`: one `{"region", "reason"}`
+object per coverage region whose assessment image quality limits, the reason from a fixed list.
+The fields are stored as strings and the flagged regions, once each, as `Quality.flags`; the
+reasons stay in the call log. A region outside the coverage is dropped. A coverage region
+without a reason on the list, such as a bare region ID, is not flagged and is logged
+`quality_flag_without_reason`. The verifier then hedges present_* findings in flagged regions
+(§5.3), and no negative is stated for those regions' concepts.
 """
 
 from typing import Any
 
 from chestxpg.backends.types import VLMRequest
-from chestxpg.enums import Outcome
+from chestxpg.enums import FailureCode, Outcome
 from chestxpg.executor.interface import NodeContext
 from chestxpg.executor.runners._common import log_response
 from chestxpg.executor.runners._config import DECODING, QUALITY_SCHEMA_ID, QUALITY_TEMPLATE_ID
@@ -17,6 +21,7 @@ from chestxpg.state.models import Quality, State
 from chestxpg.vocab.vocabulary import Vocabulary
 
 AFFECTED_REGIONS = "affected_regions"
+REGION, REASON = "region", "reason"
 
 # DRAFT(spec§3.2): the quality value lists (template design v0.1 open decision T1), adopted
 # as drafted until PILOT shows unusable answers. A value off the list is still stored.
@@ -27,17 +32,25 @@ QUALITY_VALUES: dict[str, list[str]] = {
     "penetration": ["adequate", "under", "over", "unknown"],
 }
 FIELDS = tuple(QUALITY_VALUES)
+# DRAFT(spec§3.2): why a region's assessment is limited (decision 0010 amendment 2026-11-20).
+# A flag needs one of these; a flag without one is ignored.
+QUALITY_REASONS = ("cut_off", "overlying_object", "rotation", "exposure", "motion")
 
 
 def quality_schema(vocabulary: Vocabulary) -> dict[str, Any]:
-    """`quality_v1`: the four fields with their value lists, and the affected regions out
-    of the vocabulary's coverage regions."""
+    """`quality_v1`: the four fields with their value lists, and the affected regions, each
+    a coverage region of the vocabulary with a reason from the list."""
     properties: dict[str, Any] = {name: {"enum": values} for name, values in QUALITY_VALUES.items()}
-    properties[AFFECTED_REGIONS] = {
-        "type": "array",
-        "items": {"enum": vocabulary.region_ids()},
-        "uniqueItems": True,
+    flag = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": [REGION, REASON],
+        "properties": {
+            REGION: {"enum": vocabulary.region_ids()},
+            REASON: {"enum": list(QUALITY_REASONS)},
+        },
     }
+    properties[AFFECTED_REGIONS] = {"type": "array", "items": flag, "uniqueItems": True}
     return {
         "type": "object",
         "additionalProperties": False,
@@ -69,11 +82,31 @@ class QualityRunner:
             log_response(ctx, request, call_id, QUALITY_TEMPLATE_ID, response, Outcome.PARSE_FAIL)
             return state, Outcome.PARSE_FAIL
         log_response(ctx, request, call_id, QUALITY_TEMPLATE_ID, response)
-        coverage = set(state.regions)
-        affected = parsed.get(AFFECTED_REGIONS)
+        flags, without_reason = _flags(parsed.get(AFFECTED_REGIONS), set(state.regions))
+        for region in without_reason:
+            ctx.report_failure(FailureCode.QUALITY_FLAG_WITHOUT_REASON, region)
         new = state.model_copy(deep=True)
         new.quality = Quality(
             **{name: str(parsed[name]) for name in FIELDS if parsed.get(name) is not None},
-            flags=[r for r in affected if r in coverage] if isinstance(affected, list) else [],
+            flags=flags,
         )
         return new, Outcome.OK
+
+
+def _flags(affected: object, coverage: set[str]) -> tuple[list[str], list[str]]:
+    """The coverage regions flagged with a reason on the list, once each in reply order; and
+    one coverage region per flag without such a reason. Anything naming no coverage region
+    is dropped."""
+    flags: list[str] = []
+    without_reason: list[str] = []
+    for item in affected if isinstance(affected, list) else []:
+        region = item.get(REGION) if isinstance(item, dict) else item
+        if not isinstance(region, str) or region not in coverage:
+            continue
+        reason = item.get(REASON) if isinstance(item, dict) else None
+        if isinstance(reason, str) and reason in QUALITY_REASONS:
+            if region not in flags:
+                flags.append(region)
+        else:
+            without_reason.append(region)
+    return flags, without_reason

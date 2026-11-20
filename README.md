@@ -263,9 +263,9 @@ V3 with a finding tied to the description and "possible" tied to present_probabl
 indeterminate). A result on public images says which variants to try on PILOT, not which is
 better. `--vlm <file>` swaps the configuration's `vlm` section for the file's (MedGemma-4B, say)
 and keeps its roles, so another VLM runs the same sets; give each VLM its own `--out`.
-`--ignore-quality-flags`, a diagnostic, clears the quality check's region flags in arm D, so
-the region reads are seen without the quality note and the quality hedge; the manifest records
-it. `scripts/compare_smoke_labels.py --runs <out> [--set V4]` prints the NIH labels next to a
+`--quality-flags advisory` (the default, as in P0) logs and counts the quality check's region
+flags without applying them; `--quality-flags hedge` applies them (the quality note, the hedge,
+no negatives for a flagged region); the manifest records which. `scripts/compare_smoke_labels.py --runs <out> [--set V4]` prints the NIH labels next to a
 VLM's runs of one set, with the report's stated and "Possible ..." sentences counted apart. Its
 runs use the `SMOKE` split, allowed only in a manifest
 marked `smoke_test: true`: the measures (`python -m chestxpg.tracing summarize`) and the report
@@ -287,7 +287,8 @@ UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/run_pilot.py ... \
 ```
 
 It runs arm A and the seed graph (arm D) with the draft template set and an integer call cap of
-at least 30, on PILOT (default) or POOL. It refuses CONFIRM and TEST, because the graph and
+at least 29, on PILOT (default) or POOL. The quality check's region flags are advisory, logged
+and counted but not applied, unless `--quality-flags hedge` (decision 0010). It refuses CONFIRM and TEST, because the graph and
 the templates are not frozen. It prints counts only, and the run manifest records the GPUs,
 the driver and CUDA versions, the package versions and each model's device map.
 

@@ -68,6 +68,8 @@ class AssessRunner:
         )
         for code, detail in items.drops:
             ctx.report_failure(code, detail)
+        for detail in items.coerced:
+            ctx.report_failure(FailureCode.ATTRIBUTE_COERCED, detail)
         result = record_region_answer(
             state,
             node.id,

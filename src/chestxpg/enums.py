@@ -128,3 +128,6 @@ class FailureCode(StrEnum):
     # QUALITY_CHECK: an affected region without a reason on the list, ignored (decision 0010
     # amendment 2026-11-20)
     QUALITY_FLAG_WITHOUT_REASON = "quality_flag_without_reason"
+    # a region read's finding kept with an invalid or missing side or zone, or a severity,
+    # set to n/a (decision 0010 amendment 2026-11-20)
+    ATTRIBUTE_COERCED = "attribute_coerced"

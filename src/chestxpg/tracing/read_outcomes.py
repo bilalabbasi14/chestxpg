@@ -11,6 +11,11 @@ anything, so a count shows what the prompts drew from the model:
 - per zoom call, its assertion, or `unparsed` when no assertion could be read (a parse
   failure or a failed call).
 
+Next to it, `kept` counts each study's final evidence the same way (decision 0020 amendment
+2026-11-20): per concept, the strongest assertion of its entries, else none (`not_read`). The
+two differ where the item parser dropped or changed an item, or the verifier changed an
+entry.
+
 A region read is a call that ended OK at a node the manifest types ASSESS_REGION; a zoom, at
 a ZOOM node. Arm A has neither.
 """
@@ -47,15 +52,16 @@ class ConceptOutcomes:
     present: int
     indeterminate: int
     absent: int
-    not_read: int
+    not_read: int  # for `kept`: no entry of the concept
 
 
 @dataclass(frozen=True)
 class ReadOutcomes:
     studies: int
     calls: int  # every call of the run, region reads or not
-    concepts: dict[str, ConceptOutcomes]
+    concepts: dict[str, ConceptOutcomes]  # what the region reads' replies said
     zooms: dict[str, int]  # each zoom call's assertion, or UNPARSED
+    kept: dict[str, ConceptOutcomes]  # what the studies' final evidence kept
 
     @property
     def calls_per_study(self) -> float | None:
@@ -93,14 +99,32 @@ def read_outcomes(run: RunLog, concepts: Iterable[str]) -> ReadOutcomes:
             for concept, answer in _said(reply):
                 by_study = strongest[concept]
                 by_study[call.study_hash] = max(by_study.get(call.study_hash, 0), _RANK[answer])
+    kept: dict[str, dict[str, int]] = defaultdict(dict)
+    for study in run.studies:
+        for entry in study.final_state.evidence:
+            by_study = kept[entry.concept]
+            rank = _RANK[entry.assertion.value]
+            by_study[study.study_hash] = max(by_study.get(study.study_hash, 0), rank)
+    return ReadOutcomes(
+        studies=len(studies),
+        calls=len(run.calls),
+        concepts=_counted(wanted, strongest, len(studies)),
+        zooms=zooms,
+        kept=_counted(wanted, kept, len(studies)),
+    )
+
+
+def _counted(
+    concepts: list[str], strongest: Mapping[str, Mapping[str, int]], studies: int
+) -> dict[str, ConceptOutcomes]:
     outcomes = {}
-    for concept in wanted:
+    for concept in concepts:
         ranks = list(strongest.get(concept, {}).values())
         present, indeterminate, absent = (ranks.count(r) for r in (3, 2, 1))
         outcomes[concept] = ConceptOutcomes(
             present=present,
             indeterminate=indeterminate,
             absent=absent,
-            not_read=len(studies) - len(ranks),
+            not_read=studies - len(ranks),
         )
-    return ReadOutcomes(studies=len(studies), calls=len(run.calls), concepts=outcomes, zooms=zooms)
+    return outcomes

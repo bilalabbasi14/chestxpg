@@ -1101,6 +1101,7 @@
           "contradiction_unresolved",
           "final_check_failed",
           "quality_flag_without_reason",
+          "quality_flag_not_applied",
           "attribute_coerced"
         ],
         "title": "FailureCode",

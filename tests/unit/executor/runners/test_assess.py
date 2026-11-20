@@ -386,38 +386,109 @@ def test_agreeing_finding_and_answer_are_no_conflict(vocab: Vocabulary, graph: G
 
 
 # ---------------------------------------------------------------------------
-# QUALITY_CHECK (decision 0010 answer 5; reply field and values: decision 0017, item 2)
+# QUALITY_CHECK (decision 0010 answer 5; reply field and values: decision 0017, item 2;
+# a reason per affected region: decision 0010 amendment 2026-11-20)
 # ---------------------------------------------------------------------------
+
+REASONS = ["cut_off", "overlying_object", "rotation", "exposure", "motion"]
+
+
+def _quality(vocab: Vocabulary, graph: Graph, reply: object) -> Ran:
+    vlm = ScriptedVLM({"quality_v1": [reply]})
+    return run_node(vocab, graph, node_of(graph, "quality"), state_with(), make_backends(vlm=vlm))
 
 
 def test_quality_check_stores_fields_and_affected_regions(vocab: Vocabulary, graph: Graph) -> None:
-    vlm = ScriptedVLM(
+    ran = _quality(
+        vocab,
+        graph,
         {
-            "quality_v1": [
-                {
-                    "projection": "AP",
-                    "rotation": "mild",
-                    "affected_regions": ["pleura", "not_a_region"],
-                }
-            ]
-        }
+            "projection": "AP",
+            "rotation": "mild",
+            "affected_regions": [
+                {"region": "pleura", "reason": "cut_off"},
+                {"region": "not_a_region", "reason": "motion"},
+            ],
+        },
     )
-    ran = run_node(vocab, graph, node_of(graph, "quality"), state_with(), make_backends(vlm=vlm))
 
     assert ran.outcome is Outcome.OK
     assert (ran.state.quality.projection, ran.state.quality.rotation) == ("AP", "mild")
     assert ran.state.quality.flags == ["pleura"]  # only coverage regions, stored as flags
     assert ran.templates == ["quality_v1"]
+    assert ran.failures == []  # a region outside the coverage is dropped, as before
+
+
+@pytest.mark.parametrize("reason", REASONS)
+def test_each_reason_on_the_list_flags_its_region(
+    vocab: Vocabulary, graph: Graph, reason: str
+) -> None:
+    ran = _quality(vocab, graph, {"affected_regions": [{"region": "heart", "reason": reason}]})
+
+    assert ran.state.quality.flags == ["heart"]
+    assert ran.failures == []
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [
+        "pleura",  # a region ID alone: the reply format before reasons
+        {"region": "pleura"},
+        {"region": "pleura", "reason": "poor quality"},
+        {"region": "pleura", "reason": None},
+        {"region": "pleura", "reason": ["cut_off"]},
+    ],
+)
+def test_a_region_flag_without_a_valid_reason_is_ignored_and_logged(
+    vocab: Vocabulary, graph: Graph, flag: object
+) -> None:
+    ran = _quality(vocab, graph, {"projection": "PA", "affected_regions": [flag]})
+
+    assert ran.outcome is Outcome.OK
+    assert ran.state.quality.flags == []
+    assert ran.state.quality.projection == "PA"  # the fields are still stored
+    assert ran.failures == [("quality_flag_without_reason", "pleura")]
+
+
+def test_flags_with_and_without_a_reason_are_told_apart(vocab: Vocabulary, graph: Graph) -> None:
+    ran = _quality(
+        vocab,
+        graph,
+        {
+            "affected_regions": [
+                {"region": "lung_right", "reason": "rotation"},
+                {"region": "heart", "reason": "unclear"},
+                "lung_left",
+                {"region": "pleura", "reason": "exposure"},
+                {"region": "lung_right", "reason": "motion"},  # a second reason: flagged once
+            ]
+        },
+    )
+
+    assert ran.state.quality.flags == ["lung_right", "pleura"]
+    assert ran.failures == [
+        ("quality_flag_without_reason", "heart"),
+        ("quality_flag_without_reason", "lung_left"),
+    ]
+
+
+@pytest.mark.parametrize("flag", ["not_a_region", {"region": "not_a_region"}, {"reason": "motion"}])
+def test_a_flag_outside_the_coverage_is_dropped_without_a_log(
+    vocab: Vocabulary, graph: Graph, flag: object
+) -> None:
+    ran = _quality(vocab, graph, {"affected_regions": [flag]})
+
+    assert ran.state.quality.flags == []
+    assert ran.failures == []
 
 
 def test_the_old_flags_field_is_not_read(vocab: Vocabulary, graph: Graph) -> None:
-    vlm = ScriptedVLM({"quality_v1": [{"projection": "PA", "flags": ["pleura"]}]})
-    ran = run_node(vocab, graph, node_of(graph, "quality"), state_with(), make_backends(vlm=vlm))
+    ran = _quality(vocab, graph, {"projection": "PA", "flags": ["pleura"]})
 
     assert ran.state.quality.flags == []
 
 
-def test_the_quality_schema_lists_the_values_and_the_vocabulary_s_regions(
+def test_the_quality_schema_lists_the_values_the_regions_and_the_reasons(
     vocab: Vocabulary, graph: Graph
 ) -> None:
     vlm = ScriptedVLM({"quality_v1": [{"affected_regions": []}]})
@@ -429,8 +500,13 @@ def test_the_quality_schema_lists_the_values_and_the_vocabulary_s_regions(
     assert properties["rotation"]["enum"] == ["none", "mild", "marked", "unknown"]
     assert properties["inspiration"]["enum"] == ["adequate", "low", "unknown"]
     assert properties["penetration"]["enum"] == ["adequate", "under", "over", "unknown"]
-    assert properties["affected_regions"]["items"]["enum"] == vocab.region_ids()
     assert set(request.output_schema["required"]) == set(properties)
+    flag = properties["affected_regions"]["items"]
+    assert flag["type"] == "object"
+    assert flag["additionalProperties"] is False
+    assert flag["required"] == ["region", "reason"]
+    assert flag["properties"]["region"]["enum"] == vocab.region_ids()
+    assert flag["properties"]["reason"]["enum"] == REASONS
 
 
 def test_a_quality_value_off_the_list_is_still_stored_as_a_string(

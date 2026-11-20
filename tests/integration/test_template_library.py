@@ -118,7 +118,7 @@ QUALITY_EXAMPLE = {
     "rotation": "none",
     "inspiration": "adequate",
     "penetration": "adequate",
-    "affected_regions": [],
+    "affected_regions": [{"region": "pleura", "reason": "cut_off"}],
 }
 
 
@@ -639,6 +639,20 @@ def test_the_quality_wording_lists_the_schema_s_values(reads: dict[str, Read]) -
         assert re.findall(r'"([^"]+)"', line) == schema["properties"][field]["enum"]
     for region in VOCAB.region_ids():
         assert f"{region}: {VOCAB.region_display(region)}" in prompt
+
+
+def test_the_quality_wording_asks_each_flag_for_a_reason_from_the_schema_s_list(
+    reads: dict[str, Read],
+) -> None:
+    """Decision 0010 amendment 2026-11-20: a flag is a region with a reason."""
+    prompt = reads["quality_v1"].calls["quality_v1"]["prompt"]
+    flag = _schema_in(prompt)["properties"]["affected_regions"]["items"]
+    part = prompt[prompt.index("- affected_regions:") : prompt.index("Regions:")]
+
+    assert '{"region": "<region ID>", "reason": "<reason>"}' in part
+    listed = re.findall(r'^\s+- "([a-z_]+)": ', part, flags=re.MULTILINE)
+    assert listed == flag["properties"]["reason"]["enum"]
+    assert "Use [] if none." in part
 
 
 def test_no_read_sees_another_read_s_answer(reads: dict[str, Read]) -> None:

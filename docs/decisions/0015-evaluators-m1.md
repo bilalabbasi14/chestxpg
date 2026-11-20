@@ -358,3 +358,27 @@ first N studies in manifest order, read by the same `read_manifest`, which is th
 **Tests:** `tests/unit/data/test_references.py` (the first N in order, the header, unchanged
 bytes without a limit, a limit above the size, hashes checked beyond the limit, a limit below
 1), `tests/integration/test_export_references.py` (the option and its refusals).
+
+### 2026-11-21 — GREEN's batch size can be set (researcher decision)
+**Problem.** GREEN's package judges pairs in batches of 8 (`green_score.GREEN.batch_size`,
+up to 2048 tokens each, float16). On the lab GPU, an NVIDIA RTX 4000 Ada with 20 GB, the
+7B model and a batch of 8 do not fit: scoring stopped twice with CUDA out of memory, also with
+PyTorch's `expandable_segments` allocator setting.
+
+**Decision.**
+- `load_green_model(model_dir, batch_size=N)` and `score_reports.py --green-batch-size N` set
+  the package's batch size after loading it; the package reads it each time it judges pairs.
+  The default is the authors' 8 (`GREEN_AUTHORS_BATCH_SIZE`); a size below 1 is refused before
+  the package loads (`EvaluationError`; the script exits 2).
+- **Recorded:** the batch size is part of the evaluator's model description
+  (`...; batch size N`), so every `summary.json` names it.
+- **Fixed across runs** (researcher decision): GREEN's outputs can depend on how pairs are
+  batched (A14), so the batch size used for P0 stays the same for every later scoring run,
+  TEST included. The chosen size is **4**, or **2** if 4 does not fit; the size that runs is
+  recorded with the P0 scores.
+- **Not chosen:** a quantised GREEN (changes the evaluator), or scoring on another machine
+  (moves credentialed data).
+
+**Tests:** `tests/unit/evaluation/test_green_package.py` (default 8, a smaller size set and
+recorded, sizes below 1 refused), `tests/integration/test_score_reports.py` (the option, its
+default and its refusals).

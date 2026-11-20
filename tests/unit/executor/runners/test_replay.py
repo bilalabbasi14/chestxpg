@@ -47,11 +47,23 @@ def test_a_valid_item_is_an_answer_with_no_issue(vocab: Vocabulary) -> None:
     )
 
 
+@pytest.mark.parametrize("zone", [None, "zz-nowhere"], ids=["missing", "invalid"])
+def test_a_finding_kept_with_its_zone_set_to_n_a_is_an_answer_with_no_issue(
+    vocab: Vocabulary, zone: str | None
+) -> None:
+    """Decision 0010 amendment 2026-11-20: the runner keeps it, so the replay does too."""
+    replayed = _replay(vocab, {"findings": [f("LUNG_SPOT", zone=zone)], "yes_no": []})
+
+    assert replayed.issues == []
+    (answer,) = replayed.answers
+    assert (answer.concept, answer.zone.value) == ("LUNG_SPOT", "n/a")
+
+
 @pytest.mark.parametrize(
     ("item", "issue"),
     [
         (f("LUNG_SPOT", assertion="zz-not-an-assertion"), ("invalid_enum", "assertion")),
-        (f("LUNG_SPOT", zone=None), ("missing_key", "zone")),
+        (f("LUNG_SPOT", assertion=None), ("missing_key", "assertion")),
         (f("LUNG_SPOT", side=5), ("wrong_type", "side")),
         (f("LUNG_SPOT", region="zz-somewhere"), ("invalid_enum", "region")),
         (f("no zz-such-thing"), ("concept_unmapped", "concept")),

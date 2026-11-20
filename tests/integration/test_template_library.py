@@ -43,6 +43,7 @@ from chestxpg.graph import (
 )
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
 from chestxpg.models import (
+    TEMPLATE_SET_NAMES,
     ModelConfig,
     ModelController,
     ModelGuidance,
@@ -53,6 +54,7 @@ from chestxpg.models import (
     TemplateError,
     TemplateSet,
     load_template_set,
+    named_template_set,
 )
 from chestxpg.models.fields import text_fields
 from chestxpg.state import EvidenceEntry, Quality, RegionState, State
@@ -137,7 +139,6 @@ def region_example(covers: list[str], crop: str | None) -> dict[str, Any]:
                 "assertion": "present_probable",
                 "side": VOCAB.allowed_sides(region, first, crop_side=side)[0],
                 "zone": VOCAB.allowed_zones(first)[0],
-                "severity": "n/a",
             }
         )
         other_side = VOCAB.allowed_sides(region, "OTHER", crop_side=side)[0]
@@ -373,7 +374,6 @@ class SeedStudy:
                     "assertion": "indeterminate",
                     "side": "right",
                     "zone": VOCAB.allowed_zones("CONSOLIDATION")[0],
-                    "severity": "n/a",
                 },
                 {
                     "region": region,
@@ -653,6 +653,21 @@ def test_the_quality_wording_asks_each_flag_for_a_reason_from_the_schema_s_list(
     listed = re.findall(r'^\s+- "([a-z_]+)": ', part, flags=re.MULTILINE)
     assert listed == flag["properties"]["reason"]["enum"]
     assert "Use [] if none." in part
+
+
+def test_no_read_asks_for_a_severity(reads: dict[str, Read]) -> None:
+    """D13: no severity scale is approved, so code sets n/a (decision 0004 amendment
+    2026-11-20); neither the wording nor the injected schema asks for one."""
+    for key, call in _vlm_prompts(reads):
+        assert "severity" not in call["prompt"].lower(), key
+
+
+def test_no_read_asks_for_a_severity_in_any_variant() -> None:
+    for name in TEMPLATE_SET_NAMES:
+        text = named_template_set(name, REPO_ROOT / "config" / "templates").read_text(
+            encoding="utf-8"
+        )
+        assert "severity" not in text.lower(), name
 
 
 def test_no_read_sees_another_read_s_answer(reads: dict[str, Read]) -> None:

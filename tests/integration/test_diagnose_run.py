@@ -116,7 +116,7 @@ def _scripts(troubled: bool) -> dict[str, list[tuple[str, dict[str, Any] | None]
                     },
                     item(f"no {MARK}unmapped"),
                     item("LUNG_LESION", assertion=f"{MARK}enum"),
-                    item("ATELECTASIS", zone=None),
+                    item("ATELECTASIS", assertion=None),  # a missing zone would be n/a
                     item("EDEMA", side=7),
                     item("LUNG_OPACITY", region=f"{MARK}region"),
                     item("PNEUMOTHORAX", note=f"{MARK}note"),
@@ -320,7 +320,7 @@ def test_dropped_items_are_counted_by_reason_and_field(report: dict[str, Any]) -
     assert _failures(report, "item", "assess_lung_right") == {
         ("concept_unmapped", "concept"): 1,
         ("invalid_enum", "assertion"): 1,
-        ("missing_key", "zone"): 1,
+        ("missing_key", "assertion"): 1,
         ("wrong_type", "side"): 1,
         ("invalid_enum", "region"): 1,
         ("unexpected_key", None): 1,

@@ -426,3 +426,30 @@ The template sets' hashes change. The PILOT watch item "contradiction flags", 5 
 in the smoke test, came from this review and no longer applies.
 
 **Tests:** `tests/integration/test_template_library.py`, `tests/unit/validation/test_templates.py`.
+
+### 2026-11-20 — `quality_v1` asks a reason for each affected region (researcher decision)
+The reply's `affected_regions` lists `{"region", "reason"}` objects (decision 0010,
+amendment 2026-11-20). Item 2's reply field keeps its name; its items change.
+- **The draft set's wording** replaces "the regions below whose assessment is limited by
+  image quality, artefact or positioning. Use [] if none." with one entry
+  `{"region": "<region ID>", "reason": "<reason>"}` per region whose assessment image quality
+  limits, and these reasons:
+  - `"cut_off"`: part of the region is outside the image;
+  - `"overlying_object"`: an object lies over the region and hides it;
+  - `"rotation"`: rotation distorts the region;
+  - `"exposure"`: the region is too dark or too bright to assess;
+  - `"motion"`: the region is blurred by motion.
+
+  It ends "Name a region only for one of these reasons. Use [] if none."
+- **The reasons are listed in the schema's order.** A test checks the two against each other,
+  as it does for the four quality fields.
+- **The placeholder set** asks for the same objects, the reason from the schema.
+- **Hashes:** `quality_v1`'s hash changes in both sets and in the region-read variants, which
+  extend the draft set.
+- **Still draft** (`DRAFT(spec§3.2)`, T1): the reasons and their wording are chosen on PILOT
+  data like the rest.
+
+**Tests:** `tests/integration/test_template_library.py`:
+- the wording lists the schema's reasons;
+- the synthetic quality reply flags a region with a reason and is valid against the injected
+  schema.

@@ -465,13 +465,15 @@ def test_a_vlm_file_that_cannot_be_read_is_refused(
 
 # -- --ignore-quality-flags (decision 0020, 2026-11-20 amendment) ---------------------------
 
-# every quality field fine, yet every region flagged: what MedGemma-4B answered on NIH images
+# every quality field fine, yet every region flagged (with a reason, decision 0010 amendment
+# 2026-11-20): what MedGemma-4B answered on NIH images, then without reasons
+REGIONS = list(VOCAB.region_ids())
 FLAGGED = {
     "projection": "PA",
     "rotation": "none",
     "inspiration": "adequate",
     "penetration": "adequate",
-    "affected_regions": list(VOCAB.region_ids()),
+    "affected_regions": [{"region": r, "reason": "exposure"} for r in REGIONS],
 }
 
 
@@ -491,7 +493,7 @@ def test_by_default_the_quality_check_s_region_flags_are_kept(setup: Setup) -> N
     assert setup.main(setup.args(out, "--arms", "D")) == 0
 
     run = load_run(_runs(out, "D")[0])
-    assert [s.final_state.quality.flags for s in run.studies] == [FLAGGED["affected_regions"]] * 2
+    assert [s.final_state.quality.flags for s in run.studies] == [REGIONS] * 2
     assert "quality_flags_ignored" not in run.manifest.config
     assert _negatives(_runs(out, "D")[0]) == [0, 0]  # no negative where a region is flagged
 

@@ -202,3 +202,38 @@ check should be read per model and per set. Two things stood in the way:
   with it; files that are not one vision model refused.
 - `tests/integration/test_compare_smoke_labels.py`: `--set`; the newest run by time, not by
   name; a set without a run refused; the split counts; the VLM in the header.
+
+### 2026-11-20 — A smoke run with the quality flags ignored (researcher decision)
+**Problem.** On 16 public NIH images, MedGemma-4B's arm D reports were lists of "Possible …"
+sentences. The run logs trace this to QUALITY_CHECK:
+- **The flags:** on every image MedGemma rated the projection PA, rotation none, and
+  inspiration and penetration adequate, yet listed 5-7 of the 7 coverage regions in
+  `affected_regions`.
+- **The region reads:** each flagged region's prompt gets the quality note (F-QUALITY-NOTE),
+  which allows "indeterminate" where quality prevents a confident answer. 243 of the 303
+  answers in flagged regions were indeterminate (V3), against none of the 17 elsewhere.
+- **The verifier** hedged the remaining `present_*` entries there (spec v0.7 §5.4), and no
+  negative was written for those regions (R3w).
+
+So the V3 and V4 wording was barely seen on MedGemma.
+
+**Decision.** The smoke script takes `--ignore-quality-flags`, a **SMOKE-ONLY diagnostic**:
+- **What it does:** QUALITY_CHECK runs and its call is logged with the reply as given. Its
+  region flags are then cleared, so the state stores the quality fields but no flag.
+- **Its effects:** no region read gets the quality note, the verifier hedges nothing for
+  quality, and stateable negatives may be written.
+- **Where:** the script wraps the standard runner for that node type alone. The pipeline,
+  its runners and the seed graph are unchanged.
+- **Provenance:** every arm D manifest of such a run records `quality_flags_ignored: true`. The
+  script prints `QUALITY FLAGS IGNORED`, and `compare_smoke_labels.py` says so in its header.
+  Such a run gets its own `--out` folder.
+- **Not a pipeline option:** whether and how quality flags are kept is the quality check's own
+  design (spec v0.7 §3.2). This option only shows what the region reads say without them.
+
+**Tests:**
+- `tests/integration/test_smoke_models.py`:
+  - by default the flags are kept and no negative is written;
+  - with the option the flags are cleared, the fields kept and the quality reply logged as
+    given, and negatives are written;
+  - the manifest and the printout say so, for every template set.
+- `tests/integration/test_compare_smoke_labels.py`: the header says so only for such a run.

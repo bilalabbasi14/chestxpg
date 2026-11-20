@@ -292,3 +292,23 @@ and *If your description says possible, use present_probable or indeterminate.*
 - every region read, merged reads with the heart and the strict retries included, is V3's
   prompt plus the two lines and nothing else;
 - no V4 read asks about the cardiac silhouette's width.
+
+### 2026-11-20 — `--quality-flags` replaces `--ignore-quality-flags` (researcher decision)
+The quality flags are a pipeline option now (decision 0010, amendment 2026-11-20, "Quality
+flags advisory"), so the smoke script's wrapper and its `--ignore-quality-flags` are gone.
+- **`--quality-flags advisory`**, the default as in the P0 runner, logs and counts each flag
+  without applying it.
+- **`--quality-flags hedge`** applies the flags.
+- **The manifests** record `quality_flags`, and the script prints the mode.
+- **`compare_smoke_labels.py`'s header** says it too:
+  - "ignored (diagnostic run)" for a run of the earlier option;
+  - "not recorded" for older runs, which applied their flags.
+
+**Tests:**
+- `tests/integration/test_smoke_models.py`:
+  - advisory by default, with negatives written and every flag logged;
+  - hedge applies the flags;
+  - the mode in the printout and in every set's manifest;
+  - an unknown mode and the old option are refused.
+- `tests/integration/test_compare_smoke_labels.py`: the header for both modes and for older
+  runs.

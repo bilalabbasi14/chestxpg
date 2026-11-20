@@ -675,3 +675,42 @@ full stops before rendering. The evidence keeps the text as given, so the OTHER 
 grouping and the traceability rule are unchanged.
 
 **Tests:** `tests/unit/executor/runners/test_writer.py`.
+
+### 2026-11-20 — Quality flags advisory (researcher decision)
+**Problem.** A reason per flag did not stop MedGemma-4B, the PILOT's VLM, from flagging
+regions it rated adequate. On 16 public NIH images:
+- it flagged 1-7 regions on every image (64 flags), each with `cut_off`, the first reason on
+  the list;
+- 11 of those images it rated adequate on every quality field.
+
+The flags still hedged most of arm D: 75-86% of the answers in flagged regions were
+indeterminate, by template set. Run with its flags ignored, on the same code, MedGemma's reads were decisive.
+Consolidation, pneumothorax, effusion and cardiomegaly were each answered absent on 11-15 of the
+16 images.
+
+**Decision.** QUALITY_CHECK's region flags have two modes (`RunnerConfig.quality_flags`,
+`QualityFlagUse`):
+- **`hedge`:** as spec v0.7 §3.2 and §5.4 have them. The flags are stored, so a flagged
+  region's read gets the quality note, the verifier hedges its `present_*` entries, and no
+  negative is written for its concepts. This is `RunnerConfig`'s default.
+- **`advisory`:** each flag with a reason on the list is logged
+  `quality_flag_not_applied` ("<region>: <reason>"), and none is stored, so nothing acts on
+  it.
+  - A flag without a valid reason is still logged `quality_flag_without_reason`.
+  - The four quality fields are stored as before, and the quality call is logged as before.
+  - The measures count the new code with the others.
+- **The P0 runner and the smoke script run advisory by default** (`--quality-flags`;
+  decisions 0018 and 0020, amendments 2026-11-20), until a quality prompt works on PILOT data
+  (`DRAFT(spec§3.2)`, T1). `--quality-flags hedge` restores the spec's behaviour.
+- **Unchanged:** the verifier's quality rule, the quality note and the negatives rule still
+  act on `Quality.flags`. In advisory mode that list is simply empty.
+- **Departure:** spec v0.7 §3.2 and §5.4 apply quality flags. It is an item for spec v0.8,
+  with the evidence above.
+
+**Tests:**
+- `tests/unit/executor/runners/test_assess.py`:
+  - the two modes and the default;
+  - advisory flags logged once per region and not stored;
+  - a flag without a reason still logged;
+  - hedge unchanged.
+- `tests/unit/executor/test_contract.py` and `test_budget_failures.py`: the code list.

@@ -136,3 +136,19 @@ The environment record's packages include `torchxrayvision`.
 call.
 
 **Tests:** `tests/integration/test_run_pilot.py`.
+
+### 2026-11-20 — `--quality-flags`, advisory by default (researcher decision)
+`run_pilot.py` runs arm D with QUALITY_CHECK's region flags advisory: logged
+`quality_flag_not_applied` and not applied (decision 0010, amendment 2026-11-20).
+- **`--quality-flags hedge`** applies them as the spec has it.
+- **The manifests** of both arms record `quality_flags`.
+- **The determinism check** compares the mode too. An earlier run that recorded none
+  predates the option and applied its flags, so it counts as `hedge`, and only a `hedge`
+  rerun matches it.
+
+**Tests:** `tests/integration/test_run_pilot.py`:
+- advisory by default, and recorded;
+- hedge applies the flags;
+- an unknown mode is refused;
+- a rerun with another mode is refused;
+- a run that recorded none counts as hedge.

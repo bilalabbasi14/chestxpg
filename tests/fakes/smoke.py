@@ -1,7 +1,8 @@
 """Scripted backends with the shape of `chestxpg.models.ModelBackends`, for the smoke-script
 tests (decision 0016): the demo run's normal region reads, the plan writer and a scripted
 free-text VLM. The run they give is SIMULATED. Another template set gives the same
-scripted backends, recording that set in the manifest (decision 0020)."""
+scripted backends, recording that set in the manifest (decision 0020). `quality` replaces the
+demo's quality reply, which flags no region."""
 
 from typing import Any
 
@@ -32,10 +33,12 @@ class ScriptedSmokeBackends:
         *,
         unparsable: frozenset[str] = frozenset(),
         templates: TemplateSet | None = None,
+        quality: dict[str, Any] | None = None,
     ):
         self.vocabulary, self.unparsable, self.templates = vocabulary, unparsable, templates
+        self.quality = quality
         script = demo()
-        scripts: dict[str, list[Any]] = {"quality_v1": [script.QUALITY]}
+        scripts: dict[str, list[Any]] = {"quality_v1": [quality or script.QUALITY]}
         for region, read in script._normal_reads(vocabulary).items():
             template = f"assess_region:{region}"
             scripts[template] = [UNPARSABLE] if template in unparsable else [read]
@@ -66,7 +69,7 @@ class ScriptedSmokeBackends:
 
     def with_templates(self, templates: TemplateSet) -> "ScriptedSmokeBackends":
         return ScriptedSmokeBackends(
-            self.vocabulary, unparsable=self.unparsable, templates=templates
+            self.vocabulary, unparsable=self.unparsable, templates=templates, quality=self.quality
         )
 
     def peak_gpu_memory_bytes(self) -> int | None:

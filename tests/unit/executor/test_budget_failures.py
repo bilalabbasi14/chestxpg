@@ -276,11 +276,14 @@ FINAL_CHECK_CODES = {
 # QUALITY_CHECK's ignored flags (decision 0010 amendment 2026-11-20); covered by the quality
 # runner tests in tests/unit/executor/runners/test_assess.py
 QUALITY_CODES = {FailureCode.QUALITY_FLAG_WITHOUT_REASON}
+# a finding kept with its attributes set to n/a (decision 0010 amendment 2026-11-20); covered
+# by the region runner tests in tests/unit/executor/runners/test_assess.py
+ITEM_CODES = {FailureCode.ATTRIBUTE_COERCED}
 
 
 @pytest.mark.integrity
 def test_every_failure_code_has_a_scenario() -> None:
-    assert set(SECTION_5_2) == set(FailureCode) - FINAL_CHECK_CODES - QUALITY_CODES
+    assert set(SECTION_5_2) == set(FailureCode) - FINAL_CHECK_CODES - QUALITY_CODES - ITEM_CODES
 
 
 @pytest.mark.integrity

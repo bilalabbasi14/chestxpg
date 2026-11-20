@@ -25,7 +25,6 @@ def _finding(region: str, concept: str, **overrides: str) -> dict[str, str]:
         "assertion": "present_definite",
         "side": "right",
         "zone": "n/a",
-        "severity": "n/a",
     }
     item.update(overrides)
     return item
@@ -308,14 +307,17 @@ def test_zone_not_applicable_is_na_only(vocab: Vocabulary) -> None:
     assert not _valid(schema, _output([_finding("region_right", "BETA", zone="upper")]))
 
 
-def test_severity_is_na_only(vocab: Vocabulary) -> None:
+def test_severity_is_not_asked(vocab: Vocabulary) -> None:
+    """D13: no severity scale is approved; code sets n/a (decision 0004 amendment
+    2026-11-20)."""
     schema = _schema(vocab, "region_right")
-    finding = _finding("region_right", "ALPHA", zone="upper", severity="mild")
+    branches = schema["properties"]["findings"]["items"]["anyOf"]
 
-    assert not _valid(schema, _output([finding]))
+    assert all("severity" not in b["properties"] for b in branches)
+    assert _valid(schema, _output([_finding("region_right", "ALPHA", zone="upper")]))
 
 
-@pytest.mark.parametrize("field", ["region", "concept", "assertion", "side", "zone", "severity"])
+@pytest.mark.parametrize("field", ["region", "concept", "assertion", "side", "zone"])
 def test_finding_fields_are_required(vocab: Vocabulary, field: str) -> None:
     finding = _finding("region_right", "ALPHA", zone="upper")
     del finding[field]

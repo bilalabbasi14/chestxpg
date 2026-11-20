@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from chestxpg.backends.scripted import EMPTY, UNPARSABLE, ScriptedVLM
-from chestxpg.enums import Assertion, Outcome, RegionStatus, Side
+from chestxpg.enums import Assertion, Outcome, RegionStatus, Side, Zone
 from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import AssessRegionNode, Graph
 from chestxpg.state import ConflictStatus
@@ -248,7 +248,6 @@ def test_other_text_without_a_cue_or_blockable_term_is_kept(
 @pytest.mark.parametrize(
     "item",
     [
-        finding("lung_right", "LUNG_SPOT", side="right", zone="posterior"),  # zone not allowed
         finding("lung_right", "LUNG_SPOT", side="left"),  # side not allowed in lung_right
         finding("lung_right", "LUNG_SPOT", "maybe", side="right"),  # assertion unknown
         finding("lung_right", "AIR_LEAK", "absent", side="right"),  # absent outside yes/no
@@ -266,6 +265,116 @@ def test_invalid_item_is_dropped_and_logged_without_failing_the_region(
     assert code == "parse_fail" and detail.startswith("item")
     assert ran.outcome is Outcome.OK  # an item problem never makes the region not_assessed
     assert ran.state.regions["lung_right"].status is RegionStatus.ASSESSED
+
+
+# ---------------------------------------------------------------------------
+# lenient attributes (decision 0010 amendment 2026-11-20): severity is not asked and code
+# sets n/a (D13); an invalid or missing zone or side becomes n/a where n/a is allowed,
+# logged attribute_coerced, instead of dropping the finding
+# ---------------------------------------------------------------------------
+
+COERCED = "attribute_coerced"
+
+
+def test_a_finding_without_severity_is_recorded_with_severity_n_a(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    ran = _assess(vocab, graph, [reply([finding("lung_right", "LUNG_SPOT", side="right")])])
+
+    (entry,) = ran.state.evidence
+    assert entry.severity == "n/a"
+    assert ran.failures == []
+
+
+def test_a_severity_of_n_a_given_anyway_is_ignored(vocab: Vocabulary, graph: Graph) -> None:
+    item = finding("lung_right", "LUNG_SPOT", side="right", severity="n/a")
+    ran = _assess(vocab, graph, [reply([item])])
+
+    (entry,) = ran.state.evidence
+    assert entry.severity == "n/a"
+    assert ran.failures == []
+
+
+def test_another_severity_is_set_to_n_a_and_logged(vocab: Vocabulary, graph: Graph) -> None:
+    item = finding("lung_right", "LUNG_SPOT", side="right", severity="mild")
+    ran = _assess(vocab, graph, [reply([item])])
+
+    (entry,) = ran.state.evidence
+    assert entry.severity == "n/a"
+    assert ran.failures == [(COERCED, "item: LUNG_SPOT in lung_right: severity -> n/a")]
+
+
+@pytest.mark.parametrize("zone", ["posterior", "UPPER", 3, None])
+def test_an_invalid_or_missing_zone_becomes_n_a_and_is_logged(
+    vocab: Vocabulary, graph: Graph, zone: object
+) -> None:
+    item = finding("lung_right", "LUNG_SPOT", side="right", zone=zone)
+    if zone is None:
+        del item["zone"]
+    ran = _assess(vocab, graph, [reply([item])])
+
+    (entry,) = ran.state.evidence
+    assert (entry.concept, entry.side, entry.zone) == ("LUNG_SPOT", Side.RIGHT, Zone.NA)
+    assert ran.failures == [(COERCED, "item: LUNG_SPOT in lung_right: zone -> n/a")]
+    assert ran.outcome is Outcome.OK
+
+
+@pytest.mark.parametrize("side", ["middle", "both sides", None])
+def test_an_invalid_or_missing_side_becomes_n_a_where_the_region_allows_it(
+    vocab: Vocabulary, graph: Graph, side: object
+) -> None:
+    item = finding("pleura", "PLEURAL_FLUID", side=side)
+    if side is None:
+        del item["side"]
+    ran = _assess(vocab, graph, [reply([item])], node_id="assess_pleura")
+
+    (entry,) = ran.state.evidence
+    assert (entry.concept, entry.side) == ("PLEURAL_FLUID", Side.NA)
+    assert ran.failures == [(COERCED, "item: PLEURAL_FLUID in pleura: side -> n/a")]
+
+
+def test_a_wrong_side_still_drops_the_finding_where_the_region_fixes_the_side(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    """lung_right allows the right side only, never n/a (vocabulary v0.2 C1)."""
+    ran = _assess(vocab, graph, [reply([finding("lung_right", "LUNG_SPOT", side="left")])])
+
+    assert ran.state.evidence == []
+    assert ran.codes == ["parse_fail"]
+
+
+def test_several_coerced_attributes_are_logged_once_per_finding(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    item = finding("pleura", "PLEURAL_FLUID", side="middle", zone="lower", severity="large")
+    ran = _assess(vocab, graph, [reply([item])], node_id="assess_pleura")
+
+    (entry,) = ran.state.evidence
+    assert (entry.side, entry.zone, entry.severity) == (Side.NA, Zone.NA, "n/a")
+    assert ran.failures == [(COERCED, "item: PLEURAL_FLUID in pleura: side, zone, severity -> n/a")]
+
+
+def test_a_finding_invalid_otherwise_is_dropped_as_before_and_not_coerced(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    item = finding("lung_right", "LUNG_SPOT", "maybe", side="right", zone="posterior")
+    ran = _assess(vocab, graph, [reply([item])])
+
+    assert ran.state.evidence == []
+    ((code, detail),) = ran.failures
+    assert code == "parse_fail" and "'maybe'" in detail and "'posterior'" in detail
+
+
+def test_an_other_finding_with_an_invalid_side_is_kept_unsided(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    text = "small calcified granuloma"
+    item = finding("lung_right", "OTHER", "present_probable", other_text=text, side="left")
+    ran = _assess(vocab, graph, [reply([item])])
+
+    (entry,) = ran.state.evidence
+    assert (entry.concept, entry.other_text, entry.side) == ("OTHER", text, Side.NA)
+    assert ran.failures == [(COERCED, "item: OTHER in lung_right: side -> n/a")]
 
 
 def test_yes_no_for_an_unknown_concept_is_dropped(vocab: Vocabulary, graph: Graph) -> None:

@@ -141,7 +141,7 @@ def run_node(
 
 def finding(region: str, concept: str, assertion: str = "present_definite", **f: Any) -> dict:
     item = {"region": region, "concept": concept, "assertion": assertion, "side": "n/a"}
-    item |= {"zone": "n/a", "severity": "n/a"}
+    item |= {"zone": "n/a"}  # severity is not asked (decision 0010 amendment 2026-11-20)
     item.update(f)
     return item
 

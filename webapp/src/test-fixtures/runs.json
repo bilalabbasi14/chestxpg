@@ -261,6 +261,15 @@
               },
               "total": 0
             },
+            "quality_flag_without_reason": {
+              "per_study": 0.0,
+              "studies": {
+                "denominator": 5,
+                "numerator": 0,
+                "value": 0.0
+              },
+              "total": 0
+            },
             "refused": {
               "per_study": 0.0,
               "studies": {

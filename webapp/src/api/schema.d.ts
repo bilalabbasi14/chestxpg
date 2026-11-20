@@ -564,7 +564,7 @@ export interface components {
          * @description Failure log codes (spec §5.2 "Logged as", §5.5 FINAL_CHECK).
          * @enum {string}
          */
-        FailureCode: "parse_fail" | "concept_unmapped" | "refused" | "invalid_choice" | "guidance_fail" | "advice_discarded" | "budget_floor" | "forced_template" | "system_fail" | "unsupported_negative" | "contradiction_unresolved" | "final_check_failed";
+        FailureCode: "parse_fail" | "concept_unmapped" | "refused" | "invalid_choice" | "guidance_fail" | "advice_discarded" | "budget_floor" | "forced_template" | "system_fail" | "unsupported_negative" | "contradiction_unresolved" | "final_check_failed" | "quality_flag_without_reason";
         /**
          * FailureRecord
          * @description One §5.2 failure, "logged as" `code` (decision 0007). `node_id` is None for a

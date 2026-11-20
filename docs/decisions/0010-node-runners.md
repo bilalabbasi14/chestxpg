@@ -624,3 +624,46 @@ nothing told such a list from a real limitation.
   - flags outside the coverage are dropped without a log;
   - the schema.
 - `tests/unit/executor/test_contract.py` and `test_budget_failures.py`: the code list.
+
+### 2026-11-20 — Lenient finding attributes (researcher decision)
+**Problem.** A region-read finding was dropped whole for one attribute. On 16 public NIH
+images:
+- Qwen2.5-VL-7B lost 12 heart-read findings for a missing `severity`, which could only be
+  `n/a`;
+- it lost 6 fracture findings for a zone off the list (for example "clavicle");
+- MedGemma-4B lost findings for zones such as "diffuse" or "retrocardiac" where the concept
+  lists none.
+
+**Decision** (`executor/runners/_items.py`). An otherwise valid finding is kept:
+- **Severity** is not asked (decision 0004, amendment 2026-11-20). Code sets `n/a`, and a
+  severity given anyway is ignored.
+- **An invalid or missing zone or side becomes `n/a`** where the item's branch lists `n/a`.
+  - **Where the region or crop fixes the side** (the lung reads, a hemithorax crop), the
+    branch has no `n/a` (vocabulary v0.2 C1). There a wrong side still drops the finding, so it
+    cannot form a false bilateral pair, as the state's side rule requires.
+  - **OTHER**, whose side is optional, loses an invalid side and is kept unsided.
+- **Logged** `attribute_coerced` once per kept finding, naming the attributes set to `n/a`
+  (for example "item: FRACTURE in bones_soft_tissue: zone -> n/a"). A severity of `n/a` given
+  anyway is not logged. The detail holds IDs and attribute names, never a value from the reply.
+- **Only where that makes the item valid:** an item invalid for another reason (an unknown
+  assertion, an unasked concept) is dropped as before, with all its errors and its
+  `parse_fail`. Nothing is coerced or logged as coerced.
+- **Never mapped to a listed value:** an attribute is set to `n/a` or left out, never to a
+  zone or side the model did not give (decision 0004, "Strict schema vs §5.2").
+- **The run diagnostics' replay** uses the same parser, so a coerced finding counts as an
+  answer, not a dropped item.
+- **The failure code** is new in `FailureCode`. The measures count it with every other code,
+  and the API export and the web app's types are regenerated.
+- **Departure:** spec v0.7 §5.2 drops a single invalid item. Here an item invalid only in its
+  zone or side, where `n/a` is allowed, is kept. It is an item for spec v0.8.
+
+**Tests:**
+- `tests/unit/executor/runners/test_assess.py`:
+  - severity not needed, ignored, or set to `n/a` and logged;
+  - an invalid or missing zone or side set to `n/a` and logged, once per finding;
+  - a wrong side in the right-lung read still dropped;
+  - an item invalid otherwise dropped as before;
+  - OTHER kept unsided.
+- `tests/unit/executor/runners/test_replay.py`: a coerced finding replays as an answer.
+- `tests/integration/test_diagnose_run.py`: a missing zone is no longer a dropped item.
+- `tests/unit/executor/test_contract.py` and `test_budget_failures.py`: the code list.

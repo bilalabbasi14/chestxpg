@@ -260,3 +260,29 @@ The file model reads the regions' `display`, `scope` and `scope_extensions` (all
 file without them still loads, and the schemas and question sets are unchanged.
 
 **Tests:** `tests/unit/vocab/test_region_text.py`.
+
+### 2026-11-20 — Severity is not asked (researcher decision)
+**Problem.** A findings item had to carry `"severity": "n/a"`, the only value allowed while D13
+approves no scale. On 16 public NIH images, Qwen2.5-VL-7B left the field out of 12 heart-read
+findings, and all 12 were dropped for a field that could only be `n/a`.
+
+**Decision:**
+- **The schema:** a findings branch of `region_findings_v2:<covers>` has no `severity`; its
+  required fields are region, concept, assertion, side and zone. The prompt templates no longer
+  ask for it.
+- **The entries:** code sets `severity = n/a` on every region-read entry, as zooms and probes
+  already did. So the evidence, the condition language's `e.severity` and the merge rule
+  ("severity if equal, else `n/a`") are unchanged.
+- **A severity the model gives anyway** is ignored. One other than `n/a` is logged
+  `attribute_coerced` (decision 0010, amendment 2026-11-20).
+- **Out-of-list zones and sides** now take this record's "set to `n/a` and flagged" route
+  where `n/a` is listed (decision 0010, amendment 2026-11-20).
+- **When D13 approves a scale,** the field returns to the schema with that scale.
+- **Departure:** spec v0.7 §2 (the VLM's role) lists "severity `n/a`" in the findings reply.
+  It is an item for spec v0.8.
+
+**Tests:**
+- `tests/unit/vocab/test_output_schema.py`: no branch asks severity, and a finding without it
+  is valid.
+- `tests/integration/test_template_library.py`: no prompt asks for a severity, in any template
+  set.

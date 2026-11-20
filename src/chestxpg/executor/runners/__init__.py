@@ -11,6 +11,7 @@ from chestxpg.executor.runners._config import (
     STRICT_SUFFIX,
     ZOOM_TEMPLATE_PREFIX,
     ClassifierLabel,
+    QualityFlagUse,
     RunnerConfig,
 )
 from chestxpg.executor.runners._factory import standard_runners
@@ -37,6 +38,7 @@ __all__ = [
     "ClassifierTableError",
     "IssueKind",
     "ParseIssue",
+    "QualityFlagUse",
     "RegionReplay",
     "RunnerConfig",
     "TemplateWriter",

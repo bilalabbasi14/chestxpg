@@ -4,7 +4,7 @@
     UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/smoke_test_models.py \\
         --images <folder of public, non-MIMIC .png/.jpg> --config <models.yaml> \\
         --out runs/smoke [--vlm <vlm.yaml>] [--arms D,A] \\
-        [--templates <set> | --template-sets V0,V1,V2,V3,V4] [--ignore-quality-flags] \\
+        [--templates <set> | --template-sets V0,V1,V2,V3,V4] [--quality-flags advisory|hedge] \\
         [--limit N] [--show-output]
 
 Runs the seed graph (arm D) and arm A on every image of the folder, with the models of the
@@ -14,9 +14,8 @@ set instead (decision 0017). Then prints the VLM's image processor class, per ar
 failures per node, the calls per study and the seconds per call, for arm D what the region
 reads and zooms answered (per concept, the studies whose replies say present, indeterminate,
 absent or nothing, next to what each study's final evidence kept; each zoom's answer), and the
-peak GPU memory. It prints counts and timings
-only: report text only with --show-output, each under its image's file name (its path in the
-folder), in name order.
+peak GPU memory. It prints counts and timings only: report text only with --show-output, each
+under its image's file name (its path in the folder), in name order.
 
 --template-sets V0,V1,V2,V3,V4 runs arm D once per named region-read variant (decision 0020), on
 the same images and the same loaded models, then compares the sets. Arm A runs once, on the
@@ -29,11 +28,11 @@ nothing else in the file) replaces the configuration's, whose roles, text models
 classifier are kept. So another VLM, such as MedGemma-4B, runs the same template sets; give
 each VLM its own --out folder.
 
---ignore-quality-flags is a SMOKE-ONLY diagnostic (decision 0020): QUALITY_CHECK runs and is
-logged as usual, then its region flags are cleared, so no region read gets the quality note, the
-verifier hedges nothing for quality and negatives may be written. It shows what the region
-reads say on their own when a VLM flags regions whose quality it rates adequate. The manifest
-records `quality_flags_ignored: true`; give such a run its own --out folder.
+--quality-flags chooses what arm D's QUALITY_CHECK region flags do (decision 0010 amendment
+2026-11-20): `advisory`, the default as in the PILOT, logs and counts each flag
+(`quality_flag_not_applied`) but applies none; `hedge` applies them as the spec has it (the
+quality note, the verifier's hedge, no negatives for a flagged region). The manifest records
+`quality_flags`. It replaces the earlier --ignore-quality-flags.
 
 **Public images only.** The folder must not hold MIMIC-CXR or any credentialed data: the script
 refuses a folder whose files are laid out like MIMIC-CXR or whose names mention it. Each image
@@ -65,22 +64,15 @@ from chestxpg.arms import (
     run_single_pass,
 )
 from chestxpg.enums import Arm, Outcome, Split
-from chestxpg.executor import (
-    ExecutorConfig,
-    NodeContext,
-    NodeRunner,
-    NodeRunners,
-    StudyInput,
-    execute,
-)
+from chestxpg.executor import ExecutorConfig, NodeRunners, StudyInput, execute
 from chestxpg.executor.runners import (
     DEFAULT_CLASSIFIER_TABLE,
+    QualityFlagUse,
     RunnerConfig,
     load_classifier_table,
     standard_runners,
 )
 from chestxpg.graph import Graph
-from chestxpg.graph.models import NodeType
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
 from chestxpg.models import (
     TEMPLATE_SET_NAMES,
@@ -94,7 +86,7 @@ from chestxpg.models import (
     load_template_set,
     named_template_set,
 )
-from chestxpg.state.models import OTHER_CONCEPT_ID, State
+from chestxpg.state.models import OTHER_CONCEPT_ID
 from chestxpg.tracing import (
     BACKEND_KIND,
     SMOKE_TEST,
@@ -123,7 +115,7 @@ SMOKE_MAX_CALLS = 29  # 33 before spec v0.7.3 W-1, 30 before FINAL_CHECK lost it
 SMOKE_RESERVED_FOR_GUARANTEED = 15
 ARMS = ("D", "A")
 VLM_SECTION = "vlm"  # the models configuration's section that --vlm replaces
-QUALITY_FLAGS_IGNORED = "quality_flags_ignored"  # manifest config key, set by the option
+QUALITY_FLAGS = "quality_flags"  # manifest config key: arm D's QualityFlagUse
 
 
 # Built from the configuration; replaced by scripted backends in tests.
@@ -206,32 +198,11 @@ def _looks_like_mimic(folder: Path) -> bool:
     return False
 
 
-class _UnflaggedQuality:
-    """SMOKE-ONLY diagnostic: the standard QUALITY_CHECK runner, whose region flags are then
-    cleared. The call and its reply are logged as usual; the quality fields are kept."""
-
-    def __init__(self, runner: NodeRunner) -> None:
-        self.runner = runner
-
-    def run(self, state: State) -> tuple[State, Outcome]:
-        new, outcome = self.runner.run(state)
-        if new.quality.flags:
-            new = new.model_copy(update={"quality": new.quality.model_copy(update={"flags": []})})
-        return new, outcome
-
-
-def _runners(vocabulary: Vocabulary, ignore_quality_flags: bool) -> NodeRunners:
+def _runners(vocabulary: Vocabulary, quality_flags: QualityFlagUse) -> NodeRunners:
     table = load_classifier_table(CLASSIFIER_TABLE, vocabulary)
-    runners = standard_runners(vocabulary, RunnerConfig(classifier_table=table))
-    if not ignore_quality_flags:
-        return runners
-    quality = runners.factories[NodeType.QUALITY_CHECK]
-
-    def unflagged(ctx: NodeContext) -> NodeRunner:
-        return _UnflaggedQuality(quality(ctx))
-
-    factories = {**runners.factories, NodeType.QUALITY_CHECK: unflagged}
-    return NodeRunners(factories=factories, forced_template=runners.forced_template)
+    return standard_runners(
+        vocabulary, RunnerConfig(classifier_table=table, quality_flags=quality_flags)
+    )
 
 
 def _smoke_graph(graph: Graph) -> Graph:
@@ -259,16 +230,15 @@ def _run_graph(
     out: Path,
     refs: list[str],
     name: str | None = None,
-    ignore_quality_flags: bool = False,
+    quality_flags: QualityFlagUse = QualityFlagUse.ADVISORY,
 ) -> Path:
     graph = _smoke_graph(GraphRegistry(REGISTRY_DIR).get(SEED_GRAPH_ID))
-    runners = _runners(vocabulary, ignore_quality_flags)
+    runners = _runners(vocabulary, quality_flags)
     run_id = f"smoke-D-{name}-{_stamp()}" if name else f"smoke-D-{_stamp()}"
     config = {**_config(backends), "smoke_max_calls": SMOKE_MAX_CALLS}
     if name:
         config["template_set_name"] = name
-    if ignore_quality_flags:
-        config[QUALITY_FLAGS_IGNORED] = True
+    config[QUALITY_FLAGS] = quality_flags.value
     manifest = RunManifest.for_run(
         run_id=run_id,
         arm=Arm.D,
@@ -461,10 +431,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"{', '.join(TEMPLATE_SET_NAMES)} (comma-separated; not with --templates)",
     )
     parser.add_argument(
-        "--ignore-quality-flags",
-        action="store_true",
-        help="SMOKE-ONLY diagnostic: clear QUALITY_CHECK's region flags in arm D (the check "
-        "still runs and is logged); recorded in the manifest",
+        "--quality-flags",
+        type=QualityFlagUse,
+        choices=list(QualityFlagUse),
+        default=QualityFlagUse.ADVISORY,
+        help="what arm D's quality flags do: advisory (default: logged, not applied) or hedge "
+        "(applied, as the spec has it); recorded in the manifest",
     )
     parser.add_argument("--arms", type=_arms, default=ARMS, help="D, A or both (default)")
     parser.add_argument("--limit", type=int, help="at most this many images")
@@ -514,8 +486,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("PLACEHOLDER TEMPLATES: smoke test only; nothing here is a result")
     if backends.backend_kind == BackendKind.SCRIPTED.value:
         print("SIMULATED: scripted backends")
-    if args.ignore_quality_flags and "D" in args.arms:
-        print("QUALITY FLAGS IGNORED: diagnostic run; arm D's quality check flags no region")
+    if "D" in args.arms:
+        print(f"quality flags: {args.quality_flags.value}")
     vlm = backends.manifest_config()["models"]["vlm"]
     print(f"vlm: {vlm.get('model_id')} @ {str(vlm.get('revision', 'n/a'))[:12]}")
     print(f"image processor: {(vlm.get('image_processor') or {}).get('class', 'n/a')}")
@@ -525,9 +497,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         compared = []
         for name, chosen in sets:
             run_with = backends if chosen is templates else backends.with_templates(chosen)
-            run_dir = _run_graph(
-                run_with, vocabulary, images, out, refs, name, args.ignore_quality_flags
-            )
+            run_dir = _run_graph(run_with, vocabulary, images, out, refs, name, args.quality_flags)
             label = f", template set {name} ({chosen.id})" if name else ""
             outcomes = _report_graph(run_dir, args.show_output, names, concepts, label)
             compared.append((name or chosen.id, outcomes))

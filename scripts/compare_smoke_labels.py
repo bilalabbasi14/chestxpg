@@ -71,7 +71,8 @@ FINDINGS = (*PRESENT, INDETERMINATE)  # most certain first, as the writer orders
 NONE = "-"
 NOT_FOUND = "not found"
 NOT_RECORDED = "not recorded"
-QUALITY_FLAGS_IGNORED = "quality_flags_ignored"  # the smoke script's manifest key
+QUALITY_FLAGS = "quality_flags"  # the smoke script's manifest key: advisory or hedge
+QUALITY_FLAGS_IGNORED = "quality_flags_ignored"  # its earlier diagnostic's key
 
 
 class Refused(ValueError):
@@ -208,6 +209,16 @@ def _vlm(run: Any) -> str:
     return str((models.get("vlm") or {}).get("model_id") or NOT_RECORDED)
 
 
+def _quality_flags(run: Any) -> str:
+    """What arm D's quality flags did, as its manifest records it."""
+    config = run.manifest.config
+    if QUALITY_FLAGS in config:
+        return str(config[QUALITY_FLAGS])
+    if config.get(QUALITY_FLAGS_IGNORED):
+        return "ignored (diagnostic run)"
+    return NOT_RECORDED
+
+
 def _joined(values: Sequence[str]) -> str:
     return ", ".join(values) or NONE
 
@@ -290,8 +301,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print("nothing here is a result.")
     print(f"arm D run: {graph[0]}; arm A run: {single[0] if single else 'none'}")
     print(f"vlm: {_vlm(graph_run[1])}")
-    if graph_run[1].manifest.config.get(QUALITY_FLAGS_IGNORED):
-        print("quality flags: IGNORED (diagnostic run): arm D's quality check flagged no region")
+    print(f"quality flags: {_quality_flags(graph_run[1])}")
     print(f"images: {len(refs)}")
     print("")
 

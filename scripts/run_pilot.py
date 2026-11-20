@@ -6,6 +6,7 @@
         --max-calls <int> [--split PILOT] [--limit N] [--arms D,A] [--templates <set>]
 
     ... --determinism <an earlier arm-D run directory> [--studies <file>] [--limit N]
+    ... [--quality-flags advisory|hedge]
 
 What it runs:
 - the studies of one split manifest from scripts/prepare_data.py (`manifest_<split>.csv`), in
@@ -15,7 +16,10 @@ What it runs:
   at START is kept;
 - arm A: the single pass;
 - with the draft template set unless --templates names another; the smoke tests' placeholder
-  set is refused.
+  set is refused;
+- with QUALITY_CHECK's region flags advisory unless --quality-flags hedge: each flag is logged
+  `quality_flag_not_applied` and none is applied, until a quality prompt works on PILOT data
+  (decision 0010 amendment 2026-11-20). The manifests record `quality_flags`.
 
 Splits: PILOT (the default) and POOL. CONFIRM and TEST are refused: the seed graph and the
 template set are drafts, and a run never uses a non-frozen graph there (spec v0.7 §6 step 1).
@@ -64,6 +68,7 @@ from chestxpg.enums import Arm, Outcome, Split
 from chestxpg.executor import ExecutorConfig, StudyInput, execute
 from chestxpg.executor.runners import (
     DEFAULT_CLASSIFIER_TABLE,
+    QualityFlagUse,
     RunnerConfig,
     load_classifier_table,
     standard_runners,
@@ -112,6 +117,7 @@ RUNNABLE_SPLITS = (Split.PILOT, Split.POOL)
 FROZEN_ONLY_SPLITS = (Split.CONFIRM, Split.TEST)
 ARMS = ("D", "A")
 HASH_SCHEME = "hmac-sha256"
+QUALITY_FLAGS = "quality_flags"  # manifest config key: arm D's QualityFlagUse
 # The model fields a determinism rerun must share with the earlier run.
 SETUP_MODEL_FIELDS = ("family", "model_id", "revision", "dtype", "quantisation", "max_new_tokens")
 
@@ -173,6 +179,15 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--limit", type=_positive, help="run the first N studies only")
     parser.add_argument("--arms", type=_arms, help="D, A or D,A (default)")
     parser.add_argument("--templates", type=Path, default=DRAFT_TEMPLATES, help="a template set")
+    parser.add_argument(
+        "--quality-flags",
+        type=QualityFlagUse,
+        choices=list(QualityFlagUse),
+        # DRAFT(spec§3.2): advisory until a quality prompt works on PILOT data (decision 0010
+        # amendment 2026-11-20); hedge applies the flags as the spec has them
+        default=QualityFlagUse.ADVISORY,
+        help="what arm D's quality flags do: advisory (default: logged, not applied) or hedge",
+    )
     parser.add_argument(
         "--determinism", type=Path, help="rerun studies of this earlier arm-D run, and compare"
     )
@@ -298,6 +313,8 @@ def _setup(manifest: RunManifest) -> dict[str, Any]:
         "max_calls": config.get("max_calls"),
         "templates": config.get("templates"),
         "models": models,
+        # a run that recorded no mode predates it and applied its flags
+        QUALITY_FLAGS: config.get(QUALITY_FLAGS, QualityFlagUse.HEDGE.value),
     }
 
 
@@ -315,7 +332,8 @@ def _run_graph(
     studies: Sequence[tuple[ManifestRow, str]],
 ) -> None:
     table = load_classifier_table(CLASSIFIER_TABLE, vocabulary)
-    runners = standard_runners(vocabulary, RunnerConfig(classifier_table=table))
+    use = QualityFlagUse(manifest.config[QUALITY_FLAGS])
+    runners = standard_runners(vocabulary, RunnerConfig(classifier_table=table, quality_flags=use))
     with JsonlTracer(run_dir, manifest=manifest, clock=CLOCK) as tracer:
         for row, image_ref in studies:
             execute(
@@ -437,6 +455,7 @@ def _main(args: argparse.Namespace) -> int:
         BACKEND_KIND: backends.backend_kind,
         **backends.manifest_config(),
         "max_calls": args.max_calls,
+        QUALITY_FLAGS: args.quality_flags.value,
         "data": {
             "manifest": manifest_path.name,
             "manifest_sha256": file_sha256(manifest_path),

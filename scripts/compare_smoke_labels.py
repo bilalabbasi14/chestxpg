@@ -66,6 +66,8 @@ NIH_TO_CONCEPT = {
     "Pneumothorax": "PNEUMOTHORAX",
 }
 PRESENT = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE)
+INDETERMINATE = Assertion.INDETERMINATE
+FINDINGS = (*PRESENT, INDETERMINATE)  # most certain first, as the writer orders them
 NONE = "-"
 NOT_FOUND = "not found"
 NOT_RECORDED = "not recorded"
@@ -125,15 +127,25 @@ def read_labels(path: Path) -> dict[str, list[str]]:
 # ---------------------------------------------------------------------------
 
 
-def graph_concepts(state: State) -> tuple[set[str], set[str]]:
-    """Arm D: the concepts its reads asserted present, and those its finding sentences cite."""
+def graph_concepts(state: State) -> tuple[set[str], set[str], set[str]]:
+    """Arm D: the concepts its evidence asserts present; those of its finding sentences that
+    state them present (definite or probable); and those of its "Possible ..." sentences.
+    A sentence states the least certain assertion of the entries it cites, as the writer
+    writes it."""
     reads = {e.concept for e in state.evidence if e.assertion in PRESENT}
     by_id = {e.entry_id: e for e in state.evidence}
     reported: set[str] = set()
+    possible: set[str] = set()
     for sentence in state.report.sentences if state.report else []:
-        if sentence.kind is SentenceKind.FINDING:
-            reported |= {by_id[i].concept for i in sentence.entry_ids if i in by_id}
-    return reads, reported
+        if sentence.kind is not SentenceKind.FINDING:
+            continue
+        cited = [by_id[i] for i in sentence.entry_ids if i in by_id]
+        stated = [e.assertion for e in cited if e.assertion in FINDINGS]
+        if not stated:
+            continue
+        target = possible if max(stated, key=FINDINGS.index) is INDETERMINATE else reported
+        target |= {e.concept for e in cited}
+    return reads, reported, possible
 
 
 def _word(term: str) -> str:
@@ -212,19 +224,20 @@ def count_rows(
     vocabulary: Vocabulary,
     refs: Sequence[str],
     nih: dict[str, list[str]],
-    found: dict[str, tuple[set[str], set[str], set[str]]],
+    found: dict[str, tuple[set[str], set[str], set[str], set[str]]],
 ) -> list[list[str]]:
-    """Per active concept: the images NIH labels with it, then per column (arm D's reads and
-    report, arm A's text) the images called on, as "on NIH-labelled images / on the others",
-    or, for a concept without an NIH label, the images called on."""
+    """Per active concept: the images NIH labels with it, then per column (arm D's reads, its
+    report's stated and possible sentences, arm A's text) the images called on, as "on
+    NIH-labelled images / on the others", or, for a concept without an NIH label, the images
+    called on."""
     labelled = set(NIH_TO_CONCEPT.values())
-    rows = [["concept", "NIH", "D reads", "D report", "A text"]]
+    rows = [["concept", "NIH", "D reads", "D report", "D possible", "A text"]]
     for concept in vocabulary.active_concept_ids():
         positive = {
             ref for ref in refs if any(NIH_TO_CONCEPT.get(label) == concept for label in nih[ref])
         }
         cells = []
-        for i in range(3):
+        for i in range(4):
             called = {ref for ref in refs if concept in found[ref][i]}
             if concept in labelled:
                 cells.append(f"{len(called & positive)}/{len(called - positive)}")
@@ -282,15 +295,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"images: {len(refs)}")
     print("")
 
-    rows = [["image", "NIH file", "NIH labels", "arm D reads", "arm D report", "arm A text"]]
+    rows = [
+        [
+            "image",
+            "NIH file",
+            "NIH labels",
+            "arm D reads",
+            "arm D report",
+            "arm D possible",
+            "arm A text",
+        ]
+    ]
     nih: dict[str, list[str]] = {}
-    found: dict[str, tuple[set[str], set[str], set[str]]] = {}
+    found: dict[str, tuple[set[str], set[str], set[str], set[str]]] = {}
     for ref in refs:
         name = names[ref]
         nih[ref] = labels.get(name, []) if name else []
-        reads, reported = graph_concepts(graph[1][ref].final_state)
+        reads, reported, possible = graph_concepts(graph[1][ref].final_state)
         text = text_concepts(single[1][ref].findings or "", vocabulary) if single else set()
-        found[ref] = (reads, reported, text)
+        found[ref] = (reads, reported, possible, text)
         order = vocabulary.concept_ids()
         rows.append(
             [
@@ -308,6 +331,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(
         "D and A columns: images called on NIH-labelled images / on the others; a concept "
         f"without an NIH label ({NONE}): images called"
+    )
+    print(
+        "D reads: the evidence's present entries; D report: the concepts its sentences state "
+        'present (definite or probable); D possible: the concepts of its "Possible ..." '
+        "sentences (indeterminate)"
     )
     print("\n".join(_table(count_rows(vocabulary, refs, nih, found))))
     others = Counter(

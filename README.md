@@ -2,17 +2,21 @@
 
 Research code for a procedure-guided chest X-ray findings pipeline: a fixed vision-language
 model is steered through a **procedural graph** (region reads, triggered and advised checks,
-evidence verification, report writing and a final check), adapted from Procedural Graphs
-(PG). This repository holds the deterministic core: the vocabulary, the graph schema and
-validator, the condition language, the evidence record, the executor, run logging and graph
-rendering.
+evidence verification, code-rendered report and a final check), adapted from Procedural
+Graphs (PG). This repository holds the deterministic core (the vocabulary, the graph schema
+and validator, the condition language, the evidence record, the executor, run logging and
+graph rendering), the MIMIC-CXR data pipeline, the evaluators, and real model backends behind
+the backend protocols.
 
 > **Research use only.** This is not a medical device and must not be used for diagnosis or
-> any clinical decision. The repository contains no patient data, no images and no trained
-> models. Every model call goes through interfaces with stub or scripted implementations.
+> any clinical decision. The repository contains no patient data, no images and no model
+> weights. Real models and evaluators are optional extras loaded from local, pinned copies;
+> tests and CI use stub or scripted implementations only.
 
-The design is in [`docs/spec/methodology_spec_v0.6.md`](docs/spec/methodology_spec_v0.6.md)
-(read-only, checked against `docs/spec/SHA256SUMS`); implementation choices are recorded in
+The design is in [`docs/spec/methodology_spec_v0.8.md`](docs/spec/methodology_spec_v0.8.md).
+[`docs/spec/methodology_spec_v0.6.md`](docs/spec/methodology_spec_v0.6.md) is kept as the
+frozen baseline that decision records 0001–0013 cite. Both are read-only and checked against
+`docs/spec/SHA256SUMS`; implementation choices are recorded in
 [`docs/decisions/`](docs/decisions/). Everything here is a **draft**: the vocabulary is not
 frozen, the seed graph is `seed-v0-draft`, and the call cap is set from the P0 pilot.
 
@@ -391,7 +395,9 @@ CI fail while either is stale. Other scripts: `typecheck`, `lint`, `test`, `buil
 - **The M0 manifests are never committed**: they hold dataset IDs (decision 0014).
 - **Exports and scores are never committed**: the exports hold report text, and the scores are
   keyed by study hash and derived from it (decision 0015).
-- `docs/spec/` is read-only; CI checks it against `docs/spec/SHA256SUMS`.
+- `docs/spec/` is read-only; CI checks it against `docs/spec/SHA256SUMS`. A new spec version
+  is added only by a researcher-approved exception, with `SHA256SUMS` updated in the same
+  commit.
 
 ## Decision records
 

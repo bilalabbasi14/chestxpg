@@ -327,9 +327,13 @@ def test_arm_d_s_summary_counts_what_the_region_reads_answered(
     setup.main(setup.args(setup.tmp / "out", "--arms", "D"))
 
     text = capsys.readouterr().out
-    assert "region reads, studies of 2: present / indeterminate / absent / not read" in text
-    assert _row(text, "CARDIOMEGALY") == ["0", "0", "2", "0"]
-    assert _row(text, "LUNG_OPACITY") == ["0", "0", "0", "2"]  # never asked as a question
+    assert (
+        "region reads, studies of 2, per concept present / indeterminate / absent / none: "
+        "what the replies said | what the evidence kept"
+    ) in text
+    assert _row(text, "CARDIOMEGALY") == ["0", "0", "2", "0", "|", "0", "0", "2", "0"]
+    # never asked as a question, so never answered or kept
+    assert _row(text, "LUNG_OPACITY") == ["0", "0", "0", "2", "|", "0", "0", "0", "2"]
     assert (
         "zooms: present_definite 0, present_probable 0, indeterminate 0, absent 0, unparsed 0"
         in text
@@ -364,10 +368,11 @@ def test_each_set_is_summarised_and_the_sets_are_compared(
     assert "arm D (seed graph), template set V0 (templates-v0.1): studies 2" in text
     assert "arm D (seed graph), template set V2 (templates-v0.1-region-v2): studies 2" in text
     comparison = text[text.index("template sets compared") :]
-    assert _row(comparison, "set") == ["V0", "V2"]
-    assert _row(comparison, "CARDIOMEGALY") == ["0/0/2", "0/0/2"]
-    assert _row(comparison, "zooms") == ["0/0/0/0/0", "0/0/0/0/0"]
-    assert _row(comparison, "calls per study")[0] == _row(comparison, "calls per study")[1]
+    assert _row(comparison, "set") == ["V0", "said", "V0", "kept", "V2", "said", "V2", "kept"]
+    assert _row(comparison, "CARDIOMEGALY") == ["0/0/2"] * 4
+    assert _row(comparison, "zooms") == ["0/0/0/0/0", "-", "0/0/0/0/0", "-"]
+    calls = _row(comparison, "calls per study")
+    assert calls[0] == calls[2] and calls[1] == calls[3] == "-"
     assert "PLACEHOLDER" not in text
 
 

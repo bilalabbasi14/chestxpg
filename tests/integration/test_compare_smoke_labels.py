@@ -128,7 +128,7 @@ def test_each_image_is_shown_with_its_nih_file_labels_and_both_arms(
     assert second.split()[1] == "00000002_000.png"
     assert "No Finding" in second
     # the scripted runs read every region as normal and arm A names no concept
-    assert first.split()[-3:] == ["-", "-", "-"]
+    assert first.split()[-4:] == ["-", "-", "-", "-"]
 
 
 def test_the_counts_map_nih_labels_to_concepts_and_say_so(
@@ -140,10 +140,11 @@ def test_the_counts_map_nih_labels_to_concepts_and_say_so(
     assert "SANITY CHECK ONLY" in text and "not an evaluation" in text
     assert "Effusion -> PLEURAL_EFFUSION" in text
     counts = {line.split()[0]: line.split()[1:] for line in text.splitlines() if line}
-    # NIH, then D reads, D report and A text: on NIH-labelled images / on the others
-    assert counts["PLEURAL_EFFUSION"] == ["1", "0/0", "0/0", "0/0"]
-    assert counts["CARDIOMEGALY"] == ["1", "0/0", "0/0", "0/0"]
-    assert counts["ENLARGED_CARDIOMEDIASTINUM"] == ["-", "0", "0", "0"]  # no NIH label
+    # NIH, then D reads, D report, D possible and A text: on NIH-labelled images / the others
+    assert counts["PLEURAL_EFFUSION"] == ["1", "0/0", "0/0", "0/0", "0/0"]
+    assert counts["CARDIOMEGALY"] == ["1", "0/0", "0/0", "0/0", "0/0"]
+    assert counts["ENLARGED_CARDIOMEDIASTINUM"] == ["-", "0", "0", "0", "0"]  # no NIH label
+    assert 'D possible: the concepts of its "Possible ..." sentences' in text
     assert str(kaggle.tmp) not in text  # run and file names only, never paths
 
 
@@ -152,17 +153,17 @@ def test_calls_are_counted_on_labelled_images_and_on_the_others(script: Any) -> 
     it does not; a concept without an NIH label counts the images called."""
     nih = {"a": ["Cardiomegaly"], "b": ["No Finding"], "c": ["Effusion"]}
     found = {
-        "a": ({"CARDIOMEGALY"}, {"CARDIOMEGALY"}, set()),
-        "b": ({"CARDIOMEGALY", "ENLARGED_CARDIOMEDIASTINUM"}, {"CARDIOMEGALY"}, set()),
-        "c": (set(), set(), {"PLEURAL_EFFUSION"}),
+        "a": ({"CARDIOMEGALY"}, {"CARDIOMEGALY"}, set(), set()),
+        "b": ({"CARDIOMEGALY", "ENLARGED_CARDIOMEDIASTINUM"}, {"CARDIOMEGALY"}, set(), set()),
+        "c": (set(), set(), {"PLEURAL_EFFUSION"}, {"PLEURAL_EFFUSION"}),
     }
 
     rows = {row[0]: row[1:] for row in script.count_rows(VOCAB, ["a", "b", "c"], nih, found)}
 
-    assert rows["concept"] == ["NIH", "D reads", "D report", "A text"]
-    assert rows["CARDIOMEGALY"] == ["1", "1/1", "1/1", "0/0"]
-    assert rows["PLEURAL_EFFUSION"] == ["1", "0/0", "0/0", "1/0"]
-    assert rows["ENLARGED_CARDIOMEDIASTINUM"] == ["-", "1", "0", "0"]
+    assert rows["concept"] == ["NIH", "D reads", "D report", "D possible", "A text"]
+    assert rows["CARDIOMEGALY"] == ["1", "1/1", "1/1", "0/0", "0/0"]
+    assert rows["PLEURAL_EFFUSION"] == ["1", "0/0", "0/0", "1/0", "1/0"]
+    assert rows["ENLARGED_CARDIOMEDIASTINUM"] == ["-", "1", "0", "0", "0"]
 
 
 def test_the_header_names_the_runs_and_the_vlm(
@@ -295,7 +296,8 @@ def test_a_folder_without_smoke_runs_is_refused(
 
 def test_arm_d_s_reads_and_report_are_counted_apart(script: Any) -> None:
     """Reads: every concept a read or answer asserted present (definite or probable). Report:
-    the concepts its finding sentences cite. Indeterminate is neither."""
+    the concepts its finding sentences state present; possible: those of its sentences that
+    state indeterminate ("Possible ..."). Indeterminate is no read."""
     heart = entry("e1", "CARDIOMEGALY", A.PRESENT_DEFINITE, "heart", Side.NA)
     lung = entry("e2", "CONSOLIDATION", A.PRESENT_PROBABLE, "lung_left", Side.LEFT)
     pleura = entry("e3", "PLEURAL_EFFUSION", A.INDETERMINATE, "pleura", Side.BILATERAL)
@@ -305,6 +307,14 @@ def test_arm_d_s_reads_and_report_are_counted_apart(script: Any) -> None:
         version=1,
         sentences=[
             ReportSentence(text="Cardiomegaly.", entry_ids=["e1"], kind=SentenceKind.FINDING),
+            ReportSentence(
+                text="Probable left consolidation.", entry_ids=["e2"], kind=SentenceKind.FINDING
+            ),
+            ReportSentence(
+                text="Possible bilateral pleural effusion.",
+                entry_ids=["e3"],
+                kind=SentenceKind.FINDING,
+            ),
             ReportSentence(text="No pneumothorax.", entry_ids=["e4"], kind=SentenceKind.NEGATIVE),
         ],
     )
@@ -312,10 +322,27 @@ def test_arm_d_s_reads_and_report_are_counted_apart(script: Any) -> None:
         {"heart": RegionStatus.ASSESSED}, [heart, lung, pleura, absent], report=report
     )
 
-    reads, reported = script.graph_concepts(state)
+    reads, reported, possible = script.graph_concepts(state)
 
     assert reads == {"CARDIOMEGALY", "CONSOLIDATION"}
-    assert reported == {"CARDIOMEGALY"}
+    assert reported == {"CARDIOMEGALY", "CONSOLIDATION"}
+    assert possible == {"PLEURAL_EFFUSION"}
+
+
+def test_a_sentence_states_the_least_certain_of_its_entries(script: Any) -> None:
+    """As the writer writes it: a sentence citing a definite and an indeterminate entry says
+    "Possible ..."."""
+    right = entry("e1", "CONSOLIDATION", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    unsided = entry("e2", "CONSOLIDATION", A.INDETERMINATE, "lung_right", Side.NA)
+    sentence = ReportSentence(
+        text="Possible right consolidation.", entry_ids=["e1", "e2"], kind=SentenceKind.FINDING
+    )
+    report = Report(text=sentence.text, version=1, sentences=[sentence])
+    state = state_with({"lung_right": RegionStatus.ASSESSED}, [right, unsided], report=report)
+
+    _, reported, possible = script.graph_concepts(state)
+
+    assert (reported, possible) == (set(), {"CONSOLIDATION"})
 
 
 def test_arm_a_s_text_is_matched_on_the_vocabulary_s_terms_outside_negated_sentences(

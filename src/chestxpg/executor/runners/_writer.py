@@ -71,7 +71,9 @@ def render_finding(
     side_adj = side.value if side in SIDE_WORDS else ""
     zone_phr = "" if zone in NO_ZONE else lexicon.zone_phrase.format(zone=zone.value)
     if concept == OTHER_CONCEPT_ID:
-        text = other_text or ""
+        # the lexicon ends the sentence, so the text's own full stop goes (decision 0010
+        # amendment 2026-11-20); the evidence keeps the text as given
+        text = (other_text or "").strip().rstrip(".").rstrip()
         if assertion is Assertion.PRESENT_DEFINITE:
             return _clean(lexicon.other_present.format(side_adj=side_adj, other_text=text))
         phrase = lexicon.assertion_phrases[assertion]

@@ -1,11 +1,10 @@
-# Region-read variant V4, DRAFT (decision 0020 amendment 2026-11-19): V3 with three lines, on
-# templates_v0.1.yaml. After "Report a finding only if you can see it in this image.": "Report
-# a finding only if your description names it."; after the assertion values, which Part 1 and
-# Part 2 both use: "If your description says possible, use present_probable or
-# indeterminate."; and in a read that covers the heart, its description is asked whether the
-# cardiac silhouette is wider than half the chest width ([CLIN]: the criterion's wording needs
-# clinical sign-off). The fragments and templates are V3's, repeated here, since a set extends
-# one base only.
+# Region-read variant V4, DRAFT (decision 0020 amendments 2026-11-19 and 2026-11-20): V3 with
+# two lines, on templates_v0.1.yaml. After "Report a finding only if you can see it in this
+# image.": "Report a finding only if your description names it."; after the assertion values,
+# which Part 1 and Part 2 both use: "If your description says possible, use present_probable or
+# indeterminate." Its third line, which asked the heart read whether the cardiac silhouette is
+# wider than half the chest width, was dropped on 2026-11-20. The fragments and templates are
+# V3's, repeated here, since a set extends one base only.
 #
 # A diagnostic variant for the over-calling seen on public images: it changes the region reads
 # only, and the code still never reads the description. The wording is chosen on PILOT counts
@@ -49,15 +48,9 @@ fragments:
     For each, give the region ID from its heading and answer: absent, present_definite,
     present_probable or indeterminate.
 
-  # V4's: after the seen-only line, after the assertion values, and in a read of the heart
+  # V4's: after the seen-only line, and after the assertion values
   described_only: "Report a finding only if your description names it."
   possible_rule: "If your description says possible, use present_probable or indeterminate."
-  heart_width: >-
-    In your description, say whether the cardiac silhouette is wider than half the chest
-    width.
-  heart_width_merged: >-
-    In your description of the heart, say whether the cardiac silhouette is wider than half
-    the chest width.
 
 templates:
   # ASSESS_REGION, one region on the full image
@@ -70,42 +63,6 @@ templates:
       {quality_note}
 
       {@description_part}
-
-      Part 1 — Findings.
-      {@seen_only}
-      {@described_only}
-      List every abnormality you see in this region. For each, use one concept ID
-      from this list:
-      {finding_concepts}
-      {@other_rule}
-      For each finding give:
-      - region: "{region_id}"
-      - assertion: present_definite, present_probable or indeterminate
-      - side: one of the sides listed with its concept; use "n/a", where it is listed,
-        if the side is not applicable or cannot be determined
-      - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
-      If there are no abnormalities, give an empty findings list.
-
-      {yes_no_part}
-
-      {@assertions_absent_first}
-      {@possible_rule}
-
-      Reply with JSON matching this schema:
-      {output_schema}
-
-  # ASSESS_REGION, the heart on the full image: the template above, its description asked
-  # about the cardiac silhouette's width (an exact ID wins over a pattern)
-  "assess_region:heart":
-    system: "{@role_reader}"
-    user: |-
-      Review this region of the radiograph: {region_display}.
-      It covers: {region_scope}.
-
-      {quality_note}
-
-      {@description_part}
-      {@heart_width}
 
       Part 1 — Findings.
       {@seen_only}
@@ -165,46 +122,6 @@ templates:
 
       Reply with JSON matching this schema:
       {output_schema}
-
-  # ASSESS_REGION, merged regions that include the heart, wherever it is listed: the template
-  # above, the description asked about the heart's width (a longer pattern wins)
-  "assess_region:heart+*": &merged_heart
-    system: "{@role_reader}"
-    user: |-
-      Review these regions of the radiograph: {region_displays}.
-      It covers: {region_scope}.
-
-      {quality_note}
-
-      {@description_part_merged}
-      {@heart_width_merged}
-
-      Part 1 — Findings.
-      {@seen_only}
-      {@described_only}
-      List every abnormality you see in these regions. For each, use one concept ID
-      from the list of the region it is in:
-      {finding_concepts}
-      If you see an abnormality in one of these regions that is not on its list, use
-      "OTHER" and describe it in at most {other_max_tokens} words in "other_text". Do not use
-      "OTHER" to say that something is normal or absent.
-      For each finding give:
-      - region: the ID of the region it is in, from the headings above
-      - assertion: present_definite, present_probable or indeterminate
-      - side: one of the sides listed with its concept; use "n/a", where it is listed,
-        if the side is not applicable or cannot be determined
-      - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
-      If there are no abnormalities, give an empty findings list.
-
-      {yes_no_part}
-
-      {@assertions_absent_first}
-      {@possible_rule}
-
-      Reply with JSON matching this schema:
-      {output_schema}
-  "assess_region:*+heart": *merged_heart
-  "assess_region:*+heart+*": *merged_heart
 
   # ASSESS_REGION on a hemithorax crop
   "assess_region:*:crop_*":

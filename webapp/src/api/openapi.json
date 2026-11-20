@@ -1099,7 +1099,8 @@
           "system_fail",
           "unsupported_negative",
           "contradiction_unresolved",
-          "final_check_failed"
+          "final_check_failed",
+          "quality_flag_without_reason"
         ],
         "title": "FailureCode",
         "type": "string"

@@ -263,7 +263,9 @@ indeterminate, and the heart read asked whether the cardiac silhouette is wider 
 chest width). A result on public images says which variants to try on PILOT, not which is
 better. `--vlm <file>` swaps the configuration's `vlm` section for the file's (MedGemma-4B, say)
 and keeps its roles, so another VLM runs the same sets; give each VLM its own `--out`.
-`scripts/compare_smoke_labels.py --runs <out> [--set V4]` prints the NIH labels next to a
+`--ignore-quality-flags`, a diagnostic, clears the quality check's region flags in arm D, so
+the region reads are seen without the quality note and the quality hedge; the manifest records
+it. `scripts/compare_smoke_labels.py --runs <out> [--set V4]` prints the NIH labels next to a
 VLM's runs of one set. Its runs use the `SMOKE` split, allowed only in a manifest
 marked `smoke_test: true`: the measures (`python -m chestxpg.tracing summarize`) and the report
 export (`export_reports.py`) refuse them unless given `--allow-smoke`, and the reviewer app

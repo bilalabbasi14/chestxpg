@@ -7,6 +7,7 @@ pipeline; checkpoint pins; stub models; and the model adapters, whose dependenci
 """
 
 from chestxpg.evaluation.adapters import (
+    GREEN_AUTHORS_BATCH_SIZE,
     load_chexbert_model,
     load_green_model,
     load_radgraph_model,
@@ -71,6 +72,7 @@ __all__ = [
     "BERT_BASE_UNCASED_SOURCE",
     "CHEXBERT_SOURCE",
     "GATE_RULE",
+    "GREEN_AUTHORS_BATCH_SIZE",
     "GREEN_SOURCE",
     "RADGRAPH_SOURCE",
     "AdapterUnavailable",

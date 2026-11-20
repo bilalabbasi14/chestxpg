@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from chestxpg.evaluation.chexbert import CheXbertHeads, CheXbertModel
-from chestxpg.evaluation.errors import AdapterUnavailable
+from chestxpg.evaluation.errors import AdapterUnavailable, EvaluationError
 from chestxpg.evaluation.green import GreenModel
 from chestxpg.evaluation.radgraph import RadGraphModel
 
@@ -48,12 +48,19 @@ def load_chexbert_model(checkpoint: Path, *, bert_dir: Path, heads: CheXbertHead
     return TorchCheXbertModel(checkpoint, bert_dir, heads)
 
 
-def load_green_model(model_dir: Path) -> GreenModel:
-    """GREEN from a local copy of its model directory, run by GREEN's own package."""
+GREEN_AUTHORS_BATCH_SIZE = 8  # the batch size GREEN's own package uses
+
+
+def load_green_model(model_dir: Path, *, batch_size: int = GREEN_AUTHORS_BATCH_SIZE) -> GreenModel:
+    """GREEN from a local copy of its model directory, run by GREEN's own package, judging
+    `batch_size` pairs at a time (its authors' 8 unless set lower to fit the GPU; decision 0015,
+    amendment 2026-11-21). Raises `EvaluationError` for a batch size below 1."""
+    if batch_size < 1:
+        raise EvaluationError("green: the batch size must be at least 1")
     _require("green", "torch", "green_score")
     from chestxpg.evaluation._green_package import GreenPackageModel
 
-    return GreenPackageModel(model_dir)
+    return GreenPackageModel(model_dir, batch_size=batch_size)
 
 
 def load_radgraph_model(checkpoint: Path) -> RadGraphModel:

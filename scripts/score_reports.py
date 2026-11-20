@@ -37,6 +37,7 @@ from chestxpg.data.report_files import ReportFile, ReportKind
 from chestxpg.evaluation import (
     BERT_BASE_UNCASED_SOURCE,
     CHEXBERT_SOURCE,
+    GREEN_AUTHORS_BATCH_SIZE,
     GREEN_SOURCE,
     RADGRAPH_SOURCE,
     AdapterUnavailable,
@@ -94,6 +95,13 @@ PINNED: dict[str, tuple[tuple[str, str, str, str, CheckpointSource], ...]] = {
 }  # fmt: skip
 
 
+def _positive(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def _evaluator_list(value: str) -> tuple[str, ...]:
     names = {name.strip() for name in value.split(",") if name.strip()}
     unknown = sorted(names - set(EVALUATORS))
@@ -120,6 +128,13 @@ def _parser() -> argparse.ArgumentParser:
         type=_evaluator_list,
         default=EVALUATORS,
         help=f"comma-separated subset of {','.join(EVALUATORS)} (default: all)",
+    )
+    parser.add_argument(
+        "--green-batch-size",
+        type=_positive,
+        default=GREEN_AUTHORS_BATCH_SIZE,
+        help=f"pairs GREEN judges at a time (default {GREEN_AUTHORS_BATCH_SIZE}, its authors'); "
+        "lower it only to fit the GPU, and keep it fixed across scoring runs",
     )
     for name, pins in PINNED.items():
         for role, path_flag, revision_flag, sha_flag, _ in pins:
@@ -185,7 +200,8 @@ def _evaluators(
         elif name == "radgraph":
             evaluators.append(RadGraphEvaluator(LOADERS[name](path), checkpoint=pin))
         else:
-            evaluators.append(GreenEvaluator(LOADERS[name](path), categories, checkpoint=pin))
+            model = LOADERS[name](path, batch_size=args.green_batch_size)
+            evaluators.append(GreenEvaluator(model, categories, checkpoint=pin))
     return evaluators
 
 

@@ -10,7 +10,13 @@ Per findings item (§5.2 "Concept outside the region's schema"):
 Both routes to OTHER (concept OTHER with `other_text`, or the text given as the concept
 name) pass the same checks.
 An item whose attributes fall outside its branch is dropped, logged `parse_fail` with
-detail "item: ..." (never `mark_not_assessed`).
+detail "item: ..." (never `mark_not_assessed`). Two exceptions keep an otherwise valid finding
+(decision 0010 amendment 2026-11-20), logged `attribute_coerced` once per finding:
+- severity is not asked (D13): code sets `n/a`, and a severity the model gives anyway is
+  ignored, logged only if it is not `n/a`;
+- an invalid or missing side or zone becomes `n/a`, where the branch lists `n/a`. Where the
+  region or crop fixes the side (no `n/a`, vocabulary v0.2 C1), a wrong side still drops the
+  finding. OTHER, whose side is optional, loses an invalid side.
 
 Each drop also gives `ParseIssue`s: a reason from a closed set and the schema field it concerns
 (decision 0019), for run diagnostics. Neither ever holds a value from the reply.
@@ -30,6 +36,9 @@ from chestxpg.validation import lint_blockable_terms, lint_terms, lint_text
 from chestxpg.vocab.vocabulary import QuestionSet, Vocabulary
 
 SEVERITY_NA = "n/a"
+NA = "n/a"  # Side.NA and Zone.NA
+SEVERITY = "severity"
+COERCIBLE = ("side", "zone")  # in the order they are logged, then severity
 
 
 class IssueKind(StrEnum):
@@ -61,6 +70,7 @@ class ItemResult:
     answers: list[ParsedAnswer] = field(default_factory=list)
     drops: list[tuple[FailureCode, str]] = field(default_factory=list)
     issues: list[ParseIssue] = field(default_factory=list)
+    coerced: list[str] = field(default_factory=list)  # one detail per kept, coerced finding
 
 
 class ItemParser:
@@ -108,15 +118,19 @@ class ItemParser:
             self._other(item, region, text, result)
             return
         candidate = {**item, "concept": concept}
+        severity = candidate.pop(SEVERITY, SEVERITY_NA)  # not asked (D13)
+        changed = [] if severity == SEVERITY_NA else [SEVERITY]
+        candidate, coerced = _coerced(self.findings.get((region, concept)), candidate)
         if self._valid(self.findings, region, concept, candidate, result):
+            self._log_coerced(result, concept, region, coerced + changed)
             result.answers.append(
                 ParsedAnswer(
                     region=region,
                     concept=concept,
-                    assertion=Assertion(item["assertion"]),
-                    side=Side(item["side"]),
-                    zone=Zone(item["zone"]),
-                    severity=str(item["severity"]),
+                    assertion=Assertion(candidate["assertion"]),
+                    side=Side(candidate["side"]),
+                    zone=Zone(candidate["zone"]),
+                    severity=SEVERITY_NA,
                 )
             )
 
@@ -141,7 +155,9 @@ class ItemParser:
         }
         if side not in (None, Side.NA.value):
             candidate["side"] = side
+        candidate, coerced = _coerced(self.findings.get((region, self.other_id)), candidate)
         if self._valid(self.findings, region, self.other_id, candidate, result):
+            self._log_coerced(result, self.other_id, region, coerced)
             result.answers.append(
                 ParsedAnswer(
                     region=region,
@@ -199,6 +215,11 @@ class ItemParser:
             )
 
     # -- shared --------------------------------------------------------------------------
+
+    @staticmethod
+    def _log_coerced(result: ItemResult, concept: str, region: str, names: list[str]) -> None:
+        if names:
+            result.coerced.append(f"item: {concept} in {region}: {', '.join(names)} -> {NA}")
 
     def _region(self, item: Any, result: ItemResult, key: str) -> str | None:
         if not isinstance(item, dict):
@@ -265,6 +286,33 @@ def schema_issues(error: SchemaError, schema: dict[str, Any]) -> list[ParseIssue
     if error.validator == "type":
         return [ParseIssue(IssueKind.WRONG_TYPE, name)]
     return [ParseIssue(IssueKind.OTHER_SCHEMA, name)]
+
+
+def _coerced(
+    branch: dict[str, Any] | None, candidate: dict[str, Any]
+) -> tuple[dict[str, Any], list[str]]:
+    """The candidate with each invalid or missing side or zone set to n/a, where the branch
+    lists n/a (an optional side is left out instead), and the attributes changed; or the
+    candidate unchanged, if that does not make it valid. Nothing changes without a branch."""
+    if branch is None or Draft202012Validator(branch).is_valid(candidate):
+        return candidate, []
+    fixed, changed = dict(candidate), []
+    properties, required = branch.get("properties", {}), branch.get("required", [])
+    for name in COERCIBLE:
+        allowed = properties.get(name, {}).get("enum")
+        if allowed is None or (name not in candidate and name not in required):
+            continue
+        if not any(candidate.get(name) == value for value in allowed):
+            if name not in required:
+                del fixed[name]
+            elif NA in allowed:
+                fixed[name] = NA
+            else:
+                continue
+            changed.append(name)
+    if changed and Draft202012Validator(branch).is_valid(fixed):
+        return fixed, changed
+    return candidate, []
 
 
 def _branches(schema: dict[str, Any], key: str) -> dict[tuple[str, str], dict[str, Any]]:

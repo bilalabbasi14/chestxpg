@@ -336,3 +336,25 @@ unless `allow_smoke=True` (`export_reports.py --allow-smoke`); the header's sour
 `smoke_test: true`, and every other export's holds `smoke_test: false`.
 
 **Tests:** `tests/integration/test_export_smoke.py`.
+
+### 2026-11-20 — The reference export takes `--limit`
+**Problem.** Scoring pairs every arm with the reference file and refuses any study held by one
+side only (spec v0.8 §11.1: paired comparisons). P0 runs the first 50 studies of the PILOT
+manifest (`run_pilot.py --limit 50`, decision 0018), but the reference export always wrote the
+whole manifest, 150 studies, so P0's reports could not be scored.
+
+**Decision.** `export_references(..., limit=N)` and `export_references.py --limit N` export the
+first N studies in manifest order, read by the same `read_manifest`, which is the selection
+`run_pilot.py --limit N` runs.
+- **Hashes:** every row's hash is still checked against the key before any report is read,
+  the rows beyond the limit too.
+- **The header** still names the whole manifest and its SHA-256, and its source adds
+  `first: N`. Without a limit the key is absent and the file's bytes are as before.
+- **The limit** must be at least 1 (`ValueError`; the script refuses it with exit 2). A limit
+  above the manifest's size exports every study, as the runner then runs every study.
+- **Not chosen:** a cut copy of the manifest. The header would then name the copy, not the
+  split's hashed manifest.
+
+**Tests:** `tests/unit/data/test_references.py` (the first N in order, the header, unchanged
+bytes without a limit, a limit above the size, hashes checked beyond the limit, a limit below
+1), `tests/integration/test_export_references.py` (the option and its refusals).

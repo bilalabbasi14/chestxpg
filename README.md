@@ -180,9 +180,10 @@ with a header line), refuse a path inside the repository, never overwrite and pr
 ```sh
 # one run's final reports, labelled machine-generated (B2.16); the header names the arm
 uv run python scripts/export_reports.py --run runs/<run id> --out <dir>/generated_D.jsonl
-# the reference Findings of one split manifest (same key as prepare_data.py)
+# the reference Findings of one split manifest (same key as prepare_data.py); --limit N keeps
+# the first N studies, the ones run_pilot.py --limit N runs, so that both sides hold the same
 uv run python scripts/export_references.py --manifest <dir>/manifest_test.csv \
-    --reports-dir <dir> --out <dir>/reference.jsonl
+    --reports-dir <dir> --out <dir>/reference.jsonl [--limit N]
 ```
 
 **2. Install the evaluators' dependencies** in their own environment (an optional extra, never
@@ -284,7 +285,7 @@ and `CHESTXPG_JPG_DIR`:
 ```sh
 UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/run_pilot.py \
     --manifest-dir <dir> --jpg-dir <dir> --config <models.yaml> --out <dir outside the repo> \
-    --max-calls 30 --limit 50
+    --max-calls 29 --limit 50
 # the determinism check: rerun 20 of them and compare
 UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/run_pilot.py ... \
     --determinism <out>/pilot-D-<stamp> --limit 20

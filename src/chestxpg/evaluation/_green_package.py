@@ -3,9 +3,10 @@
 
 `green_score.GREEN` does the prompt (`make_prompt`, which keeps the first 300 words of each
 report), the chat template, greedy decoding (batches of 8, at most 2048 tokens, float16) and the
-output clean-up, as its authors run it. It loads the model and tokenizer from the local
-directory. Summary statistics are off: they would download a sentence encoder. Its progress
-messages go to stderr, so that stdout holds counts only.
+output clean-up, as its authors run it, except that the batch size can be set lower: the package
+fixes 8, which a 20 GB GPU cannot hold (decision 0015, amendment 2026-11-21). It loads the model
+and tokenizer from the local directory. Summary statistics are off: they would download a
+sentence encoder. Its progress messages go to stderr, so that stdout holds counts only.
 """
 
 import contextlib
@@ -19,11 +20,14 @@ from chestxpg.evaluation.errors import EvaluationError
 from chestxpg.evaluation.protocol import ModelDescription
 
 PACKAGE = "green_score"
+AUTHORS_BATCH_SIZE = 8  # green_score.GREEN's own batch size
 _ANALYSIS = "green_analysis"  # the result column of GREEN's raw (cleaned) outputs
 
 
 class GreenPackageModel:
-    def __init__(self, model_dir: Path) -> None:
+    def __init__(self, model_dir: Path, *, batch_size: int = AUTHORS_BATCH_SIZE) -> None:
+        if batch_size < 1:
+            raise EvaluationError("green: the batch size must be at least 1")
         import green_score
         import torch
 
@@ -37,11 +41,14 @@ class GreenPackageModel:
             self._green = green_score.GREEN(
                 model_name=str(model_dir), cpu=cpu, compute_summary_stats=False
             )
+        # The package reads it when it batches the pairs; its outputs can depend on it
+        # (float16, left padding), so the value is recorded with the evaluator.
+        self._green.batch_size = batch_size
         self.description = ModelDescription(
             simulated=False,
             implementation=(
                 f"{PACKAGE} {_version(PACKAGE)}; torch {torch.__version__}; "
-                f"transformers {_version('transformers')}"
+                f"transformers {_version('transformers')}; batch size {batch_size}"
             ),
             device="cpu" if cpu else "cuda",
         )

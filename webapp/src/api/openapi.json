@@ -1100,7 +1100,8 @@
           "unsupported_negative",
           "contradiction_unresolved",
           "final_check_failed",
-          "quality_flag_without_reason"
+          "quality_flag_without_reason",
+          "attribute_coerced"
         ],
         "title": "FailureCode",
         "type": "string"

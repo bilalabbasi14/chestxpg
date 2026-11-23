@@ -30,6 +30,10 @@ when the reply's yes/no list does not answer it, logged `attribute_coerced`. The
 asked in the same prompt, so the entry is still an explicit answer (R1). Where the yes/no
 list answers it, the item is dropped as before; `absent` for any other concept is dropped.
 
+A read keeps at most one OTHER item per region (task 3d round 2; the prompt and schema already
+ask for at most one): the first that passes its checks. A later one is dropped, logged
+`parse_fail` ("a second OTHER item"), with the issue `other_limit`.
+
 Each drop also gives `ParseIssue`s: a reason from a closed set and the schema field it concerns
 (decision 0019), for run diagnostics. Neither ever holds a value from the reply.
 """
@@ -67,6 +71,7 @@ class IssueKind(StrEnum):
     CONCEPT_UNMAPPED = "concept_unmapped"
     CONCEPT_NOT_ASKED = "concept_not_asked"
     OTHER_SCHEMA = "other_schema"
+    OTHER_LIMIT = "other_limit"
 
 
 @dataclass(frozen=True)
@@ -115,6 +120,7 @@ class ItemParser:
     def parse(self, parsed: dict[str, Any]) -> ItemResult:
         result = ItemResult()
         self.answered = self._answered(parsed.get("yes_no", []))
+        self.other_kept: set[str] = set()
         for item in parsed.get("findings", []):
             self._finding(item, result)
         for item in parsed.get("yes_no", []):
@@ -210,6 +216,12 @@ class ItemParser:
             candidate["side"] = side
         candidate, coerced = _coerced(self.findings.get((region, self.other_id)), candidate)
         if self._valid(self.findings, region, self.other_id, candidate, result):
+            if region in self.other_kept:
+                detail = f"item: {self.other_id} in {region}: a second OTHER item"
+                result.drops.append((FailureCode.PARSE_FAIL, detail))
+                result.issues.append(ParseIssue(IssueKind.OTHER_LIMIT, "concept"))
+                return
+            self.other_kept.add(region)
             self._log_coerced(result, self.other_id, region, coerced)
             result.answers.append(
                 ParsedAnswer(

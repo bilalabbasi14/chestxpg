@@ -787,3 +787,20 @@ list, where the item was dropped, so the question had no answer. Researcher deci
 **Tests:** `tests/unit/executor/runners/test_assess.py` (an unanswered question answered absent
 in the findings becomes its answer, logged; a question answered in Part 2 keeps that answer;
 absent for a concept not asked as a question is still dropped).
+
+### Amendment 2026-11-24 (task 3d round 2): at most one OTHER item per region
+
+With vocabulary v0.3 and V8, the airway read lists only OTHER and asks no question. It gave 115
+OTHER items in 50 reads, even though the prompt and schema ask for at most one per region.
+Researcher decision 2026-11-24:
+
+- A read keeps at most one OTHER item per region: the first one that passes its checks. Both
+  routes to OTHER count. A later one is dropped, logged `parse_fail` ("a second OTHER item"),
+  with the new issue kind `other_limit` (decision 0019's closed set). An OTHER item that fails
+  its checks does not use up the region's one.
+- This applies to every template set. Replays of earlier runs show the drops.
+- Effect on the round 2 development replies (replayed, counts only): the airway read keeps 50
+  OTHER items in 50 reads, and 65 are dropped. Bones, devices and pleura drop 6 between them.
+
+**Tests:** `tests/unit/executor/runners/test_assess.py` checks that only the first OTHER item of
+a region is kept and that a dropped OTHER item does not use up the region's one.

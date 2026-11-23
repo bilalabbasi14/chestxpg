@@ -698,3 +698,40 @@ def test_the_findings_part_is_other_only_where_a_region_lists_only_other(
     assert pleura.startswith("P1 OTHER ONLY")
     assert lung.startswith("P1 lung_right:") and "LUNG_SPOT" in lung
     assert merged.startswith("P1M:")
+
+
+# ---------------------------------------------------------------------------
+# OTHER at most once per region (task 3d iteration 3)
+# ---------------------------------------------------------------------------
+
+OTHER_ONCE = {**ONE_ITEM, "region_other_at_most_once": True}
+
+
+def _other(region: str) -> dict[str, Any]:
+    return {
+        "region": region,
+        "concept": "OTHER",
+        "other_text": "rounded band",
+        "assertion": "present_definite",
+    }
+
+
+def test_the_schema_takes_at_most_one_other_item_per_region(
+    vocab: Vocabulary, tmp_path: Path
+) -> None:
+    templates = load_template_set(template_set_file(tmp_path / "x.yaml", options=OTHER_ONCE))
+    fields = vlm_fields(region_request(vocab, ["lung_right", "lung_left"]), vocab, templates)
+    check = Draft202012Validator(json.loads(fields["output_schema"])["properties"]["findings"])
+
+    assert check.is_valid([])
+    assert check.is_valid([_other("lung_right"), _other("lung_left")])
+    assert not check.is_valid([_other("lung_right"), _other("lung_right")])
+
+
+def test_without_the_option_the_schema_takes_several_other_items(
+    vocab: Vocabulary, tmp_path: Path
+) -> None:
+    fields = vlm_fields(region_request(vocab, ["lung_right"]), vocab, _one_item(tmp_path))
+    check = Draft202012Validator(json.loads(fields["output_schema"])["properties"]["findings"])
+
+    assert check.is_valid([_other("lung_right"), _other("lung_right")])

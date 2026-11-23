@@ -152,3 +152,9 @@ call.
 - an unknown mode is refused;
 - a rerun with another mode is refused;
 - a run that recorded none counts as hedge.
+
+### 2026-11-23 — The seed's worst case is 28 (researcher decision)
+`--max-calls` must be at least 28, the seed's worst case now that VERIFY_EVIDENCE makes no model
+call (decision 0010, amendment 2026-11-23). P0 ran with 29, which stays the chosen cap.
+
+**Tests:** `tests/integration/test_run_pilot.py`.

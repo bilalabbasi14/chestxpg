@@ -568,3 +568,14 @@ case falls from 19 to 18 and its reserve from 10 to 9. Every fixture's reserve i
 
 **Tests:** `tests/unit/validation/test_validator.py`, `test_fixtures.py`,
 `tests/unit/executor/test_budget_failures.py`, `test_loop.py`.
+
+### 2026-11-23 — VERIFY_EVIDENCE costs no call in B5 (researcher decision)
+`FIXED_CALLS[VERIFY_EVIDENCE]` is 0: the verifier makes no model call (decision 0010,
+amendment 2026-11-23). The seed's worst case falls from 29 to 28 calls and its reserve at START
+from 15 to 14. The backbone fixture's worst case falls from 18 to 17 and its reserve from 9 to
+8. Every fixture's reserve is rebuilt, and `B5_cap_too_low` now sets the cap 16. VERIFY_EVIDENCE
+stays a guaranteed node (I2); it simply reserves nothing.
+
+**Tests:** `tests/unit/validation/test_validator.py`, `test_fixtures.py`,
+`tests/unit/executor/test_budget_failures.py`, `test_loop.py`,
+`tests/unit/webapi/test_helpers.py`, `test_graphs.py`.

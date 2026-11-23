@@ -292,7 +292,7 @@ UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/run_pilot.py ... \
 ```
 
 It runs arm A and the seed graph (arm D) with the draft template set and an integer call cap of
-at least 29, on PILOT (default) or POOL. The quality check's region flags are advisory, logged
+at least 28 (the seed's worst case; P0 used 29), on PILOT (default) or POOL. The quality check's region flags are advisory, logged
 and counted but not applied, unless `--quality-flags hedge` (decision 0010). It refuses CONFIRM and TEST, because the graph and
 the templates are not frozen. It prints counts only, and the run manifest records the GPUs,
 the driver and CUDA versions, the package versions and each model's device map.

@@ -358,3 +358,12 @@ chose **MedGemma-4B**:
 
 **Tests:** `tests/unit/models/test_config.py`: the example configuration is valid, its VLM is
 MedGemma-4B at that revision, and every text role uses it.
+
+### 2026-11-23 — The verifier role is unused (researcher decision)
+VERIFY_EVIDENCE makes no model call (decision 0010, amendment 2026-11-23). The `verifier` text
+role and `TextLLMRole.VERIFIER` are kept, unused, so the text-model interface stays in place for
+the refiner (M7); `config/models.example.yaml` says so next to the role. A configuration still
+names it, and it still maps to the VLM in text mode, so nothing extra loads. The real-model test
+of a text role's request is removed with the verifier's template.
+
+**Tests:** `tests/integration/test_real_models.py` (marked `gpu`; 8 passed on the lab GPU).

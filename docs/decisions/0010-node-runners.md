@@ -762,3 +762,28 @@ region".
 
 **Tests:** `tests/unit/executor/runners/test_assess.py` (no entry and no failure; never absent;
 a yes/no `not_seen` invalid; the parser's list), `test_replay.py`.
+
+### Amendment 2026-11-24 (task 3d round 2): a yes/no answer given in the findings list
+
+On PILOT 51–100 (V7), the pleura read answered its yes/no questions in only 32 of 50 replies.
+In the other replies the model put "absent" for PLEURAL_EFFUSION or PNEUMOTHORAX in the findings
+list, where the item was dropped, so the question had no answer. Researcher decision 2026-11-24
+(prefer coercion with logging over dropping):
+
+- A findings item answered `absent` for a concept that its region asks as a yes/no question
+  becomes that question's answer, when the reply's yes/no list does not answer it. It gets the
+  side a yes/no answer takes, and it is logged `attribute_coerced` ("findings answer absent ->
+  yes/no answer"). The question was asked in the same prompt, so the entry is still an explicit
+  answer, never one inferred from silence: R1 holds.
+- Where the yes/no list answers the question, its answer stands and the findings item is
+  dropped, as before. `absent` for a concept the region does not ask as a question is dropped,
+  as before.
+- This applies to every template set. It only reads items that were dropped before, so a reply
+  with no such item parses as before. Replays of earlier runs (diagnostics) show these
+  answers.
+- Effect on the V7 check run's replies (replayed, counts only): PLEURAL_EFFUSION answered in 48
+  of 50 pleura reads (was 32), PNEUMOTHORAX in 50 (was 34).
+
+**Tests:** `tests/unit/executor/runners/test_assess.py` (an unanswered question answered absent
+in the findings becomes its answer, logged; a question answered in Part 2 keeps that answer;
+absent for a concept not asked as a question is still dropped).

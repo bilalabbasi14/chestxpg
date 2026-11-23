@@ -251,7 +251,7 @@ def test_other_text_without_a_cue_or_blockable_term_is_kept(
     [
         finding("lung_right", "LUNG_SPOT", side="left"),  # side not allowed in lung_right
         finding("lung_right", "LUNG_SPOT", "maybe", side="right"),  # assertion unknown
-        finding("lung_right", "AIR_LEAK", "absent", side="right"),  # absent outside yes/no
+        finding("lung_right", "LUNG_SPOT", "absent", side="right"),  # absent outside yes/no
         finding("pleura", "PLEURAL_FLUID", side="left"),  # region not covered
         "LUNG_SPOT right upper",  # not an object
     ],
@@ -800,3 +800,47 @@ def test_the_parser_lists_the_not_seen_concepts(vocab: Vocabulary) -> None:
 
     assert result.answers == [] and result.drops == [] and result.issues == []
     assert result.not_seen == [("lung_right", "LUNG_SPOT")]  # an unknown concept is ignored
+
+
+# ---------------------------------------------------------------------------
+# a yes/no question answered absent in the findings list (task 3d round 2, item 4): it was asked
+# in Part 2 of the same prompt, so it becomes that question's answer, logged attribute_coerced,
+# when Part 2 does not answer it; otherwise it is dropped as before
+# ---------------------------------------------------------------------------
+
+MOVED = "item: AIR_LEAK in lung_right: findings answer absent -> yes/no answer"
+
+
+@pytest.mark.integrity
+def test_an_unanswered_question_answered_absent_in_the_findings_becomes_its_answer(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    item = finding("lung_right", "AIR_LEAK", assertion="absent")
+    ran = _assess(vocab, graph, [reply([item], [])])
+
+    assert _concepts(ran) == [("AIR_LEAK", "absent")]
+    assert ran.failures == [(COERCED, MOVED)]
+    (entry,) = ran.state.evidence
+    assert entry.side == Side.RIGHT  # the yes/no answer's side, as Part 2 gives it
+
+
+@pytest.mark.integrity
+def test_a_question_answered_in_part_2_keeps_that_answer(vocab: Vocabulary, graph: Graph) -> None:
+    item = finding("lung_right", "AIR_LEAK", assertion="absent")
+    ran = _assess(
+        vocab, graph, [reply([item], [yes_no("lung_right", "AIR_LEAK", "present_probable")])]
+    )
+
+    assert _concepts(ran) == [("AIR_LEAK", "present_probable")]
+    assert all(code != COERCED for code, _ in ran.failures)
+
+
+@pytest.mark.integrity
+def test_absent_in_the_findings_for_a_concept_not_asked_as_a_question_is_still_dropped(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    """R1: absent comes only from a question the read asked."""
+    ran = _assess(vocab, graph, [reply([finding("lung_right", "LUNG_SPOT", assertion="absent")])])
+
+    assert all(e.assertion is not A.ABSENT for e in ran.state.evidence)
+    assert all(code != COERCED for code, _ in ran.failures)

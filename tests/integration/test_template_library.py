@@ -972,3 +972,19 @@ def test_the_final_check_review_template_is_gone() -> None:
         )
         assert "final_check:F1" not in data["templates"], name
         assert "numbered_sentence" not in data["fragments"], name
+
+
+@pytest.mark.xfail(strict=True, reason="the verifier still has its review templates")
+def test_the_verifier_review_templates_are_gone() -> None:
+    """VERIFY_EVIDENCE makes no model call (researcher decision 2026-11-23): no template set
+    or manifest has the verifier's review."""
+    import yaml
+
+    from tests.conftest import REPO_ROOT
+
+    assert not any(t.startswith("verifier:") for t in GRAPH_IDS)
+    for name in ("templates_v0.1.yaml", "smoke_placeholder.yaml"):
+        data = yaml.safe_load(
+            (REPO_ROOT / "config" / "templates" / name).read_text(encoding="utf-8")
+        )
+        assert not any(str(t).startswith("verifier:") for t in data["templates"]), name

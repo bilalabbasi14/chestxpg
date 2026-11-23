@@ -375,3 +375,21 @@ zone needed only when seen; the option refused without the checklist; the other-
 `tests/integration/test_region_variants.py` (V6 renders and parses every region read; a reply
 with one not_seen item per concept is valid and records nothing; the pleura's Part 1 asks only
 for OTHER; V6 is V5 with the option), `tests/unit/models/test_templates.py`.
+
+### Amendment 2026-11-23 (task 3d iteration 3): V7, OTHER at most once per region
+
+Iteration 2 (V6, arm D, PILOT 1–50) raised OTHER to 31% of entries (V5: 5%): 118 OTHER items
+in 50 airway reads and 82 in 49 bones reads.
+
+- **Option `region_other_at_most_once`** (off by default): the injected schema holds at most one
+  OTHER item per covered region (`contains` the region's OTHER, `maxContains` 1). The parser is
+  unchanged, so a reply with more OTHER items is still read as before.
+- **V7** (`region_v7.yaml`, `templates-v0.1-region-v7`, `status: draft`) is V6 with the option
+  and an OTHER rule that says OTHER may be used at most once, only for an abnormality not on the
+  list, and never for a structure that looks as expected. This is the fragment `other_rule` and
+  the merged read's own lines. `TEMPLATE_SET_NAMES` adds V7.
+
+**Tests:** `tests/unit/models/test_fields.py` (one OTHER per region accepted, two in one region
+refused, several without the option), `tests/integration/test_region_variants.py` (V7 renders
+and parses every region read and passes the linter; V7 is V6 with the option and the rule),
+`tests/unit/models/test_templates.py`.

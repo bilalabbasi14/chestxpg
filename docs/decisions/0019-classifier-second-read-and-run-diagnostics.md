@@ -186,3 +186,13 @@ before M3 (researcher decision).
 - **Import directions are unchanged:** `diagnostics` still imports no `data`; the script joins.
 
 **Tests:** `tests/integration/test_diagnose_run.py`, `tests/integration/test_pilot_counts.py`.
+
+### Amendment 2026-11-23 (task 3d iteration 2): not_seen conflicts
+
+- **`round_counts`** also counts, per concept, the region reads that answer the concept both
+  not_seen and with an assertion (`not_seen_conflicts`). The parser keeps the assertion and
+  drops the not_seen item; the count shows how often a read answers both ways, so a fix to the
+  reply format (decision 0020, V6) can be checked. Yes/no answers are not counted.
+- **`scripts/pilot_counts.py`** prints them after the not_seen items, and gives them in `--json`.
+
+**Tests:** `tests/integration/test_pilot_counts.py`.

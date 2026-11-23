@@ -1,5 +1,6 @@
-"""Vocabulary v0.2 as the real vocabulary (integrity; spec v0.7 §4.5 "Vocabulary v0.2
-changes", V7-1, V7-9).
+"""Vocabulary v0.2's changes, checked on the real vocabulary (integrity; spec v0.7 §4.5
+"Vocabulary v0.2 changes", V7-1, V7-9). v0.3 keeps every one of them; the v0.2 file itself
+stays unchanged.
 
 - OTHER text that is a disguised negative or names an excluded or derived concept is
   dropped on both routes to OTHER (v0.7.1 C.2.6, C.4 item 6): "There is no finding.",
@@ -20,7 +21,7 @@ from chestxpg.executor.runners._items import ItemParser
 from chestxpg.executor.runners._writer import render_negative
 from chestxpg.state import SentenceKind
 from chestxpg.vocab import load_vocabulary
-from tests.conftest import SPEC_VOCAB_PATH
+from tests.conftest import SPEC_DIR, SPEC_VOCAB_PATH
 from tests.integration.test_seed_graph import NORMAL, SeedStudy
 
 pytestmark = pytest.mark.integrity
@@ -49,9 +50,8 @@ def _parser(region: str) -> ItemParser:
     return ItemParser(VOCAB, {region: VOCAB.question_set(region)}, schema, None)
 
 
-def test_real_vocabulary_is_v0_2() -> None:
-    assert SPEC_VOCAB_PATH.name == "vocab_v0.2.yaml"
-    assert VOCAB.version == "0.2.0-draft"
+def test_the_v0_2_file_is_kept_and_still_loads() -> None:
+    assert load_vocabulary(SPEC_DIR / "vocab_v0.2.yaml").version == "0.2.0-draft"
 
 
 @pytest.mark.parametrize("route", ["other_text", "text_as_concept"])

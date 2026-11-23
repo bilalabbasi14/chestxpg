@@ -151,11 +151,12 @@ def test_trigger_conditions_are_read_once_after_the_region_read(vocab: Vocabular
 
 @pytest.mark.integrity
 def test_later_trigger_refused_at_the_reserve_is_logged(vocab: Vocabulary) -> None:
-    """cap 10: after assess_lung_right 2 calls are used and the reserve from
-    decide_lung_right is 7 (spec v0.7.3 §2.3; no call at FINAL_CHECK). The first ZOOM fits
-    (10 - 2 - 7 = 1); after it, 10 - 3 - 7 = 0 is too little for the second."""
+    """cap 9: after assess_lung_right 2 calls are used and the reserve from
+    decide_lung_right is 6 (spec v0.7.3 §2.3; no call at VERIFY_EVIDENCE or FINAL_CHECK).
+    The first ZOOM fits (9 - 2 - 6 = 1); after it, 9 - 3 - 6 = 0 is too little for the
+    second."""
     data = _two_triggers()
-    data["budget"]["max_calls"] = 10
+    data["budget"]["max_calls"] = 9
     runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
     run = Run(vocab, make_graph(data), runners=runners)
 
@@ -168,7 +169,7 @@ def test_later_trigger_refused_at_the_reserve_is_logged(vocab: Vocabulary) -> No
 
 def test_later_trigger_refused_at_the_reserve_names_its_target(vocab: Vocabulary) -> None:
     data = _two_triggers()
-    data["budget"]["max_calls"] = 10
+    data["budget"]["max_calls"] = 9
     runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
     run = Run(vocab, make_graph(data), runners=runners)
     (floor,) = [f for f in run.state.failures if f.code.value == "budget_floor"]

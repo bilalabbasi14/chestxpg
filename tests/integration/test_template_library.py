@@ -20,7 +20,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from chestxpg.arms import ARM_A_TEMPLATE_ID
-from chestxpg.backends.types import DecodingParams, TextLLMRequest, TextLLMRole, VLMFreeTextRequest
+from chestxpg.backends.types import DecodingParams, TextLLMRole, VLMFreeTextRequest
 from chestxpg.enums import Arm, Assertion, Outcome, RegionStatus, Side, Split, Zone
 from chestxpg.executor import Backends, ExecutorConfig, StudyInput, execute
 from chestxpg.executor.runners import (
@@ -30,7 +30,6 @@ from chestxpg.executor.runners import (
     plan_report,
     standard_runners,
 )
-from chestxpg.executor.runners._verify import VERIFIER_SCHEMA
 from chestxpg.executor.scripted import make_backends
 from chestxpg.graph import (
     AssessRegionNode,
@@ -38,7 +37,6 @@ from chestxpg.graph import (
     NodeType,
     ProbeNode,
     QualityCheckNode,
-    VerifyEvidenceNode,
     ZoomNode,
 )
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
@@ -56,7 +54,6 @@ from chestxpg.models import (
     load_template_set,
     named_template_set,
 )
-from chestxpg.models.fields import text_fields
 from chestxpg.state import EvidenceEntry, Quality, RegionState, State
 from chestxpg.validation import (
     DEFAULT_ARM_TEMPLATE_MANIFEST,
@@ -710,13 +707,12 @@ def test_no_read_in_the_study_sees_an_earlier_answer(study: SeedStudy) -> None:
 TEXT_ROLE_MARKS = (
     "Procedure map",
     "Available actions:",
-    "inconsistent with each other",
 )
 
 
 def test_text_models_never_see_an_image(study: SeedStudy) -> None:
-    """I3: the guidance, controller and verifier calls carry no image (the final check makes
-    no call)."""
+    """I3: the guidance and controller calls carry no image (the verifier and the final check
+    make no call: researcher decisions 2026-11-23 and 2026-11-19)."""
     text_calls = [
         c for c in study.engine.calls if any(mark in c["prompt"] for mark in TEXT_ROLE_MARKS)
     ]
@@ -747,26 +743,6 @@ def test_no_call_is_made_for_the_report(study: SeedStudy) -> None:
 
     assert "generate_report" not in stages
     assert "final_check" not in stages
-
-
-def test_verifier_variants_share_one_text(study: SeedStudy, templates: TemplateSet) -> None:
-    """G7: V1-V3 differ in code rules only. The final check has no template: it makes no
-    model call (researcher decision 2026-11-19)."""
-    rendered = set()
-    for code in ("V1", "V2", "V3"):
-        request = TextLLMRequest(
-            call_id="x",
-            role=TextLLMRole.VERIFIER,
-            template_id=f"verifier:{code}",
-            evidence=study.state.evidence,
-            output_schema=VERIFIER_SCHEMA,
-            decoding=DecodingParams(temperature=0),
-        )
-        prompt = templates.render(request.template_id, text_fields(request, VOCAB, templates))
-        rendered.add((prompt.system, prompt.user, prompt.template_sha256))
-        assert templates.template(request.template_id).key == "verifier:*"
-
-    assert len(rendered) == 1
 
 
 def test_arm_a_s_single_pass_is_the_design_s_free_text_prompt(templates: TemplateSet) -> None:
@@ -854,31 +830,13 @@ def test_no_injected_schema_carries_code_text(reads: dict[str, Read], study: See
 
 
 def test_no_rendered_prompt_holds_a_64_hex_string(reads: dict[str, Read], study: SeedStudy) -> None:
-    """No study hash, entry ID or call ID reaches a model: the verifier prompt shows entry
-    aliases (spec v0.7.3 §2.5 keeps them for it)."""
+    """No study hash, entry ID or call ID reaches a model. (The verifier prompt, which showed
+    entry aliases, is gone: researcher decision 2026-11-23.)"""
     calls = [call for _, call in _vlm_prompts(reads)] + study.engine.calls
-    verifier = [c for c in study.engine.calls if "inconsistent with each other" in c["prompt"]]
 
-    assert len(verifier) >= 1
-    assert all(re.search(r'"e1"', c["prompt"]) for c in verifier)
+    assert calls
     for call in calls:
         assert HEX64.search((call["system"] or "") + call["prompt"]) is None
-
-
-def test_a_verifier_flag_on_an_unknown_alias_flags_nothing(templates: TemplateSet) -> None:
-    """The review's aliases are read back to real IDs; an alias the prompt did not show is an
-    unknown entry, which the verifier ignores."""
-    flags = [{"entry_ids": ["e2", "e9"], "reason": "x"}, {"entry_ids": ["e9"], "reason": "y"}]
-    engine = FakeEngine(VLM_MODEL, [json.dumps({"flags": flags})])
-    text_llm = RoleTextLLM({role: ModelTextLLM(engine, templates, VOCAB) for role in TextLLMRole})
-    node = VerifyEvidenceNode(id="verify", type=NodeType.VERIFY_EVIDENCE, variant="V1")
-    state = _earlier_state()
-
-    ran = run_node(VOCAB, SEED, node, state, make_backends(text_llm=text_llm))
-
-    flags = [c for c in ran.state.conflicts if c.type == "llm_flag"]
-    assert [c.entry_ids for c in flags] == [[state.evidence[1].entry_id]]
-    assert HEX64.search(engine.calls[0]["prompt"]) is None
 
 
 NO_QUESTIONS = [
@@ -974,7 +932,6 @@ def test_the_final_check_review_template_is_gone() -> None:
         assert "numbered_sentence" not in data["fragments"], name
 
 
-@pytest.mark.xfail(strict=True, reason="the verifier still has its review templates")
 def test_the_verifier_review_templates_are_gone() -> None:
     """VERIFY_EVIDENCE makes no model call (researcher decision 2026-11-23): no template set
     or manifest has the verifier's review."""

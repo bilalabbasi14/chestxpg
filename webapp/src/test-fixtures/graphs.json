@@ -3,8 +3,8 @@
     "b5-cap-too-low": {
       "graph": {
         "budget": {
-          "max_calls": 17,
-          "reserved_for_guaranteed": 9
+          "max_calls": 16,
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -266,8 +266,8 @@
       },
       "header": {
         "budget": {
-          "max_calls": 17,
-          "reserved_for_guaranteed": 9
+          "max_calls": 16,
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -282,7 +282,7 @@
         "graph_id": "b5-cap-too-low",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "145fe0edb6202def06694c2f8c172e5b706c54f0b4b169531768f0762f6a5ab2",
+        "sha256": "3366363ab208576807b359f8cdcd138ec5077a6fbec58c846c94ee989c95e08f",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -292,7 +292,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -555,7 +555,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -570,7 +570,7 @@
         "graph_id": "b6-condition-syntax",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "0a3931a1c17cf2fdfd02de25b179c3712f0e7c98f6275996436474e30c70b6dc",
+        "sha256": "92c9e93795b20447eab2aeae5e333267f9fb5c3cab292c937b6338d8d543057e",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -580,7 +580,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -843,7 +843,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -858,7 +858,7 @@
         "graph_id": "b7-template-missing",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "d79307b50a717bfabb1b11750c0ebfbaa061244af5a8e74a0ccf62f311489e96",
+        "sha256": "431a1c9d2f73cac07568afa5a734dc23ee917d8c91af31b660ee43447f1c49c2",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -868,7 +868,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -1131,7 +1131,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -1146,7 +1146,7 @@
         "graph_id": "backbone",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "d83a805f9b5748cefeb9a271a6933294e9560fb7fc311d13ca8bd14065cfaacb",
+        "sha256": "4106cc761df713c52f4292ccf36d5a156c3bb78aa4ebaf710243f717ff7d0fc8",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -1156,7 +1156,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -1419,7 +1419,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -1434,7 +1434,7 @@
         "graph_id": "backbone-guidance-changed",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "f6b209ec381af94b0cae8c08c592851345e280dfbfba1db1a27d0f57971733ce",
+        "sha256": "cdb6086f08378e85633b85d17438f1261a1d3d70bbde489cc0e50d83346c1562",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -1444,7 +1444,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -1741,7 +1741,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -1756,7 +1756,7 @@
         "graph_id": "decide-zoom-record-loop",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "d4bfb95adef903ef2a63d1ad1030daeb753d9f817be64bb9054834d93252421e",
+        "sha256": "6b39b17a172bdc4dc20f93f47faa53680205a31ac3aede8be4ec822cfb1413af",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -1766,7 +1766,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 7
+          "reserved_for_guaranteed": 6
         },
         "coverage_list": [
           "lung_right",
@@ -1998,7 +1998,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 7
+          "reserved_for_guaranteed": 6
         },
         "coverage_list": [
           "lung_right",
@@ -2013,7 +2013,7 @@
         "graph_id": "merged-lungs",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "0d09c43cde799effa80bb57a8ae10daafb8b2dd88dc15aeeccdd259f668732f6",
+        "sha256": "e031c2c5a1da49b7fc4687ce553cb27f20620c59f9bc032486b9fcfca2f0e4a9",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -2023,7 +2023,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -2274,7 +2274,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -2289,7 +2289,7 @@
         "graph_id": "no-quality-check",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "2ed57c74372a03f2a122eeed3810d2989737fff3767fbced9cad3d299901b105",
+        "sha256": "644ab32b9757d78ce5a2f4ff218e6b9326b744ac117bf8226b0d993b869b2dbd",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -2299,7 +2299,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -2562,7 +2562,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -2577,7 +2577,7 @@
         "graph_id": "reordered-regions",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "338b2e001a9e15ba821beb20982a1456bef6f3e6d7c870f1454505c74121c31d",
+        "sha256": "fb99cd4060229978b3b1273fd5049326e724ee790ffde424b31f2323ed7df80d",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -2587,7 +2587,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -2873,7 +2873,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -2888,7 +2888,7 @@
         "graph_id": "second-read-heart",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "5e6c6409d791a310dd55ac46843f7977b5001a50969b567a990b1b1a8cb382fe",
+        "sha256": "209dd8c39137c79f837c2634be88b66a05ec022b639c4e0599f79164e3d3e8a6",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -2898,7 +2898,7 @@
       "graph": {
         "budget": {
           "max_calls": "<set from P0>",
-          "reserved_for_guaranteed": 15
+          "reserved_for_guaranteed": 14
         },
         "coverage_list": [
           "airway_mediastinum",
@@ -3427,7 +3427,7 @@
       "header": {
         "budget": {
           "max_calls": "<set from P0>",
-          "reserved_for_guaranteed": 15
+          "reserved_for_guaranteed": 14
         },
         "coverage_list": [
           "airway_mediastinum",
@@ -3445,7 +3445,7 @@
         "graph_id": "seed-v0-draft",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "309b2f805f14f322da0584657336648dd2c506531b8dad13a42282ad67e877bb",
+        "sha256": "09868c34bcf25670b1ed998f792c1b4f901f30b0c735376189a34099f5736977",
         "status": "draft",
         "vocabulary_sha256": null,
         "vocabulary_version": "0.2.0-draft"
@@ -3536,7 +3536,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 11
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -3831,7 +3831,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 11
+          "reserved_for_guaranteed": 10
         },
         "coverage_list": [
           "lung_right",
@@ -3846,7 +3846,7 @@
         "graph_id": "split-pleura",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "c75e8d529cbf19fa08d5a9c7a8ab602ec65b336a63e3f58da723cc29235799cc",
+        "sha256": "619937b05b0aa2abd5c4c639e0b663604d373772befdf997fa0c0a5f5e2c79d4",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"
@@ -3856,7 +3856,7 @@
       "graph": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -4119,7 +4119,7 @@
       "header": {
         "budget": {
           "max_calls": 40,
-          "reserved_for_guaranteed": 9
+          "reserved_for_guaranteed": 8
         },
         "coverage_list": [
           "lung_right",
@@ -4134,7 +4134,7 @@
         "graph_id": "verifier-v2",
         "parent_id": null,
         "schema_version": "1.1",
-        "sha256": "268593e04f8293e3cb0606d839e713297120dbe3aa5bf8b96743a6907b0014b3",
+        "sha256": "020645f054ea41d21923e8630455b645a89db3b796596fcbab096c34c4c12f59",
         "status": "draft",
         "vocabulary_sha256": "0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b",
         "vocabulary_version": "fixture-validator-vocab 0.0.1-fixture"

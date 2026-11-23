@@ -12,7 +12,7 @@ What it runs:
 - the studies of one split manifest from scripts/prepare_data.py (`manifest_<split>.csv`), in
   manifest order, the first --limit of them (default: all);
 - arm D: the registered seed graph, on an in-memory copy with the integer call cap
-  --max-calls, which must be at least the seed's B5 worst case (29 calls); the seed's reserve
+  --max-calls, which must be at least the seed's B5 worst case (28 calls); the seed's reserve
   at START is kept;
 - arm A: the single pass;
 - with the draft template set unless --templates names another; the smoke tests' placeholder
@@ -173,7 +173,7 @@ def _parser() -> argparse.ArgumentParser:
         "--max-calls",
         type=_positive,
         required=True,
-        help="the seed's integer call cap, at least its worst case (29)",
+        help="the seed's integer call cap, at least its worst case (28)",
     )
     parser.add_argument("--split", default="PILOT", help="PILOT (default) or POOL")
     parser.add_argument("--limit", type=_positive, help="run the first N studies only")

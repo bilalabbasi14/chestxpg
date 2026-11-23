@@ -187,9 +187,10 @@ def test_zoom_calls_appear_per_node(traced: Callable[..., Traced]) -> None:
 def test_budget_exhaustion_is_a_forced_template_caused_by_the_budget(
     traced: Callable[..., Traced],
 ) -> None:
-    # the heart read needs its retry, so the six calls run out at the verifier
+    # five calls run out at the heart read (worst case 2): after the reads no guaranteed node
+    # costs a call (researcher decisions 2026-11-19 and 2026-11-23)
     heart = [UNPARSABLE, {"findings": [], "yes_no": [yn("heart", "BIG_HEART")]}]
-    t = traced("budget", cap=6, runners=standard_runners(VOCAB), heart=heart)
+    t = traced("budget", cap=5, runners=standard_runners(VOCAB), heart=heart, check_m3=False)
     _consistent(t)
 
     causes = {cause: c.total for cause, c in t.group.forced_template_by_cause.items()}

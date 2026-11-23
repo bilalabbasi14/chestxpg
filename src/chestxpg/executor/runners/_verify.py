@@ -3,25 +3,19 @@
 
 Entries change only through code-detected conflicts: a findings-vs-yes/no pair, an
 assertion conflict between reads, a probe split, disagreeing support, a side mismatch, a
-quality flag. The one LLM call is an advisory review: its flags are recorded as
-`llm_flag` conflicts (a process measure) and never change an entry. In every variant the
-verifier never adds entries and never creates `absent` (R4).
+quality flag. The verifier makes no model call: its advisory LLM review, whose flags never
+changed an entry, was removed (researcher decision 2026-11-23; decision 0010 amendment). In
+every variant the verifier never adds entries and never creates `absent` (R4).
 """
 
 from collections.abc import Iterable
-from typing import Any
 
-from pydantic import BaseModel, ConfigDict
-
-from chestxpg.backends.types import TextLLMRequest, TextLLMRole
 from chestxpg.enums import Assertion, Outcome, Side
 from chestxpg.executor.interface import NodeContext
-from chestxpg.executor.runners._common import flat_schema, log_response, polarity
-from chestxpg.executor.runners._config import DECODING, VERIFIER_TEMPLATE_PREFIX
+from chestxpg.executor.runners._common import polarity
 from chestxpg.graph.models import VerifyEvidenceNode
 from chestxpg.state.models import (
     CERTAINTY_MISMATCH,
-    LLM_FLAG,
     Conflict,
     ConflictStatus,
     EvidenceEntry,
@@ -40,27 +34,8 @@ PROBE_SPLIT = "probe_split"
 PRESENT = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE)
 
 
-# The advisory review's reply, whose schema is injected into the template (decision 0017
-# item 9). Parsing stays lenient: a flag naming no known entry is ignored. No docstrings
-# here: pydantic would copy them into the schema, and so into the prompt.
-class VerifierFlag(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    entry_ids: list[str]
-    reason: str
-
-
-class VerifierReply(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    flags: list[VerifierFlag]
-
-
-VERIFIER_SCHEMA: dict[str, Any] = flat_schema(VerifierReply.model_json_schema())
-
-
 class VerifyRunner:
-    """Code conflict rules per variant, then one advisory LLM review."""
+    """Code conflict rules per variant; no model call."""
 
     def __init__(self, ctx: NodeContext) -> None:
         self.ctx = ctx
@@ -75,43 +50,7 @@ class VerifyRunner:
         work.group_conflicts()
         work.support_conflicts()
         work.side_conflicts()
-        new = work.result()
-        new.conflicts = [*new.conflicts, *self._llm_review(new, variant)]
-        return new, Outcome.OK
-
-    # DRAFT(spec§5.4): the verifier's one LLM call is an advisory review; its flags never
-    # change an entry (decision 0010 answer 2).
-    def _llm_review(self, state: State, variant: str) -> list[Conflict]:
-        """Answer 2: advisory flags only, recorded as `llm_flag` conflicts."""
-        ctx = self.ctx
-        call_id = ctx.new_call_id()
-        template = VERIFIER_TEMPLATE_PREFIX + variant
-        request = TextLLMRequest(
-            call_id=call_id,
-            role=TextLLMRole.VERIFIER,
-            template_id=template,
-            evidence=list(state.evidence),
-            quality_flags=list(state.quality.flags),
-            output_schema=VERIFIER_SCHEMA,
-            decoding=DECODING,
-        )
-        response = ctx.backends.text_llm.generate(request)
-        flags = response.parsed.get("flags") if isinstance(response.parsed, dict) else None
-        if not isinstance(flags, list):
-            log_response(ctx, request, call_id, template, response, Outcome.PARSE_FAIL)
-            return []
-        log_response(ctx, request, call_id, template, response)
-        known = {e.entry_id for e in state.evidence}
-        out: list[Conflict] = []
-        for flag in flags:
-            ids = (
-                [i for i in flag.get("entry_ids", []) if i in known]
-                if isinstance(flag, dict)
-                else []
-            )
-            if ids:
-                out.append(Conflict(entry_ids=ids, type=LLM_FLAG, status=ConflictStatus.OPEN))
-        return out
+        return work.result(), Outcome.OK
 
 
 class _Work:

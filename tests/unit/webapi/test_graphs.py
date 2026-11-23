@@ -117,8 +117,8 @@ def test_seed_validation_fails_only_b5_for_the_placeholder_cap(seed_client: Any)
     assert failure["reason"] == "placeholder_cap"
     assert "placeholder" in failure["message"]
     assert report["call_cap"] == "<set from P0>"
-    assert report["worst_case_calls"] == 29
-    assert report["reserve_at_start"] == 15
+    assert report["worst_case_calls"] == 28
+    assert report["reserve_at_start"] == 14
     assert "bound" in report["note"]
 
 
@@ -127,7 +127,7 @@ def test_valid_fixture_passes_every_check(fixture_client: Any) -> None:
 
     assert report["ok"] is True
     assert all(c["status"] == "passed" for c in _by_check(report).values())
-    assert report["worst_case_calls"] == 18
+    assert report["worst_case_calls"] == 17
     assert report["call_cap"] == 40
 
 

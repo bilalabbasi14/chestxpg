@@ -11,11 +11,9 @@ guidance_v1
 controller_v1
 second_read_v1
 
-# Verifier variants (verifier:<code>). The final check has no template: it makes no model
-# call (researcher decision 2026-11-19; spec v0.7.3 §2.5 had already retired F2 and F4)
-verifier:V1
-verifier:V2
-verifier:V3
+# The verifier and the final check have no template: neither makes a model call (researcher
+# decisions 2026-11-23 and 2026-11-19; spec v0.7.3 §2.5 had already retired F2 and F4).
+# Verifier variants V1-V3 are code rules (decision 0010).
 
 # ASSESS_REGION, single regions on the full image (assess_region:<region>)
 assess_region:airway_mediastinum

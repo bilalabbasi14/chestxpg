@@ -65,10 +65,6 @@ templates:
     {calls_available}. Choose exactly one action from: {admissible_actions}. Reply with one
     JSON object: {output_schema}
 
-  "verifier:*": >-
-    [SMOKE TEST PLACEHOLDER] Review these evidence entries for inconsistencies:
-    {evidence_table}. Reply with one JSON object: {output_schema}
-
   arm_a_findings_v1: >-
     [SMOKE TEST PLACEHOLDER] Write the FINDINGS section of a radiology report for this
     frontal chest radiograph. Plain text only.

@@ -6,13 +6,13 @@
       "code_version": "fixtures",
       "config": {
         "backend_kind": "scripted",
-        "demo_max_calls": 29,
-        "demo_reserved_for_guaranteed": 15,
-        "registered_graph_sha256": "309b2f805f14f322da0584657336648dd2c506531b8dad13a42282ad67e877bb"
+        "demo_max_calls": 28,
+        "demo_reserved_for_guaranteed": 14,
+        "registered_graph_sha256": "09868c34bcf25670b1ed998f792c1b4f901f30b0c735376189a34099f5736977"
       },
-      "ended_at": "2026-10-20T00:03:36Z",
+      "ended_at": "2026-10-20T00:03:31Z",
       "graph_id": "seed-v0-draft",
-      "graph_sha256": "f7d54a94f441f6f1e5b5fb006dddbeaada2b899825fb7057fa13188888a446d2",
+      "graph_sha256": "fb4540dced26bea4c35784017f1d152807e600bfaa215a3b8509851d243a5ac6",
       "log_schema": 2,
       "node_types": {
         "assess_airway_mediastinum": "ASSESS_REGION",
@@ -141,11 +141,11 @@
           },
           "budget_floor_by_trigger": {},
           "calls_per_study": {
-            "max": 12.0,
-            "mean": 10.8,
-            "median": 11.0,
+            "max": 11.0,
+            "mean": 9.8,
+            "median": 10.0,
             "n": 5,
-            "total": 54.0
+            "total": 49.0
           },
           "certainty_mismatch": {
             "per_study": 0.0,
@@ -374,11 +374,11 @@
             "run_id": "demo-20261020T000000Z"
           },
           "latency_s_per_study": {
-            "max": 0.11999999999999998,
-            "mean": 0.10799999999999998,
-            "median": 0.10999999999999999,
+            "max": 0.10999999999999999,
+            "mean": 0.098,
+            "median": 0.09999999999999999,
             "n": 5,
-            "total": 0.5399999999999999
+            "total": 0.48999999999999994
           },
           "limitation_sentence_rate": {
             "denominator": 0,
@@ -583,13 +583,6 @@
               "tokens_in": 10,
               "tokens_out": 5
             },
-            "verify": {
-              "calls": 5,
-              "calls_per_study": 1.0,
-              "latency_s": 0.05,
-              "tokens_in": 50,
-              "tokens_out": 25
-            },
             "zoom_consolidation_right": {
               "calls": 1,
               "calls_per_study": 0.2,
@@ -666,18 +659,18 @@
             "undetermined": 0
           },
           "tokens_in_per_study": {
-            "max": 120.0,
-            "mean": 108.0,
-            "median": 110.0,
+            "max": 110.0,
+            "mean": 98.0,
+            "median": 100.0,
             "n": 5,
-            "total": 540.0
+            "total": 490.0
           },
           "tokens_out_per_study": {
-            "max": 60.0,
-            "mean": 54.0,
-            "median": 55.0,
+            "max": 55.0,
+            "mean": 49.0,
+            "median": 50.0,
             "n": 5,
-            "total": 270.0
+            "total": 245.0
           },
           "traceability_structural": {
             "denominator": 20,
@@ -724,7 +717,7 @@
     "studies": [
       {
         "attempts": 1,
-        "calls": 9,
+        "calls": 8,
         "failure_codes": [],
         "final_outcome": "ok",
         "graph_id": "seed-v0-draft",
@@ -737,7 +730,7 @@
       },
       {
         "attempts": 1,
-        "calls": 10,
+        "calls": 9,
         "failure_codes": [],
         "final_outcome": "ok",
         "graph_id": "seed-v0-draft",
@@ -750,7 +743,7 @@
       },
       {
         "attempts": 1,
-        "calls": 11,
+        "calls": 10,
         "failure_codes": [],
         "final_outcome": "ok",
         "graph_id": "seed-v0-draft",
@@ -763,7 +756,7 @@
       },
       {
         "attempts": 1,
-        "calls": 12,
+        "calls": 11,
         "failure_codes": [],
         "final_outcome": "ok",
         "graph_id": "seed-v0-draft",
@@ -776,7 +769,7 @@
       },
       {
         "attempts": 1,
-        "calls": 12,
+        "calls": 11,
         "failure_codes": [],
         "final_outcome": "ok",
         "graph_id": "seed-v0-draft",

@@ -18,6 +18,12 @@ detail "item: ..." (never `mark_not_assessed`). Two exceptions keep an otherwise
   region or crop fixes the side (no `n/a`, vocabulary v0.2 C1), a wrong side still drops the
   finding. OTHER, whose side is optional, loses an invalid side.
 
+A findings item answered `not_seen` (the checklist reply value of a template set with
+`region_findings_checklist`; researcher decision 2026-11-23) means "not seen in this region":
+it creates no entry, never `absent` (R1: absent comes only from yes/no answers), and no
+failure. Its (region, concept) is listed in `ItemResult.not_seen` when the concept is the
+region's own; one of an unknown concept is ignored. A yes/no answer has no such value.
+
 Each drop also gives `ParseIssue`s: a reason from a closed set and the schema field it concerns
 (decision 0019), for run diagnostics. Neither ever holds a value from the reply.
 """
@@ -39,6 +45,7 @@ SEVERITY_NA = "n/a"
 NA = "n/a"  # Side.NA and Zone.NA
 SEVERITY = "severity"
 COERCIBLE = ("side", "zone")  # in the order they are logged, then severity
+NOT_SEEN = "not_seen"  # a findings reply value only, never an assertion
 
 
 class IssueKind(StrEnum):
@@ -71,6 +78,7 @@ class ItemResult:
     drops: list[tuple[FailureCode, str]] = field(default_factory=list)
     issues: list[ParseIssue] = field(default_factory=list)
     coerced: list[str] = field(default_factory=list)  # one detail per kept, coerced finding
+    not_seen: list[tuple[str, str]] = field(default_factory=list)  # (region, concept)
 
 
 class ItemParser:
@@ -114,6 +122,10 @@ class ItemParser:
             return
         text = str(item.get("concept", ""))
         concept = self._lookup(text, self.sets[region].finding_concepts)
+        if item.get("assertion") == NOT_SEEN:
+            if concept is not None and concept != self.other_id:
+                result.not_seen.append((region, concept))
+            return
         if concept is None or concept == self.other_id:
             self._other(item, region, text, result)
             return

@@ -28,6 +28,7 @@ class RegionReplay:
     answers: list[ParsedAnswer] = field(default_factory=list)
     issues: list[ParseIssue] = field(default_factory=list)
     call_issue: ParseIssue | None = None
+    not_seen: list[tuple[str, str]] = field(default_factory=list)  # (region, concept)
 
 
 def region_template(
@@ -70,7 +71,7 @@ def replay_region_reply(
     schema = vocabulary.region_output_schema(covers, crop_side=side)
     items = ItemParser(vocabulary, {qs.region: qs for qs in question_sets}, schema, side)
     result = items.parse(parsed)
-    return RegionReplay(answers=result.answers, issues=result.issues)
+    return RegionReplay(answers=result.answers, issues=result.issues, not_seen=result.not_seen)
 
 
 def _region_call_issue(

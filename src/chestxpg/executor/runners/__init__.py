@@ -16,7 +16,7 @@ from chestxpg.executor.runners._config import (
 )
 from chestxpg.executor.runners._factory import standard_runners
 from chestxpg.executor.runners._final import CheckedTemplateWriter
-from chestxpg.executor.runners._items import IssueKind, ParseIssue
+from chestxpg.executor.runners._items import NOT_SEEN, IssueKind, ParseIssue
 from chestxpg.executor.runners._replay import (
     TARGETED_FIELDS,
     RegionReplay,
@@ -29,6 +29,7 @@ from chestxpg.executor.runners._writer import TemplateWriter, plan_report
 
 __all__ = [
     "DEFAULT_CLASSIFIER_TABLE",
+    "NOT_SEEN",
     "PROBE_TEMPLATE_PREFIX",
     "STRICT_SUFFIX",
     "TARGETED_FIELDS",

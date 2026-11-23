@@ -197,7 +197,6 @@ def test_a_limit_that_is_not_a_positive_integer_is_refused(
     assert not out.exists()
 
 
-@pytest.mark.xfail(strict=True, reason="export_references.py has no --offset yet")
 def test_offset_and_limit_export_the_chosen_studies(
     manifest: tuple[DataDirs, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

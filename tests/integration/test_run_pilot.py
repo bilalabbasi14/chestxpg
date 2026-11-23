@@ -464,10 +464,7 @@ def test_a_cap_below_the_seed_s_worst_case_is_refused(
 # --offset (task 3d C2): studies N+1 ... N+limit, for the check run on PILOT 51-100
 # ---------------------------------------------------------------------------
 
-OFFSET = "run_pilot.py has no --offset yet"
 
-
-@pytest.mark.xfail(strict=True, reason=OFFSET)
 def test_offset_skips_the_first_studies_in_both_arms(data: Data) -> None:
     assert data.main(data.args("--offset", "1", "--limit", "1")) == 0
 
@@ -486,21 +483,20 @@ def test_without_offset_the_manifest_records_none(data: Data) -> None:
     assert "offset" not in load_run(graph_dir).manifest.config["data"]
 
 
-@pytest.mark.xfail(strict=True, reason=OFFSET)
 def test_an_offset_past_the_manifest_is_refused(
     data: Data, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert "--offset" in _refused(data, capsys, data.args("--offset", str(len(data.pilot))))
 
 
-@pytest.mark.xfail(strict=True, reason=OFFSET)
 def test_offset_with_determinism_is_refused(data: Data, capsys: pytest.CaptureFixture[str]) -> None:
     """A determinism rerun takes the earlier run's studies; an offset would be ignored."""
     earlier = _earlier(data, "--limit", "1")
+    capsys.readouterr()
 
-    assert "--offset" in _refused(
-        data, capsys, data.args("--determinism", str(earlier), "--offset", "1")
-    )
+    assert data.main(data.args("--determinism", str(earlier), "--offset", "1")) == 2
+    assert "--offset" in capsys.readouterr().err
+    assert data.runs("pilot-D-determinism-") == []
 
 
 def test_a_negative_offset_is_refused(data: Data) -> None:

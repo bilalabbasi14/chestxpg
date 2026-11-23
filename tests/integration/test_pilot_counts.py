@@ -22,10 +22,7 @@ from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
 from tests.fakes.mimic import SENTINEL, DataDirs, install_fixture
 from tests.fakes.runs import scripted_run
 
-pytestmark = [
-    pytest.mark.integrity,
-    pytest.mark.xfail(strict=True, reason="scripts/pilot_counts.py does not exist yet"),
-]
+pytestmark = pytest.mark.integrity
 
 RUN_KEY = "synthetic-run-key"
 KEY_VARIABLE = "CHESTXPG_HASH_KEY"
@@ -221,3 +218,10 @@ def test_another_key_is_refused(
 
     assert setup.main() == 1
     assert "does not match the key" in capsys.readouterr().err
+
+
+def test_a_copy_threshold_below_two_is_refused(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert setup.main("--copy-at", "1") == 1
+    assert "copy_at" in capsys.readouterr().err

@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict
 
 from chestxpg.enums import Assertion, ConceptStatus, FailureCode, Outcome, Side, Zone
 from chestxpg.executor.runners import (
+    NOT_SEEN,
     PROBE_TEMPLATE_PREFIX,
     TARGETED_FIELDS,
     ZOOM_TEMPLATE_PREFIX,
@@ -337,6 +338,8 @@ def _enums(run: RunLog, vocabulary: Vocabulary, names: _Names) -> list[EnumRow]:
                 counts[(node, concept, "assertion", answer.assertion.value)] += 1
                 counts[(node, concept, "side", answer.side.value)] += 1
                 counts[(node, concept, "zone", answer.zone.value)] += 1
+            for _, concept_id in region.not_seen:  # the checklist value (2026-11-23)
+                counts[(node, names.concept(concept_id), "assertion", NOT_SEEN)] += 1
             continue
         for prefix in (ZOOM_TEMPLATE_PREFIX, PROBE_TEMPLATE_PREFIX):
             if call.template_id.startswith(prefix) and isinstance(call.parsed_output, dict):

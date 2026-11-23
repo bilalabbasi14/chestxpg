@@ -100,25 +100,37 @@ def _row(values: list[str], name: str, line: int) -> ManifestRow:
 
 
 def export_references(
-    manifest: Path, reports_dir: Path, out: Path, hash_key: bytes, *, limit: int | None = None
+    manifest: Path,
+    reports_dir: Path,
+    out: Path,
+    hash_key: bytes,
+    *,
+    limit: int | None = None,
+    offset: int | None = None,
 ) -> ReferenceExport:
-    """Write the Findings of the manifest's studies to `out`: all of them, or with `limit` the
-    first `limit` in manifest order, the selection `scripts/run_pilot.py --limit` runs. Raises
-    `ValueError` for a limit below 1, and `DataFileError` for an existing output, a hash the key
-    does not give (checked for every row, the unselected ones too, before any report is read), or
-    a report that is missing or no longer gives a Findings section."""
+    """Write the Findings of the manifest's studies to `out`: all of them, or the `limit`
+    studies after the first `offset` in manifest order, the selection `scripts/run_pilot.py
+    --offset --limit` runs. Raises `ValueError` for a limit below 1 or an offset below 0, and
+    `DataFileError` for an existing output, an offset past the manifest, a hash the key does
+    not give (checked for every row, the unselected ones too, before any report is read), or a
+    report that is missing or no longer gives a Findings section."""
     if limit is not None and limit < 1:
         raise ValueError("limit must be at least 1")
+    if offset is not None and offset < 0:
+        raise ValueError("offset must be at least 0")
     if out.exists():
         raise DataFileError(f"{out.name}: already exists")
     rows = read_manifest(manifest)
+    start = offset or 0
+    if start >= len(rows):
+        raise DataFileError(f"{manifest.name}: offset {start} is past its {len(rows)} studies")
     for line, row in enumerate(rows, start=2):
         if study_hash(row.study_id, hash_key) != row.study_hash:
             raise DataFileError(
                 f"{manifest.name}: line {line}: the study hash does not match the key"
             )
     texts: dict[str, str] = {}
-    for row in rows[:limit]:
+    for row in rows[start : None if limit is None else start + limit]:
         report = read_report(reports_dir, row.subject_id, row.study_id, hash_key)
         if report is None:
             raise DataFileError(f"report of study {row.study_hash}: not found")
@@ -136,8 +148,10 @@ def export_references(
         "manifest_sha256": manifest_sha256,
         "study_hash": _HASH_SCHEME,
     }
+    if offset is not None:
+        source["offset"] = offset  # studies skipped before the selection; absent when none
     if limit is not None:
-        source["first"] = limit  # the manifest's first `limit` studies; absent when all
+        source["first"] = limit  # how many studies were taken; absent when all
     header = ReportFileHeader(
         kind=ReportKind.REFERENCE,
         label=REFERENCE_LABEL,

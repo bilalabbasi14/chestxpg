@@ -13,8 +13,11 @@ order. The placeholder mapping is recorded in decision 0017.
 A template set's options change what a region read lists and the schema it injects
 (decision 0020): `region_findings_without_yes_no` leaves out of the findings, listed and
 offered, each concept its region asks as a yes/no question; `region_description` puts a
-required free-text "description" first in the schema. The request itself is unchanged, and
-the parsers never read the description.
+required free-text "description" first in the schema; `region_findings_checklist` (researcher
+decision 2026-11-23) adds, per covered region, one findings branch that answers one of its
+listed concepts (OTHER excepted) `not_seen`, without side or zone. The request itself is
+unchanged; the parsers never read the description, and drop `not_seen` items without a
+failure.
 
 Entry IDs begin with the hashed study ID, so a prompt never shows one: it shows a short
 alias instead (`EntryAliases`, decision 0017 amendment 2026-11-10), and the backend reads
@@ -34,6 +37,7 @@ from chestxpg.backends.types import (
 )
 from chestxpg.enums import Side
 from chestxpg.executor import PROCEED
+from chestxpg.executor.runners import NOT_SEEN
 from chestxpg.models.errors import TemplateError
 from chestxpg.models.parsing import controller_schema
 from chestxpg.models.templates import TemplateSet
@@ -281,9 +285,39 @@ class _VLMRequestFields:
             return _json(schema)
         if options.region_findings_without_yes_no:
             schema = self.without_questions_in_findings(schema)
+        if options.region_findings_checklist:
+            schema = self.with_not_seen(schema)
         if options.region_description:
             schema = _described(schema)
         return _json(schema)
+
+    def with_not_seen(self, schema: dict[str, Any]) -> dict[str, Any]:
+        """One findings branch per covered region whose list has a concept other than OTHER:
+        that concept answered `not_seen`, without side or zone."""
+        extra = []
+        for region in self.covers("output_schema"):
+            listed = [c for c in self.findings_of(region) if c != OTHER_CONCEPT_ID]
+            if not listed:
+                continue
+            extra.append(
+                {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["region", "concept", "assertion"],
+                    "properties": {
+                        "region": {"const": region},
+                        "concept": {"enum": listed},
+                        "assertion": {"const": NOT_SEEN},
+                    },
+                }
+            )
+        if not extra:
+            return schema
+        findings = schema["properties"]["findings"]
+        branches = findings.get("items", {}).get("anyOf", [])
+        items = {**findings.get("items", {}), "anyOf": [*branches, *extra]}
+        changed = {"type": "array", "items": items}
+        return {**schema, "properties": {**schema["properties"], "findings": changed}}
 
     def without_questions_in_findings(self, schema: dict[str, Any]) -> dict[str, Any]:
         """The schema without the findings branches of a concept its region asks as a yes/no

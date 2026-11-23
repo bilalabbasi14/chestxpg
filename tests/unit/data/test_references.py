@@ -299,7 +299,6 @@ def test_a_limit_below_one_is_refused(
 # --offset (task 3d C2): the manifest's studies N+1 ... N+limit, as run_pilot.py --offset N
 
 
-@pytest.mark.xfail(strict=True, reason="export_references has no offset yet")
 def test_an_offset_skips_the_first_studies_and_is_named_in_the_header(
     prepared: tuple[DataDirs, Path], tmp_path: Path
 ) -> None:
@@ -316,7 +315,6 @@ def test_an_offset_skips_the_first_studies_and_is_named_in_the_header(
     assert (read.header.source["offset"], read.header.source["first"]) == (1, 1)
 
 
-@pytest.mark.xfail(strict=True, reason="export_references has no offset yet")
 def test_an_offset_of_zero_is_named_but_selects_the_same_studies(
     prepared: tuple[DataDirs, Path], tmp_path: Path
 ) -> None:
@@ -330,7 +328,6 @@ def test_an_offset_of_zero_is_named_but_selects_the_same_studies(
     assert "offset" not in read_report_file(plain, "reference").header.source
 
 
-@pytest.mark.xfail(strict=True, reason="export_references has no offset yet")
 @pytest.mark.parametrize("offset", [-1, 10_000])
 def test_an_offset_below_zero_or_past_the_manifest_is_refused(
     prepared: tuple[DataDirs, Path], tmp_path: Path, offset: int

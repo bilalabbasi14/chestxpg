@@ -2,6 +2,8 @@
 recording, the findings-vs-yes/no conflict (spec §3.2, §4.5, §5.2; decisions 0004, 0005,
 0007, 0010)."""
 
+from typing import Any
+
 import pytest
 import yaml
 
@@ -844,3 +846,34 @@ def test_absent_in_the_findings_for_a_concept_not_asked_as_a_question_is_still_d
 
     assert all(e.assertion is not A.ABSENT for e in ran.state.evidence)
     assert all(code != COERCED for code, _ in ran.failures)
+
+
+# ---------------------------------------------------------------------------
+# at most one OTHER item per region per read (task 3d round 2): the first valid one is kept,
+# later ones are dropped and logged (the prompt and schema already ask for at most one)
+# ---------------------------------------------------------------------------
+
+
+def _other(region: str, text: str) -> dict[str, Any]:
+    return {"region": region, "concept": "OTHER", "other_text": text, "assertion": "indeterminate"}
+
+
+def test_only_the_first_other_item_of_a_region_is_kept(vocab: Vocabulary, graph: Graph) -> None:
+    items = [_other("lung_right", "rounded band"), _other("lung_right", "linear band")]
+    ran = _assess(vocab, graph, [reply(items)])
+
+    others = [e for e in ran.state.evidence if e.concept == "OTHER"]
+    assert [e.other_text for e in others] == ["rounded band"]
+    ((code, detail),) = ran.failures
+    assert code == "parse_fail" and detail == "item: OTHER in lung_right: a second OTHER item"
+    assert ran.outcome is Outcome.OK
+
+
+def test_a_dropped_other_item_does_not_use_up_the_region_s_one(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    """An OTHER item that fails its checks is not kept, so the next valid one is."""
+    items = [_other("lung_right", "no finding"), _other("lung_right", "linear band")]
+    ran = _assess(vocab, graph, [reply(items)])
+
+    assert [e.other_text for e in ran.state.evidence if e.concept == "OTHER"] == ["linear band"]

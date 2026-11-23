@@ -286,3 +286,31 @@ findings, and all 12 were dropped for a field that could only be `n/a`.
   is valid.
 - `tests/integration/test_template_library.py`: no prompt asks for a severity, in any template
   set.
+
+### Amendment 2026-11-24: vocabulary v0.3 is the real vocabulary
+
+On PILOT (task 3d round 1, MedGemma-4B), the two largest remaining over-calls were concepts
+asked in a findings list. ENLARGED_CARDIOMEDIASTINUM was present in 43 of 50 studies of the
+check run, with a reference of 0; FRACTURE in 16, with a reference of 2. Concepts asked as
+yes/no questions over-called far less. Researcher decision 2026-11-24 (both researchers,
+[CLIN]), recorded as an approved exception to the read-only rule for the spec folder:
+
+- **`docs/spec/vocab_v0.3.yaml`** (`0.3.0-draft`) is v0.2 with three changes, C10–C12 in its
+  header:
+  - ENLARGED_CARDIOMEDIASTINUM becomes a pertinent negative;
+  - FRACTURE becomes a pertinent negative;
+  - the airway read no longer asks ENLARGED_CARDIOMEDIASTINUM.
+
+  By D12, each of the two concepts is then asked as a yes/no question (the heart read and the
+  bones read), and it may be written as a stateable negative (R3w: "No enlarged
+  cardiomediastinal silhouette.", "No fracture."). The airway read lists only OTHER and asks no
+  question. Nothing else changes. v0.2 stays unchanged, and `SHA256SUMS` lists both files.
+- **Every default path** (the scripts, the web API settings, the test conftest) now names v0.3.
+  An earlier run is analysed with `--vocab docs/spec/vocab_v0.2.yaml`.
+- **The seed graph** `seed-v0-draft` is rebuilt against v0.3. Only its `vocabulary_version`
+  changes (decision 0012, amendment of the same date). The webapp fixtures are regenerated.
+
+**Tests:** `tests/integration/test_vocab_v0_3.py` checks that v0.3 is the real vocabulary, that
+both concepts are asked as yes/no questions, that only the heart asks the silhouette, and that
+nothing else differs from v0.2. `test_vocab_v0_2.py` now checks v0.2's changes on the real
+vocabulary, and that the v0.2 file still loads.

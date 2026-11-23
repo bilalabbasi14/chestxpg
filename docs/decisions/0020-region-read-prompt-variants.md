@@ -393,3 +393,15 @@ in 50 airway reads and 82 in 49 bones reads.
 refused, several without the option), `tests/integration/test_region_variants.py` (V7 renders
 and parses every region read and passes the linter; V7 is V6 with the option and the rule),
 `tests/unit/models/test_templates.py`.
+
+### Amendment 2026-11-24 (task 3d round 2): V8
+
+With vocabulary v0.3, the heart, bones and airway reads list only OTHER, and the airway read asks
+no question. V7's OTHER-only Part 1 said the region's concepts are asked in Part 2, which is
+not true for the airway read. **V8** (`region_v8.yaml`, `templates-v0.1-region-v8`, draft) is V7
+with an OTHER-only Part 1 that does not name Part 2: an item only for an abnormality no question
+asks about. Everything else is as in V7. `TEMPLATE_SET_NAMES` adds V8.
+
+**Tests:** `tests/integration/test_region_variants.py` checks that V8 renders and parses every
+region read and passes the linter, that V8 differs from V7 only in the two fragments, and that
+the airway read has no Part 2.

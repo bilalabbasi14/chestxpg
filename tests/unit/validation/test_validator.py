@@ -159,17 +159,17 @@ def test_i3_cannot_fire_for_a_model_valid_graph(
 # B5 worst-case calls (cost table, decision 0009)
 # ---------------------------------------------------------------------------
 # backbone worst walk: QC 1 + 4 x ASSESS 2 + ZOOM 1 + DECIDE 2 x 2 (only decide_pleura has an
-# OPTION edge; visited twice, once around the PROBE loop) + PROBE 3 + VERIFY 1 + GENERATE 0
-# + FINAL_CHECK F1 0 = 18 (the report is rendered in code, spec v0.7.3 §2.3; the final check
-# makes no model call, researcher decision 2026-11-19)
+# OPTION edge; visited twice, once around the PROBE loop) + PROBE 3 + VERIFY 0 + GENERATE 0
+# + FINAL_CHECK F1 0 = 17 (the report is rendered in code, spec v0.7.3 §2.3; the final check
+# and the verifier make no model call, researcher decisions 2026-11-19 and 2026-11-23)
 
 
 @pytest.mark.parametrize(
     ("edit", "worst"),
     [
-        (lambda d: None, 18),
-        (lambda d: find_node(d, "probe_pleura").update(k=5), 20),
-        (lambda d: find_node(d, "assess_heart").update(max_calls=4), 20),
+        (lambda d: None, 17),
+        (lambda d: find_node(d, "probe_pleura").update(k=5), 19),
+        (lambda d: find_node(d, "assess_heart").update(max_calls=4), 19),
     ],
     ids=["backbone-F1", "probe-k5", "assess-max-calls-4"],
 )
@@ -185,7 +185,7 @@ def test_call_cap_boundary_is_the_worst_case_walk(
 def test_merged_and_split_graphs_count_their_own_nodes(
     vocab: Vocabulary, templates: frozenset[str]
 ) -> None:
-    for name, worst in [("merged_lungs", 16), ("split_pleura", 20)]:
+    for name, worst in [("merged_lungs", 15), ("split_pleura", 19)]:
         path = VALID_DIR / f"{name}.json"
         data = json.loads(path.read_text(encoding="utf-8"))
         capped = _capped(data, vocab, worst)
@@ -205,7 +205,7 @@ def test_decide_without_option_edges_costs_nothing(
         {"source": "decide_heart", "target": "probe_heart", "relation": "OPTION"},
         {"source": "probe_heart", "target": "decide_heart", "relation": "NEXT"},
     ]
-    worst = 18 + 2 * 2 + 3  # decide_heart now calls, twice around its PROBE loop (k = 3)
+    worst = 17 + 2 * 2 + 3  # decide_heart now calls, twice around its PROBE loop (k = 3)
     assert C.B5 not in failed_checks(_validate(_capped(data, vocab, worst), vocab, templates))
     assert C.B5 in failed_checks(_validate(_capped(data, vocab, worst - 1), vocab, templates))
 
@@ -224,7 +224,7 @@ def test_every_triggered_side_trip_counts_in_the_worst_case(
             {**find_edge(data, *ZOOM_EDGE), "target": f"zoom_lung_right_{i}"},
             {"source": f"zoom_lung_right_{i}", "target": "decide_lung_right", "relation": "NEXT"},
         ]
-    worst = 17 + n_triggers  # backbone 18 counts one ZOOM (1 call)
+    worst = 16 + n_triggers  # backbone 17 counts one ZOOM (1 call)
     assert C.B5 not in failed_checks(_validate(_capped(data, vocab, worst), vocab, templates))
     assert C.B5 in failed_checks(_validate(_capped(data, vocab, worst - 1), vocab, templates))
 
@@ -244,7 +244,7 @@ def test_walk_limit_fails_b5_instead_of_guessing(
 # ---------------------------------------------------------------------------
 # B5 reserve at START (V7-13)
 # ---------------------------------------------------------------------------
-# backbone reserve: 4 x ASSESS 2 + VERIFY 1 + GENERATE 0 + FINAL_CHECK F1 0 = 9
+# backbone reserve: 4 x ASSESS 2 + VERIFY 0 + GENERATE 0 + FINAL_CHECK F1 0 = 8
 
 
 @pytest.mark.parametrize("name", VALID_GRAPHS)
@@ -257,16 +257,17 @@ def test_builder_writes_the_executors_reserve_at_start(vocab: Vocabulary, name: 
 
 def test_reserve_counts_only_guaranteed_nodes(vocab: Vocabulary) -> None:
     """QUALITY_CHECK, DECIDE and optional nodes are not reserved (§4.3): the backbone holds
-    9. GENERATE_REPORT and FINAL_CHECK cost nothing (spec v0.7.3 §2.3; researcher decision
-    2026-11-19); a retired variant costs what F1 does, and fails I4."""
-    assert reserve_at_start(graph_from(backbone_data()), vocab) == 4 * 2 + 1 + 0 + 0 == 9
+    8. VERIFY_EVIDENCE, GENERATE_REPORT and FINAL_CHECK cost nothing (spec v0.7.3 §2.3;
+    researcher decisions 2026-11-19 and 2026-11-23); a retired variant costs what F1 does,
+    and fails I4."""
+    assert reserve_at_start(graph_from(backbone_data()), vocab) == 4 * 2 + 0 + 0 + 0 == 8
     for variant in ("F2_flag_only", "F4_two_regenerations"):
         data = backbone_data()
         find_node(data, "final")["variant"] = variant
-        assert reserve_at_start(graph_from(data), vocab) == 9, variant
+        assert reserve_at_start(graph_from(data), vocab) == 8, variant
 
 
-@pytest.mark.parametrize("reserved", [0, 8, 10])
+@pytest.mark.parametrize("reserved", [0, 7, 9])
 def test_reserve_other_than_the_computed_value_fails_b5(
     vocab: Vocabulary, templates: frozenset[str], reserved: int
 ) -> None:
@@ -276,7 +277,7 @@ def test_reserve_other_than_the_computed_value_fails_b5(
 
     failed = _validate(data, vocab, templates).failed
     assert [(f.check, f.message) for f in failed] == [
-        (C.B5, f"reserved_for_guaranteed is {reserved}; the reserve at START is 9 calls")
+        (C.B5, f"reserved_for_guaranteed is {reserved}; the reserve at START is 8 calls")
     ]
 
 
@@ -289,7 +290,7 @@ def test_placeholder_reserve_fails_b5(vocab: Vocabulary, templates: frozenset[st
         (
             C.B5,
             "reserved_for_guaranteed is the placeholder '<computed>'; "
-            "the reserve at START is 9 calls",
+            "the reserve at START is 8 calls",
         )
     ]
 

@@ -96,8 +96,8 @@ def _expected(vocab: Vocabulary) -> set[str]:
             _decide.GUIDANCE_TEMPLATE_ID,
             _decide.CONTROLLER_TEMPLATE_ID,
             _config.SECOND_READ_TEMPLATE_ID,
-        }  # no final-check template: it makes no model call (researcher decision 2026-11-19)
-        | {_config.VERIFIER_TEMPLATE_PREFIX + v for v in ("V1", "V2", "V3")}
+        }  # no verifier or final-check template: neither makes a model call (researcher
+        # decisions 2026-11-23 and 2026-11-19)
     )
 
 

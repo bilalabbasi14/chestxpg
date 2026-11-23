@@ -61,4 +61,6 @@ classifier:
 roles:
   guidance: vlm
   controller: vlm
+  # Unused since 2026-11-23: the verifier makes no model call (researcher decision; decision
+  # 0010). Kept so the text-model interface stays in place for the refiner (M7).
   verifier: vlm

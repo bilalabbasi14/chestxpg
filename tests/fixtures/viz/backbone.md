@@ -2,11 +2,11 @@
 
 - `graph_id`: backbone
 - `parent_id`: none
-- graph sha256: d83a805f9b5748cefeb9a271a6933294e9560fb7fc311d13ca8bd14065cfaacb
+- graph sha256: 4106cc761df713c52f4292ccf36d5a156c3bb78aa4ebaf710243f717ff7d0fc8
 - `schema_version`: 1.1
 - `vocabulary_version`: fixture-validator-vocab 0.0.1-fixture
 - `vocabulary_sha256`: 0d512fca880faf0a14c75082447ba6c033f18f98cf5f61a832f7f7fb83f2ab9b
-- budget: `max_calls` 40, `reserved_for_guaranteed` 9
+- budget: `max_calls` 40, `reserved_for_guaranteed` 8
 - cycle policy: `allow_cycles` true, `max_revisits_per_node` 1
 - coverage list: lung&#95;right, lung&#95;left, pleura, heart
 

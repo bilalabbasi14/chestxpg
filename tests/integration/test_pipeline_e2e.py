@@ -27,7 +27,6 @@ from chestxpg.backends.scripted import (
     ScriptedTextLLM,
     ScriptedVLM,
 )
-from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Arm, RegionStatus, Split
 from chestxpg.executor import ExecutorConfig, NodeRunners, StudyInput, execute
 from chestxpg.executor.runners import plan_report, standard_runners
@@ -125,6 +124,7 @@ class Study:
         runners: NodeRunners | None = None,
         tracer: Tracer | None = None,
         study_id: str = "study",
+        check_m3: bool = True,
         **reads: Any,
     ) -> None:
         scripts: dict[str, list] = {"quality_v1": [QUALITY]}
@@ -135,7 +135,7 @@ class Study:
         if zoom is not None:
             scripts["zoom:AIR_LEAK"] = zoom
         self.vlm = ScriptedVLM(scripts)
-        self.text_llm = ScriptedTextLLM()  # the verifier's and the final check's reviews
+        self.text_llm = ScriptedTextLLM()  # unused: no node calls a text model (2026-11-23)
         self.tracer: Tracer = tracer if tracer is not None else StepRecordingTracer()
         self.state: State = execute(
             _graph(cap),
@@ -152,7 +152,8 @@ class Study:
             runners=runners,  # None: execute()'s standard runners
             config=ExecutorConfig(clock=ticking()),  # deterministic wall-clock time
         )
-        assert_m3(self.state)
+        if check_m3:  # off only where the budget runs out before a region is read
+            assert_m3(self.state)
         if isinstance(self.tracer, StepRecordingTracer):
             assert_replays(self.tracer.steps, self.tracer.studies)
 
@@ -307,8 +308,8 @@ def test_zoom_support_on_an_indeterminate_entry() -> None:
 
 def test_the_report_is_rendered_and_checked_in_code() -> None:
     """Spec v0.7.3 W-1 (C.6 statements 1 and 2): GENERATE_REPORT makes no model call and its
-    report is `plan_report` in the fixed section order; FINAL_CHECK makes no model call
-    either (researcher decision 2026-11-19) and keeps the report."""
+    report is `plan_report` in the fixed section order; FINAL_CHECK and the verifier make no
+    model call either (researcher decisions 2026-11-19 and 2026-11-23); the report is kept."""
     tracer = StepRecordingTracer()
     left = {
         "findings": [f("lung_left", "LUNG_SPOT", side="left")],
@@ -319,7 +320,7 @@ def test_the_report_is_rendered_and_checked_in_code() -> None:
     assert report is not None
 
     assert [c.node_id for c in tracer.calls if c.node_id in ("generate", "final")] == []
-    assert [r.role for r in study.text_llm.requests] == [TextLLMRole.VERIFIER]
+    assert study.text_llm.requests == []  # no node calls a text model (2026-11-23)
     assert report.sentences == plan_report(study.state, VOCAB)
     assert report.source == "writer" and report.version == 1
     assert study.state.report_versions == [report]
@@ -328,11 +329,25 @@ def test_the_report_is_rendered_and_checked_in_code() -> None:
 
 def test_budget_exhaustion_uses_the_forced_template() -> None:
     """Exhaustion needs a cap below the B5 worst case, so this graph would not pass B5.
-    The heart read needs its retry, so the six calls run out at the verifier: the report
-    is not reached (GENERATE_REPORT itself costs nothing, spec v0.7.3 W-1)."""
-    study = Study(cap=6, runners=standard_runners(VOCAB), heart=[UNPARSABLE, NORMAL["heart"]])
+    After the region reads no guaranteed node costs a call (the verifier, GENERATE_REPORT and
+    FINAL_CHECK make none: spec v0.7.3 W-1; researcher decisions 2026-11-19 and 2026-11-23),
+    so the budget can only run out at a read. With five calls the heart read (worst case 2)
+    is not reached: the code template is written from the evidence so far, and its check
+    records the unread region as a coverage failure (spec v0.8 §5.2)."""
+    study = Study(
+        cap=5,
+        runners=standard_runners(VOCAB),
+        heart=[UNPARSABLE, NORMAL["heart"]],
+        check_m3=False,
+    )
 
-    assert study.codes == ["forced_template"]  # the retry parsed: no parse failure
-    assert study.texts == NEGATIVES
+    assert study.codes == ["forced_template", "final_check_failed"]
+    assert [(f.code.value, f.detail) for f in study.state.failures][1] == (
+        "final_check_failed",
+        "coverage",
+    )
+    assert study.texts == [t for t in NEGATIVES if t != "No big heart."]
+    assert study.state.regions["heart"].status is RegionStatus.PENDING
     assert study.state.report is not None and study.state.report.source == "template"
-    assert [s.node_id for s in study.state.path][-1] == "verify"
+    assert study.state.report.final_check.coverage is False
+    assert [s.node_id for s in study.state.path][-1] == "assess_heart"

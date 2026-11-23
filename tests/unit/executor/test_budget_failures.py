@@ -50,8 +50,8 @@ def test_decide_costs_two_only_with_an_option_edge(vocab: Vocabulary) -> None:
 
 @pytest.mark.integrity
 def test_reserve_is_worst_case_of_guaranteed_nodes_still_ahead(vocab: Vocabulary) -> None:
-    """ASSESS_REGION max_calls 2 each, VERIFY 1, GENERATE 0, FINAL_CHECK F1 0 (0009 table;
-    spec v0.7.3 §2.3; researcher decision 2026-11-19)."""
+    """ASSESS_REGION max_calls 2 each, VERIFY 0, GENERATE 0, FINAL_CHECK F1 0 (0009 table;
+    spec v0.7.3 §2.3; researcher decisions 2026-11-19 and 2026-11-23)."""
     run = Run(vocab)
     reserve = {
         node_id: state.budget.calls_reserved
@@ -59,22 +59,22 @@ def test_reserve_is_worst_case_of_guaranteed_nodes_still_ahead(vocab: Vocabulary
     }
 
     assert reserve == {
-        "quality": 4 * 2 + 1 + 0 + 0,
-        "assess_lung_right": 4 * 2 + 1 + 0 + 0,
-        "assess_lung_left": 3 * 2 + 1 + 0 + 0,
-        "assess_pleura": 2 * 2 + 1 + 0 + 0,
-        "assess_heart": 2 + 1 + 0 + 0,
-        "verify": 1 + 0 + 0,
+        "quality": 4 * 2 + 0 + 0 + 0,
+        "assess_lung_right": 4 * 2 + 0 + 0 + 0,
+        "assess_lung_left": 3 * 2 + 0 + 0 + 0,
+        "assess_pleura": 2 * 2 + 0 + 0 + 0,
+        "assess_heart": 2 + 0 + 0 + 0,
+        "verify": 0 + 0 + 0,
         "generate": 0 + 0,
         "final": 0,
     }
 
 
 @pytest.mark.integrity
-@pytest.mark.parametrize(("cap", "admitted"), [(12, True), (11, False)])
+@pytest.mark.parametrize(("cap", "admitted"), [(11, True), (10, False)])
 def test_advised_option_refused_at_the_reserve(vocab: Vocabulary, cap: int, admitted: bool) -> None:
-    """At decide_pleura 4 calls are used; reserve ahead = 3; PROBE k=3 + DECIDE 2 = 5.
-    cap 12: 8 - 3 = 5 fits; cap 11: 7 - 3 = 4 does not."""
+    """At decide_pleura 4 calls are used; reserve ahead = 2; PROBE k=3 + DECIDE 2 = 5.
+    cap 11: 7 - 2 = 5 fits; cap 10: 6 - 2 = 4 does not."""
     run = Run(
         vocab,
         make_graph(_capped(cap)),
@@ -92,10 +92,10 @@ def test_advised_option_refused_at_the_reserve(vocab: Vocabulary, cap: int, admi
 
 
 @pytest.mark.integrity
-@pytest.mark.parametrize(("cap", "fired"), [(10, True), (9, False)])
+@pytest.mark.parametrize(("cap", "fired"), [(9, True), (8, False)])
 def test_triggered_check_refused_at_the_reserve(vocab: Vocabulary, cap: int, fired: bool) -> None:
-    """After assess_lung_right 2 calls are used; reserve from decide_lung_right on = 7;
-    ZOOM costs 1. cap 10 fits, cap 9 does not."""
+    """After assess_lung_right 2 calls are used; reserve from decide_lung_right on = 6;
+    ZOOM costs 1. cap 9 fits, cap 8 does not."""
     runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
     run = Run(vocab, make_graph(_capped(cap)), runners=runners)
 
@@ -105,7 +105,7 @@ def test_triggered_check_refused_at_the_reserve(vocab: Vocabulary, cap: int, fir
 
 @pytest.mark.integrity
 def test_budget_floor_names_the_refused_option(vocab: Vocabulary) -> None:
-    run = Run(vocab, make_graph(_capped(11)), runners=_fluid())
+    run = Run(vocab, make_graph(_capped(10)), runners=_fluid())
     (floor,) = [f for f in run.state.failures if f.code is FailureCode.BUDGET_FLOOR]
 
     assert (floor.node_id, floor.targets) == ("decide_pleura", ["probe_pleura"])
@@ -114,7 +114,7 @@ def test_budget_floor_names_the_refused_option(vocab: Vocabulary) -> None:
 @pytest.mark.integrity
 def test_budget_floor_names_the_refused_trigger_target(vocab: Vocabulary) -> None:
     runners = ScriptedRunners({"assess_lung_right": [Visit(evidence=[AIR_LEAK_RIGHT])]})
-    run = Run(vocab, make_graph(_capped(9)), runners=runners)
+    run = Run(vocab, make_graph(_capped(8)), runners=runners)
     (floor,) = [f for f in run.state.failures if f.code is FailureCode.BUDGET_FLOOR]
 
     assert (floor.node_id, floor.targets) == ("assess_lung_right", ["zoom_lung_right"])
@@ -123,19 +123,19 @@ def test_budget_floor_names_the_refused_trigger_target(vocab: Vocabulary) -> Non
 def test_controller_sees_the_non_reserved_budget_after_the_decide_calls(
     vocab: Vocabulary,
 ) -> None:
-    """CC-6: calls remaining (40 - 4 used) - reserve of the continuation (3) - this DECIDE
+    """CC-6: calls remaining (40 - 4 used) - reserve of the continuation (2) - this DECIDE
     node's own guidance and controller calls (2)."""
     run = Run(vocab, runners=_fluid(), guidance=ScriptedGuidance(["Suggested action: none"]))
     (context, _) = run.controller.calls[0]
 
-    assert context.calls_remaining == (40 - 4) - 3 - 2
+    assert context.calls_remaining == (40 - 4) - 2 - 2
 
 
 def test_failed_guidance_call_still_counts_in_the_controller_budget(vocab: Vocabulary) -> None:
     run = Run(vocab, runners=_fluid(), guidance=ScriptedGuidance([RuntimeError("down")]))
     (context, _) = run.controller.calls[0]
 
-    assert context.calls_remaining == (40 - 4) - 3 - 2
+    assert context.calls_remaining == (40 - 4) - 2 - 2
 
 
 @pytest.mark.integrity
@@ -242,7 +242,7 @@ def _advice_discarded(vocab: Vocabulary) -> Run:
 
 
 def _budget_floor(vocab: Vocabulary) -> Run:
-    return Run(vocab, make_graph(_capped(11)), runners=_fluid())
+    return Run(vocab, make_graph(_capped(10)), runners=_fluid())
 
 
 def _forced_template(vocab: Vocabulary) -> Run:

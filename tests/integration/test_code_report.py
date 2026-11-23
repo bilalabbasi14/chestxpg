@@ -153,16 +153,17 @@ def test_statement_2_final_check_makes_no_call_and_keeps_the_report(corpus: RunL
 # 3. the seed's worst case and reserve
 
 
-def test_statement_3_the_seed_s_worst_case_is_29_and_its_reserve_15() -> None:
-    """30 and 16 under spec v0.7.3 §2.3, less the final check's review."""
+def test_statement_3_the_seed_s_worst_case_is_28_and_its_reserve_14() -> None:
+    """30 and 16 under spec v0.7.3 §2.3, less the final check's review (researcher decision
+    2026-11-19) and the verifier's (researcher decision 2026-11-23)."""
 
     def capped(cap: int) -> Any:
         return SEED.model_copy(update={"budget": SEED.budget.model_copy(update={"max_calls": cap})})
 
-    assert validate(capped(29), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER).ok
-    over = validate(capped(28), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
-    assert [f.message for f in over.failed] == ["worst-case path needs 29 calls; cap is 28"]
-    assert SEED.budget.reserved_for_guaranteed == reserve_at_start(SEED, VOCAB) == 15
+    assert validate(capped(28), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER).ok
+    over = validate(capped(27), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
+    assert [f.message for f in over.failed] == ["worst-case path needs 28 calls; cap is 27"]
+    assert SEED.budget.reserved_for_guaranteed == reserve_at_start(SEED, VOCAB) == 14
 
 
 # 4. F2 and F4 fail I4

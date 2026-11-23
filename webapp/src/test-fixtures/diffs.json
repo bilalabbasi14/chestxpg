@@ -101,11 +101,11 @@
           "field": "budget",
           "new": {
             "max_calls": 40,
-            "reserved_for_guaranteed": 7
+            "reserved_for_guaranteed": 6
           },
           "old": {
             "max_calls": 40,
-            "reserved_for_guaranteed": 9
+            "reserved_for_guaranteed": 8
           }
         }
       ],

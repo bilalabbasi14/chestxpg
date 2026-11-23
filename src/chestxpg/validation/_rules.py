@@ -80,7 +80,7 @@ FIXED_CALLS: dict[NodeType, int] = {
     NodeType.DECIDE: 2,  # guidance LLM + controller (§3.2); 0 without an OPTION edge (0009)
     NodeType.ZOOM: 1,
     NodeType.SECOND_READ: 1,
-    NodeType.VERIFY_EVIDENCE: 1,
+    NodeType.VERIFY_EVIDENCE: 0,  # code rules only (researcher decision 2026-11-23)
     NodeType.GENERATE_REPORT: 0,
 }
 FINAL_CHECK_CALLS: dict[str, int] = {"F1": 0}

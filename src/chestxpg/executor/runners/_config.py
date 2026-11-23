@@ -30,9 +30,8 @@ QUALITY_TEMPLATE_ID = "quality_v1"
 ZOOM_TEMPLATE_PREFIX = "zoom:"
 PROBE_TEMPLATE_PREFIX = "probe:"
 SECOND_READ_TEMPLATE_ID = "second_read_v1"
-VERIFIER_TEMPLATE_PREFIX = "verifier:"
-# GENERATE_REPORT and FINAL_CHECK have no template: neither calls a model (spec v0.7.3 W-1;
-# researcher decision 2026-11-19).
+# GENERATE_REPORT, VERIFY_EVIDENCE and FINAL_CHECK have no template: none calls a model
+# (spec v0.7.3 W-1; researcher decisions 2026-11-19 and 2026-11-23).
 
 # DRAFT(spec§3.2): output schema IDs not defined by the spec.
 QUALITY_SCHEMA_ID = "quality_v1"

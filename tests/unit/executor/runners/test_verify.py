@@ -3,7 +3,7 @@
 
 import pytest
 
-from chestxpg.backends.scripted import UNPARSABLE, ScriptedTextLLM
+from chestxpg.backends.scripted import ScriptedTextLLM
 from chestxpg.backends.types import TextLLMRole
 from chestxpg.enums import Assertion, RegionStatus, Side
 from chestxpg.executor.scripted import make_backends
@@ -257,7 +257,7 @@ def test_classifier_and_zoom_agreeing_against_the_region_read(
 
 
 # ---------------------------------------------------------------------------
-# quality flags (answer 5) and advisory LLM flags (answer 2)
+# quality flags (answer 5)
 # ---------------------------------------------------------------------------
 
 
@@ -277,52 +277,6 @@ def test_quality_flag_hedges_findings_but_keeps_absent(
     assert by_id["p"].assertion is A.INDETERMINATE  # §5.3
     assert by_id["a"].assertion is A.ABSENT  # stays absent; just not writable
     assert by_id["o"].assertion is A.PRESENT_DEFINITE
-
-
-def test_llm_flags_are_advisory(vocab: Vocabulary, graph: Graph) -> None:
-    present = entry("p", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
-    ran, llm = _verify(
-        vocab,
-        graph,
-        state_with(ASSESSED, [present]),
-        flags=[{"entry_ids": ["p"], "reason": "implausible"}],
-    )
-
-    assert ran.state.evidence == [present]  # never changes an entry on its own
-    (flag,) = ran.state.conflicts
-    assert (flag.type, flag.entry_ids, flag.status) == ("llm_flag", ["p"], ConflictStatus.OPEN)
-    (request,) = llm.calls(TextLLMRole.VERIFIER)
-    assert request.template_id == "verifier:V1"
-    assert request.evidence == [present]
-
-
-def test_the_review_request_carries_its_generated_schema(vocab: Vocabulary, graph: Graph) -> None:
-    """Decision 0017 item 9: the reply's schema is generated next to its parser."""
-    from jsonschema import Draft202012Validator
-
-    from chestxpg.executor.runners._verify import VERIFIER_SCHEMA
-
-    present = entry("p", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
-    _, llm = _verify(vocab, graph, state_with(ASSESSED, [present]))
-
-    (request,) = llm.calls(TextLLMRole.VERIFIER)
-    assert request.output_schema == VERIFIER_SCHEMA
-    Draft202012Validator(VERIFIER_SCHEMA).validate({"flags": []})
-    # flat, as every injected schema (decision 0017 amendment 2026-11-12)
-    assert "$defs" not in str(VERIFIER_SCHEMA) and "$ref" not in str(VERIFIER_SCHEMA)
-    Draft202012Validator(VERIFIER_SCHEMA).validate(
-        {"flags": [{"entry_ids": ["p"], "reason": "two sides"}]}
-    )
-
-
-def test_unparsable_llm_review_changes_nothing(vocab: Vocabulary, graph: Graph) -> None:
-    node = VerifyEvidenceNode(id="verify", type=NodeType.VERIFY_EVIDENCE, variant=VARIANTS[0])
-    llm = ScriptedTextLLM({TextLLMRole.VERIFIER: [UNPARSABLE]})
-    present = entry("p", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
-    ran = run_node(vocab, graph, node, state_with(ASSESSED, [present]), make_backends(text_llm=llm))
-
-    assert ran.state.evidence == [present] and ran.state.conflicts == []
-    assert len(ran.ctx.calls) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -476,10 +430,7 @@ def test_after_the_verifier_the_joined_sentence_is_written(vocab: Vocabulary, gr
 # VERIFY_EVIDENCE makes no model call (researcher decision 2026-11-23, spec v0.8 §20 #47)
 # ---------------------------------------------------------------------------
 
-NO_REVIEW = "the verifier still has its advisory LLM review"
 
-
-@pytest.mark.xfail(strict=True, reason=NO_REVIEW)
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_the_verifier_makes_no_model_call(vocab: Vocabulary, graph: Graph, variant: str) -> None:
     present = entry("p", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
@@ -496,7 +447,6 @@ def test_the_verifier_makes_no_model_call(vocab: Vocabulary, graph: Graph, varia
     assert all(c.type != "llm_flag" for c in ran.state.conflicts)
 
 
-@pytest.mark.xfail(strict=True, reason=NO_REVIEW)
 def test_the_review_s_reply_schema_is_gone() -> None:
     import chestxpg.executor.runners._verify as verify
 

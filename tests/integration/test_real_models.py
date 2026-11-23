@@ -18,12 +18,9 @@ import pytest
 
 from chestxpg.backends.types import (
     DecodingParams,
-    TextLLMRequest,
-    TextLLMRole,
     VLMFreeTextRequest,
     VLMRequest,
 )
-from chestxpg.executor.runners._verify import VERIFIER_SCHEMA
 from chestxpg.models import BackendsConfig, ImageStore, build_backends, load_template_set
 from chestxpg.vocab import load_vocabulary
 from tests.conftest import REPO_ROOT, SPEC_VOCAB_PATH
@@ -95,20 +92,6 @@ def test_a_region_read_returns_raw_text_on_the_image_and_each_crop(
 
     assert isinstance(response.raw_output, str)
     assert response.parsed is None or isinstance(response.parsed, dict)
-
-
-def test_a_text_role_answers_without_an_image(backends: Any) -> None:
-    request = TextLLMRequest(
-        call_id="t1",
-        role=TextLLMRole.VERIFIER,
-        template_id="verifier:V1",
-        output_schema=VERIFIER_SCHEMA,  # the template injects it, as the verifier runner sends it
-        decoding=ZERO,
-    )
-
-    response = backends.text_llm.generate(request)
-
-    assert response.meta.tokens_out > 0
 
 
 def test_the_vlm_runs_its_family_s_pil_image_processor(backends: Any) -> None:

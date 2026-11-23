@@ -1,6 +1,6 @@
 {
   "b5-cap-too-low": {
-    "call_cap": 17,
+    "call_cap": 16,
     "checks": [
       {
         "check": "I1",
@@ -55,7 +55,7 @@
         "failures": [
           {
             "location": null,
-            "message": "worst-case path needs 18 calls; cap is 17",
+            "message": "worst-case path needs 17 calls; cap is 16",
             "reason": null
           }
         ],
@@ -90,8 +90,8 @@
     "graph_id": "b5-cap-too-low",
     "note": "Worst-case calls and the reserve are bounds from the shared cost table (decisions 0007, 0009), not realised calls.",
     "ok": false,
-    "reserve_at_start": 9,
-    "worst_case_calls": 18
+    "reserve_at_start": 8,
+    "worst_case_calls": 17
   },
   "b6-condition-syntax": {
     "call_cap": 40,
@@ -185,7 +185,7 @@
     "note": "Worst-case calls and the reserve are bounds from the shared cost table (decisions 0007, 0009), not realised calls.",
     "ok": false,
     "reserve_at_start": null,
-    "worst_case_calls": 18
+    "worst_case_calls": 17
   },
   "b7-template-missing": {
     "call_cap": 40,
@@ -283,8 +283,8 @@
     "graph_id": "b7-template-missing",
     "note": "Worst-case calls and the reserve are bounds from the shared cost table (decisions 0007, 0009), not realised calls.",
     "ok": false,
-    "reserve_at_start": 9,
-    "worst_case_calls": 18
+    "reserve_at_start": 8,
+    "worst_case_calls": 17
   },
   "backbone": {
     "call_cap": 40,
@@ -371,8 +371,8 @@
     "graph_id": "backbone",
     "note": "Worst-case calls and the reserve are bounds from the shared cost table (decisions 0007, 0009), not realised calls.",
     "ok": true,
-    "reserve_at_start": 9,
-    "worst_case_calls": 18
+    "reserve_at_start": 8,
+    "worst_case_calls": 17
   },
   "seed-v0-draft": {
     "call_cap": "<set from P0>",
@@ -430,7 +430,7 @@
         "failures": [
           {
             "location": null,
-            "message": "call cap is the placeholder '<set from P0>' (worst case 29 calls)",
+            "message": "call cap is the placeholder '<set from P0>' (worst case 28 calls)",
             "reason": "placeholder_cap"
           }
         ],
@@ -465,7 +465,7 @@
     "graph_id": "seed-v0-draft",
     "note": "Worst-case calls and the reserve are bounds from the shared cost table (decisions 0007, 0009), not realised calls.",
     "ok": false,
-    "reserve_at_start": 15,
-    "worst_case_calls": 29
+    "reserve_at_start": 14,
+    "worst_case_calls": 28
   }
 }

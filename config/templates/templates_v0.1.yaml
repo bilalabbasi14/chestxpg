@@ -291,24 +291,6 @@ templates:
       one-sentence reason:
       {output_schema}
 
-  # the advisory verifier review, one text for V1, V2 and V3 (template design §8; G7, T4)
-  "verifier:*":
-    system: |-
-      You review a structured list of radiograph findings for internal
-      inconsistencies. You do not see the image. Reply with JSON only.
-    user: |-
-      Findings recorded for this study:
-      {evidence_table}
-
-      List any entries that are inconsistent with each other (for example, the
-      same finding recorded as present and absent for the same side, or with
-      incompatible sides). Do not judge whether findings are correct, and do not
-      suggest new findings.
-
-      Reply with JSON matching this schema:
-      {output_schema}
-      Use an empty flags list if there are none.
-
   # arm A, the single pass: free-text findings from the full image (template design §11)
   arm_a_findings_v1:
     system: You are an experienced radiologist.

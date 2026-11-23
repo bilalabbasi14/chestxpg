@@ -78,11 +78,34 @@ def test_region_read_whose_retry_raises_logs_both_calls(vocab: Vocabulary, graph
 
 
 def test_raising_text_llm_call_is_logged_with_status_error(vocab: Vocabulary, graph: Graph) -> None:
+    """No node calls the text LLM since the verifier lost its review (researcher decision
+    2026-11-23); the interface stays for the refiner (M7), so its wrapper is tested directly."""
+    from chestxpg.backends.types import DecodingParams, TextLLMRequest
+    from chestxpg.executor.runners._backends import log_failed_calls
+
     node = VerifyEvidenceNode(id="verify", type=NodeType.VERIFY_EVIDENCE, variant="V1_full")
     llm = ScriptedTextLLM({TextLLMRole.VERIFIER: [DOWN]})
-    ctx = _raising_visit(vocab, graph, node, make_backends(text_llm=llm))
+    ctx = NodeContext(
+        node=node,
+        graph=graph,
+        vocabulary=vocab,
+        backends=make_backends(text_llm=llm),
+        study=STUDY,
+        step=0,
+        calls_remaining=40,
+        new_call_id=lambda: "c1",
+    )
+    log_failed_calls(ctx)
+    request = TextLLMRequest(
+        call_id="c1",
+        role=TextLLMRole.VERIFIER,
+        template_id="text_role_v1",
+        decoding=DecodingParams(temperature=0),
+    )
+    with pytest.raises(RuntimeError, match="backend down"):
+        ctx.backends.text_llm.generate(request)
 
-    assert _logged(ctx) == [("c1", "verifier:V1", Outcome.ERROR)]
+    assert _logged(ctx) == [("c1", "text_role_v1", Outcome.ERROR)]
 
 
 def test_raising_classifier_call_is_logged_with_status_error(

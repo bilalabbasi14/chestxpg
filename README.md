@@ -92,7 +92,7 @@ from chestxpg.validation import load_template_ids, validate
 from chestxpg.vocab import load_vocabulary
 
 graph = GraphRegistry(Path("graphs")).get("seed-v0-draft")
-vocabulary = load_vocabulary(Path("docs/spec/vocab_v0.2.yaml"))
+vocabulary = load_vocabulary(Path("docs/spec/vocab_v0.3.yaml"))
 result = validate(graph, vocabulary, load_template_ids(Path("graphs/templates.txt")))
 for failure in result.failed:
     print(failure.check.value, failure.message)
@@ -112,7 +112,7 @@ uv run python -m chestxpg.viz diff old.json new.json --out diff.md
 Summarise a run directory's process measures:
 
 ```sh
-uv run python -m chestxpg.tracing summarize runs/<run> --vocab docs/spec/vocab_v0.2.yaml
+uv run python -m chestxpg.tracing summarize runs/<run> --vocab docs/spec/vocab_v0.3.yaml
 ```
 
 The seed graph is built by `scripts/build_seed_graph.py`; review changes in the builder, not
@@ -268,8 +268,8 @@ lists "absent" first and does not repeat a question's concept as a finding, V3 i
 V3 with a finding tied to the description and "possible" tied to present_probable or
 indeterminate, V5 is V3 with a per-concept checklist answered `not_seen` where a concept is not
 seen, and guidance and controller reworded, and V6 is V5 with one item shape per concept and
-an OTHER-only Part 1 where a region lists only OTHER, and V7 is V6 with OTHER at most once
-per region). A result on public images says which variants to try on PILOT, not which is
+an OTHER-only Part 1 where a region lists only OTHER, V7 is V6 with OTHER at most once
+per region, and V8 is V7 with an OTHER-only Part 1 that does not name Part 2). A result on public images says which variants to try on PILOT, not which is
 better. `--vlm <file>` swaps the configuration's `vlm` section for the file's (MedGemma-4B, say)
 and keeps its roles, so another VLM runs the same sets; give each VLM its own `--out`.
 `--quality-flags advisory` (the default, as in P0) logs and counts the quality check's region

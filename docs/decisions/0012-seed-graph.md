@@ -261,3 +261,10 @@ nothing else in it changes. Its hash is now `09868c34…`. The demo and smoke ca
 P0 cap stays 29 (decision log 2026-11-23, §20 #42), which remains valid.
 
 **Tests:** `tests/integration/test_seed_graph.py`, `test_code_report.py`, `test_demo_run.py`.
+
+### Amendment 2026-11-24: rebuilt against vocabulary v0.3
+
+The seed graph is rebuilt against vocabulary v0.3 (decision 0004, amendment of the same date).
+Its nodes, edges and budget are unchanged: the worst case is still 28 calls and the reserve at
+START is still 14. Only `vocabulary_version` changes, to `0.3.0-draft`, so the file hash
+changes. The old registry row and file were removed deliberately, as the builder requires.

@@ -65,7 +65,8 @@ OPTIONS = "options"
 # reply with a description, V2 asks for seen findings only and lists "absent" first, V3 is both,
 # V4 is V3 with findings tied to the description and the heart read asked about its width,
 # V5 is V3 with a per-concept checklist and reworded guidance and controller (task 3d), and V6
-# is V5 with one item shape per concept and an OTHER-only Part 1 (task 3d iteration 2).
+# is V5 with one item shape per concept and an OTHER-only Part 1 (task 3d iteration 2), and V7
+# is V6 with OTHER at most once per region (task 3d iteration 3).
 TEMPLATE_SET_NAMES: dict[str, str] = {
     "V0": "templates_v0.1.yaml",
     "V1": "region_v1.yaml",
@@ -74,6 +75,7 @@ TEMPLATE_SET_NAMES: dict[str, str] = {
     "V4": "region_v4.yaml",
     "V5": "region_v5.yaml",
     "V6": "region_v6.yaml",
+    "V7": "region_v7.yaml",
 }
 _FRAGMENT_REF = re.compile(r"\{@([A-Za-z_][A-Za-z0-9_]*)\}")
 _BLANK_RUN = re.compile(r"\n{3,}")
@@ -93,6 +95,8 @@ class TemplateOptions(BaseModel):
     # branch of its own, so the schema offers one item shape per concept (task 3d iteration 2);
     # needs the checklist
     region_checklist_one_item: StrictBool = False
+    # the findings list takes at most one OTHER item per covered region (task 3d iteration 3)
+    region_other_at_most_once: StrictBool = False
 
 
 class Template(BaseModel):

@@ -39,12 +39,16 @@ pytestmark = pytest.mark.integrity
 
 FOLDER = REPO_ROOT / "config" / "templates"
 SETS = {name: load_template_set(named_template_set(name, FOLDER)) for name in TEMPLATE_SET_NAMES}
-VARIANTS = ["V1", "V2", "V3", "V4", "V5", "V6"]
-DESCRIBED = ["V1", "V3", "V4", "V5", "V6"]
-SEEN_ONLY = ["V2", "V3", "V4", "V5", "V6"]
+VARIANTS = ["V1", "V2", "V3", "V4", "V5", "V6", "V7"]
+DESCRIBED = ["V1", "V3", "V4", "V5", "V6", "V7"]
+SEEN_ONLY = ["V2", "V3", "V4", "V5", "V6", "V7"]
 # what a variant changes besides its region reads: V5 rewords guidance and controller (task 3d),
-# and V6 keeps V5's
-ALSO_CHANGED = {"V5": {"guidance_v1", "controller_v1"}, "V6": {"guidance_v1", "controller_v1"}}
+# and V6 and V7 keep V5's
+ALSO_CHANGED = {
+    "V5": {"guidance_v1", "controller_v1"},
+    "V6": {"guidance_v1", "controller_v1"},
+    "V7": {"guidance_v1", "controller_v1"},
+}
 SEEN_LINE = "Report a finding only if you can see it in this image."
 DESCRIPTION_LINE = 'Begin your reply with "description"'
 REGION_PREFIX = "assess_region:"
@@ -418,3 +422,23 @@ def test_v6_asks_exactly_one_item_per_concept() -> None:
         assert "{findings_part}" in v6.template(key).user, key
     for name in ("findings_part", "findings_part_merged"):
         assert "exactly one item" in v6.fragments[name], name
+
+
+# ---------------------------------------------------------------------------
+# V7: V6 with OTHER at most once per region (task 3d iteration 3)
+# ---------------------------------------------------------------------------
+
+
+def _v7() -> TemplateSet:
+    return load_template_set(named_template_set("V7", FOLDER))
+
+
+def test_v7_is_v6_with_other_at_most_once() -> None:
+    v6, v7 = _v6(), _v7()
+
+    assert v7.status == "draft"
+    assert v7.options == v6.options.model_copy(update={"region_other_at_most_once": True})
+    for template_id in ALSO_CHANGED["V6"]:
+        assert v7.template(template_id).user == v6.template(template_id).user
+    assert "at most once" in v7.fragments["other_rule"]
+    assert "at most once" in v7.template("assess_region:*+*").user

@@ -18,9 +18,11 @@ decision 2026-11-23) adds, per covered region, one findings branch that answers 
 listed concepts (OTHER excepted) `not_seen`, without side or zone; with
 `region_checklist_one_item` (task 3d iteration 2), `not_seen` is instead one more assertion of
 each listed concept's own branch, side and zone needed only for a concept seen, so the schema
-offers one item shape per concept. A template may render Part 1 as the field `findings_part`:
-the `findings_part` fragment, or `findings_part_other_only` where no covered region lists a
-concept other than OTHER (the pleura, with its yes/no concepts left out). The request itself is
+offers one item shape per concept; `region_other_at_most_once` (task 3d iteration 3) lets the
+findings list hold at most one OTHER item per covered region. A template may render Part 1
+as the field `findings_part`: the `findings_part` fragment, or `findings_part_other_only`
+where no covered region lists a concept other than OTHER (the pleura, with its yes/no
+concepts left out). The request itself is
 unchanged; the parsers never read the description, and drop `not_seen` items without a
 failure.
 
@@ -310,9 +312,30 @@ class _VLMRequestFields:
             schema = self.with_not_seen_in_branches(schema)
         elif options.region_findings_checklist:
             schema = self.with_not_seen(schema)
+        if options.region_other_at_most_once:
+            schema = self.with_other_at_most_once(schema)
         if options.region_description:
             schema = _described(schema)
         return _json(schema)
+
+    def with_other_at_most_once(self, schema: dict[str, Any]) -> dict[str, Any]:
+        """The findings list holds at most one OTHER item per covered region."""
+        once = [
+            {
+                "contains": {
+                    "properties": {
+                        "region": {"const": region},
+                        "concept": {"const": OTHER_CONCEPT_ID},
+                    },
+                    "required": ["region", "concept"],
+                },
+                "minContains": 0,
+                "maxContains": 1,
+            }
+            for region in self.covers("output_schema")
+        ]
+        findings = {**schema["properties"]["findings"], "allOf": once}
+        return {**schema, "properties": {**schema["properties"], "findings": findings}}
 
     def with_not_seen(self, schema: dict[str, Any]) -> dict[str, Any]:
         """One findings branch per covered region whose list has a concept other than OTHER:

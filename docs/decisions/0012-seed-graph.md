@@ -252,3 +252,12 @@ seed is rebuilt with that reserve; its hash is now `309b2f80…`. The demo and s
 29.
 
 **Tests:** `tests/integration/test_seed_graph.py`, `test_code_report.py`.
+
+### 2026-11-23 — Worst case 28, reserve 14 (researcher decision)
+VERIFY_EVIDENCE makes no model call (decision 0010, amendment 2026-11-23), so the seed's worst
+case is 28 calls and its recorded reserve at START 14: 7 region reads of 2 calls, the verifier
+0, GENERATE_REPORT 0, FINAL_CHECK 0. The seed is rebuilt through its builder with that reserve;
+nothing else in it changes. Its hash is now `09868c34…`. The demo and smoke caps are 28. The
+P0 cap stays 29 (decision log 2026-11-23, §20 #42), which remains valid.
+
+**Tests:** `tests/integration/test_seed_graph.py`, `test_code_report.py`, `test_demo_run.py`.

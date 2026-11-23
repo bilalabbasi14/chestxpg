@@ -714,3 +714,33 @@ Consolidation, pneumothorax, effusion and cardiomegaly were each answered absent
   - a flag without a reason still logged;
   - hedge unchanged.
 - `tests/unit/executor/test_contract.py` and `test_budget_failures.py`: the code list.
+
+### 2026-11-23 — VERIFY_EVIDENCE makes no model call (researcher decision)
+**Problem.** The verifier's advisory LLM review never changed an entry (answer 2), yet it cost
+one call per study. In P0 (50 MIMIC PILOT studies, MedGemma-4B) it raised 137 (V3) and 100 (V4)
+open `llm_flag` conflicts; whether they were right could not be checked without reading report
+text. It took about 8 s per study, roughly 12% of arm D's time.
+
+**Decision.** The verifier is its code conflict rules alone (V1–V3, unchanged), as FINAL_CHECK
+became on 2026-11-19.
+- **Removed:** `VerifyRunner._llm_review`, the reply models and `VERIFIER_SCHEMA`, the template
+  prefix `VERIFIER_TEMPLATE_PREFIX` and the `DRAFT(spec§5.4)` marker.
+- **No longer produced:** `llm_flag` conflicts. The conflict type and its measures stay, so
+  earlier logs (P0) still read and the reviewer app still shows them.
+- **Kept, unused:** the text-model interface (`Backends.text_llm`, `TextLLMRequest`,
+  `TextLLMRole.VERIFIER`, the logging wrapper, the models' `RoleTextLLM` and the `verifier`
+  configuration role). No node calls it now; it stays for the refiner (M7), so no other
+  module's interface changes (researcher decision, option 1).
+- **Budget exhaustion:** after the region reads no guaranteed node costs a call, so on a graph
+  that fails B5 the budget can only run out at a read. The forced template is then written from
+  the evidence so far, and its check records the unread region as a coverage failure
+  (`final_check_failed`; spec v0.8 §5.2).
+- **Report content:** unchanged for the same reads; the review never changed an entry [INF;
+  the verifier tests cover V1–V3 unchanged].
+- **Departure:** spec v0.8 §2, §3.2 and §5.4 describe one advisory LLM review in the verifier.
+  It is an item for the next spec amendment (decision log, 2026-11-23, §20 #47).
+
+**Tests:** `tests/unit/executor/runners/test_verify.py` (no model call in V1–V3, no
+`llm_flag`, the schema gone), `test_backends.py` (the text-model wrapper still logs a failing
+call), `tests/integration/test_pipeline_e2e.py` and `test_tracing_e2e.py` (budget exhaustion at a
+read), `test_template_library.py`.

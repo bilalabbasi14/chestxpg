@@ -453,3 +453,13 @@ amendment 2026-11-20). Item 2's reply field keeps its name; its items change.
 - the wording lists the schema's reasons;
 - the synthetic quality reply flags a region with a reason and is valid against the injected
   schema.
+
+### 2026-11-23 — The verifier's template retired (researcher decision)
+VERIFY_EVIDENCE makes no model call (decision 0010, amendment 2026-11-23), so `verifier:*` is
+removed from `templates_v0.1.yaml` and `smoke_placeholder.yaml`, and `verifier:V1`–`V3` from the
+manifest `graphs/templates.txt`. The region-read variants V1–V4 extend `templates_v0.1.yaml`
+and never overrode `verifier:*`, so none of their prompts changes; their set hashes do change,
+since a variant's hash covers the base file's bytes (decision 0020). The `evidence_table` field
+builder stays with the text-model interface (decision 0010, amendment 2026-11-23).
+
+**Tests:** `tests/integration/test_template_library.py`, `tests/unit/validation/test_templates.py`.

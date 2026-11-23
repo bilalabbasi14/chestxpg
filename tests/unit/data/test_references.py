@@ -294,3 +294,50 @@ def test_a_limit_below_one_is_refused(
     with pytest.raises(ValueError, match="at least 1"):
         export_references(out / "manifest_test.csv", dirs.reports, target, KEY, limit=limit)
     assert not target.exists()
+
+
+# --offset (task 3d C2): the manifest's studies N+1 ... N+limit, as run_pilot.py --offset N
+
+
+@pytest.mark.xfail(strict=True, reason="export_references has no offset yet")
+def test_an_offset_skips_the_first_studies_and_is_named_in_the_header(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    manifest = out / "manifest_test.csv"
+    rows = read_manifest(manifest)
+    target = tmp_path / "reference.jsonl"
+
+    exported = export_references(manifest, dirs.reports, target, KEY, offset=1, limit=1)
+
+    read = read_report_file(target, "reference")
+    assert set(read.texts) == {rows[1].study_hash}
+    assert exported.studies == 1
+    assert (read.header.source["offset"], read.header.source["first"]) == (1, 1)
+
+
+@pytest.mark.xfail(strict=True, reason="export_references has no offset yet")
+def test_an_offset_of_zero_is_named_but_selects_the_same_studies(
+    prepared: tuple[DataDirs, Path], tmp_path: Path
+) -> None:
+    dirs, out = prepared
+    manifest = out / "manifest_test.csv"
+    plain, zero = tmp_path / "plain.jsonl", tmp_path / "zero.jsonl"
+    export_references(manifest, dirs.reports, plain, KEY, limit=1)
+    export_references(manifest, dirs.reports, zero, KEY, offset=0, limit=1)
+
+    assert read_report_file(plain, "reference").texts == read_report_file(zero, "reference").texts
+    assert "offset" not in read_report_file(plain, "reference").header.source
+
+
+@pytest.mark.xfail(strict=True, reason="export_references has no offset yet")
+@pytest.mark.parametrize("offset", [-1, 10_000])
+def test_an_offset_below_zero_or_past_the_manifest_is_refused(
+    prepared: tuple[DataDirs, Path], tmp_path: Path, offset: int
+) -> None:
+    dirs, out = prepared
+    target = tmp_path / "reference.jsonl"
+
+    with pytest.raises((ValueError, DataFileError), match="offset"):
+        export_references(out / "manifest_test.csv", dirs.reports, target, KEY, offset=offset)
+    assert not target.exists()

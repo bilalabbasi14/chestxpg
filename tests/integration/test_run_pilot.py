@@ -458,3 +458,52 @@ def test_a_cap_below_the_seed_s_worst_case_is_refused(
 ) -> None:
     """VERIFY_EVIDENCE makes no model call (researcher decision 2026-11-23): worst case 28."""
     assert "28" in _refused(data, capsys, data.args(cap="27"))
+
+
+# ---------------------------------------------------------------------------
+# --offset (task 3d C2): studies N+1 ... N+limit, for the check run on PILOT 51-100
+# ---------------------------------------------------------------------------
+
+OFFSET = "run_pilot.py has no --offset yet"
+
+
+@pytest.mark.xfail(strict=True, reason=OFFSET)
+def test_offset_skips_the_first_studies_in_both_arms(data: Data) -> None:
+    assert data.main(data.args("--offset", "1", "--limit", "1")) == 0
+
+    (graph_dir,) = data.runs("pilot-D-")
+    (single_dir,) = data.runs("pilot-A-")
+    second = data.pilot[1].study_hash
+    assert [s.study_hash for s in load_run(graph_dir).studies] == [second]
+    assert [s.study_hash for s in load_single_pass_run(single_dir).studies] == [second]
+    assert load_run(graph_dir).manifest.config["data"]["offset"] == 1
+
+
+def test_without_offset_the_manifest_records_none(data: Data) -> None:
+    assert data.main(data.args("--limit", "1", "--arms", "D")) == 0
+
+    (graph_dir,) = data.runs("pilot-D-")
+    assert "offset" not in load_run(graph_dir).manifest.config["data"]
+
+
+@pytest.mark.xfail(strict=True, reason=OFFSET)
+def test_an_offset_past_the_manifest_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert "--offset" in _refused(data, capsys, data.args("--offset", str(len(data.pilot))))
+
+
+@pytest.mark.xfail(strict=True, reason=OFFSET)
+def test_offset_with_determinism_is_refused(data: Data, capsys: pytest.CaptureFixture[str]) -> None:
+    """A determinism rerun takes the earlier run's studies; an offset would be ignored."""
+    earlier = _earlier(data, "--limit", "1")
+
+    assert "--offset" in _refused(
+        data, capsys, data.args("--determinism", str(earlier), "--offset", "1")
+    )
+
+
+def test_a_negative_offset_is_refused(data: Data) -> None:
+    with pytest.raises(SystemExit) as caught:
+        data.main(data.args("--offset", "-1"))
+    assert caught.value.code == 2

@@ -727,3 +727,81 @@ def test_a_yes_no_value_that_is_not_a_list_is_still_unparsable() -> None:
 
     reply = _reply_of({"findings": [], "yes_no": None})
     assert _classify(reply, asks_yes_no=False) is Outcome.PARSE_FAIL  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# the checklist reply value not_seen (researcher decision 2026-11-23, task 3d O1): a findings
+# item answered not_seen is "not seen in this region"; it creates no entry, never absent (R1),
+# and is no failure
+# ---------------------------------------------------------------------------
+
+NOT_SEEN = "the item parser does not know not_seen yet"
+
+
+@pytest.mark.xfail(strict=True, reason=NOT_SEEN)
+def test_a_not_seen_finding_creates_no_entry_and_no_failure(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    ran = _assess(
+        vocab,
+        graph,
+        [
+            reply(
+                [finding("lung_right", "LUNG_SPOT", assertion="not_seen")],
+                [yes_no("lung_right", "AIR_LEAK", "absent")],
+            )
+        ],
+    )
+
+    assert _concepts(ran) == [("AIR_LEAK", "absent")]
+    assert ran.failures == []
+    assert ran.outcome is Outcome.OK
+    assert ran.state.regions["lung_right"].status is RegionStatus.ASSESSED
+
+
+@pytest.mark.integrity
+def test_not_seen_never_becomes_absent(vocab: Vocabulary, graph: Graph) -> None:
+    """R1: absent comes only from yes/no answers; not_seen is not one."""
+    ran = _assess(vocab, graph, [reply([finding("lung_right", "LUNG_SPOT", assertion="not_seen")])])
+
+    assert all(e.assertion is not A.ABSENT for e in ran.state.evidence)
+    assert [e for e in ran.state.evidence if e.concept == "LUNG_SPOT"] == []
+
+
+@pytest.mark.integrity
+@pytest.mark.xfail(strict=True, reason=NOT_SEEN)
+def test_a_not_seen_yes_no_answer_is_still_invalid(vocab: Vocabulary, graph: Graph) -> None:
+    """A yes/no question needs one of its own answers; not_seen is a findings value only."""
+    ran = _assess(
+        vocab,
+        graph,
+        [
+            reply(
+                [finding("lung_right", "LUNG_SPOT", assertion="not_seen")],
+                [yes_no("lung_right", "AIR_LEAK", "not_seen")],
+            )
+        ],
+    )
+
+    assert _concepts(ran) == []
+    ((code, detail),) = ran.failures
+    assert code == "parse_fail" and detail.startswith("item")
+
+
+@pytest.mark.xfail(strict=True, reason=NOT_SEEN)
+def test_the_parser_lists_the_not_seen_concepts(vocab: Vocabulary) -> None:
+    from chestxpg.executor.runners._items import ItemParser
+
+    schema = vocab.region_output_schema(["lung_right"])
+    parser = ItemParser(vocab, {"lung_right": vocab.question_set("lung_right")}, schema, None)
+    result = parser.parse(
+        reply(
+            [
+                finding("lung_right", "LUNG_SPOT", assertion="not_seen"),
+                finding("lung_right", "UNKNOWN_THING", assertion="not_seen"),
+            ]
+        )
+    )
+
+    assert result.answers == [] and result.drops == [] and result.issues == []
+    assert result.not_seen == [("lung_right", "LUNG_SPOT")]  # an unknown concept is ignored

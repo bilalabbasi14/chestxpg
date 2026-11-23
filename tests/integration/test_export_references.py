@@ -195,3 +195,16 @@ def test_a_limit_that_is_not_a_positive_integer_is_refused(
         _main(tmp_path, *_args(dirs, path, out), "--limit", limit)
     assert caught.value.code == 2
     assert not out.exists()
+
+
+@pytest.mark.xfail(strict=True, reason="export_references.py has no --offset yet")
+def test_offset_and_limit_export_the_chosen_studies(
+    manifest: tuple[DataDirs, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dirs, path = manifest
+    monkeypatch.setenv(KEY_VARIABLE, RUN_KEY)
+    out = tmp_path / "reference.jsonl"
+
+    assert _main(tmp_path, *_args(dirs, path, out), "--offset", "1", "--limit", "1") == 0
+
+    assert set(read_report_file(out, "reference").texts) == {read_manifest(path)[1].study_hash}

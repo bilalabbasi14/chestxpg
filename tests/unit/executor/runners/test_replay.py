@@ -181,3 +181,12 @@ def test_a_targeted_reply_names_its_reason(
     found = replay_targeted_reply(raw, parsed, status)
 
     assert (None if found is None else (found.kind.value, found.field)) == issue
+
+
+@pytest.mark.xfail(strict=True, reason="the replay does not report not_seen items yet")
+def test_a_not_seen_item_is_replayed_as_not_seen_not_as_an_issue(vocab: Vocabulary) -> None:
+    """The checklist value (researcher decision 2026-11-23): counted apart, never a drop."""
+    replayed = _replay(vocab, {"findings": [f("LUNG_SPOT", assertion="not_seen")], "yes_no": []})
+
+    assert replayed.answers == [] and replayed.issues == []
+    assert replayed.not_seen == [("lung_right", "LUNG_SPOT")]

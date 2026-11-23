@@ -4,7 +4,7 @@
 import importlib.util
 import itertools
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from functools import cache
 from pathlib import Path
 from types import ModuleType
@@ -49,9 +49,11 @@ def scripted_run(
     run_id: str = "scripted-run",
     split: Split = Split.TEST,
     config: dict[str, Any] | None = None,
+    reads: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> Path:
     """Run the demo's normal scenario on each study hash; returns the run directory. `config`
-    is added to the manifest's (backend kind scripted)."""
+    is added to the manifest's (backend kind scripted). `reads` replaces a study's region
+    replies: study hash -> {region: reply}."""
     script = demo()
     vocabulary = load_vocabulary(SPEC_VOCAB_PATH)
     graph = script.demo_graph(GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR).get(script.GRAPH_ID))
@@ -74,7 +76,8 @@ def scripted_run(
     ) as tracer:
         for study_hash in study_hashes:
             scripts: dict[str, list[Any]] = {"quality_v1": [script.QUALITY]}
-            for region, read in script._normal_reads(vocabulary).items():
+            replaced = (reads or {}).get(study_hash, {})
+            for region, read in {**script._normal_reads(vocabulary), **replaced}.items():
                 scripts[f"assess_region:{region}"] = [read]
             backends = make_backends(
                 ScriptedGuidance(["Suggested action: none"]),

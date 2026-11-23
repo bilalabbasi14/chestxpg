@@ -735,10 +735,7 @@ def test_a_yes_no_value_that_is_not_a_list_is_still_unparsable() -> None:
 # and is no failure
 # ---------------------------------------------------------------------------
 
-NOT_SEEN = "the item parser does not know not_seen yet"
 
-
-@pytest.mark.xfail(strict=True, reason=NOT_SEEN)
 def test_a_not_seen_finding_creates_no_entry_and_no_failure(
     vocab: Vocabulary, graph: Graph
 ) -> None:
@@ -769,7 +766,6 @@ def test_not_seen_never_becomes_absent(vocab: Vocabulary, graph: Graph) -> None:
 
 
 @pytest.mark.integrity
-@pytest.mark.xfail(strict=True, reason=NOT_SEEN)
 def test_a_not_seen_yes_no_answer_is_still_invalid(vocab: Vocabulary, graph: Graph) -> None:
     """A yes/no question needs one of its own answers; not_seen is a findings value only."""
     ran = _assess(
@@ -788,7 +784,6 @@ def test_a_not_seen_yes_no_answer_is_still_invalid(vocab: Vocabulary, graph: Gra
     assert code == "parse_fail" and detail.startswith("item")
 
 
-@pytest.mark.xfail(strict=True, reason=NOT_SEEN)
 def test_the_parser_lists_the_not_seen_concepts(vocab: Vocabulary) -> None:
     from chestxpg.executor.runners._items import ItemParser
 

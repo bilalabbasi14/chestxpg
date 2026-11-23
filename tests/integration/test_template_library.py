@@ -952,14 +952,11 @@ def test_the_verifier_review_templates_are_gone() -> None:
 # decision 2026-11-23, task 3d O1, O4)
 # ---------------------------------------------------------------------------
 
-V5 = "the V5 set does not exist yet"
-
 
 def _v5() -> TemplateSet:
     return load_template_set(named_template_set("V5", REPO_ROOT / "config" / "templates"))
 
 
-@pytest.mark.xfail(strict=True, reason=V5)
 def test_v5_is_v3_with_the_checklist() -> None:
     v5 = _v5()
 
@@ -969,7 +966,6 @@ def test_v5_is_v3_with_the_checklist() -> None:
     assert v5.options.region_findings_without_yes_no is True
 
 
-@pytest.mark.xfail(strict=True, reason=V5)
 def test_v5_asks_every_listed_concept_with_not_seen() -> None:
     v5 = _v5()
     for key in ("assess_region:*", "assess_region:*+*", "assess_region:*:crop_*"):
@@ -978,7 +974,6 @@ def test_v5_asks_every_listed_concept_with_not_seen() -> None:
         assert "List every abnormality" not in user, key
 
 
-@pytest.mark.xfail(strict=True, reason=V5)
 def test_v5_guidance_names_checks_by_step_id_and_the_controller_ignores_other_actions() -> None:
     v5 = _v5()
 
@@ -987,10 +982,9 @@ def test_v5_guidance_names_checks_by_step_id_and_the_controller_ignores_other_ac
     guidance_template = v5.template(GUIDANCE_TEMPLATE_ID)
     guidance = guidance_template.user + (guidance_template.system or "")
     controller = v5.template(CONTROLLER_TEMPLATE_ID).user
-    assert "step ID" in guidance and "distance 1" in guidance
+    assert "step ID" in guidance and "leads to directly" in guidance
     assert "not in the list" in controller
 
 
-@pytest.mark.xfail(strict=True, reason=V5)
 def test_v5_wording_passes_the_b8_linter() -> None:
     test_the_wording_passes_the_b8_linter(_v5())

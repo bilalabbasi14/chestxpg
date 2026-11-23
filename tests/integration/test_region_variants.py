@@ -29,6 +29,7 @@ from tests.integration.test_template_library import (
     VOCAB,
     Read,
     _base_assess_ids,
+    _earlier_state,
     _schema_in,
     _wording,
     assess_node,
@@ -38,9 +39,11 @@ pytestmark = pytest.mark.integrity
 
 FOLDER = REPO_ROOT / "config" / "templates"
 SETS = {name: load_template_set(named_template_set(name, FOLDER)) for name in TEMPLATE_SET_NAMES}
-VARIANTS = ["V1", "V2", "V3", "V4"]
-DESCRIBED = ["V1", "V3", "V4"]
-SEEN_ONLY = ["V2", "V3", "V4"]
+VARIANTS = ["V1", "V2", "V3", "V4", "V5"]
+DESCRIBED = ["V1", "V3", "V4", "V5"]
+SEEN_ONLY = ["V2", "V3", "V4", "V5"]
+# what a variant changes besides its region reads: V5 rewords guidance and controller (task 3d)
+ALSO_CHANGED = {"V5": {"guidance_v1", "controller_v1"}}
 SEEN_LINE = "Report a finding only if you can see it in this image."
 DESCRIPTION_LINE = 'Begin your reply with "description"'
 REGION_PREFIX = "assess_region:"
@@ -61,9 +64,10 @@ def example_for(schema: dict[str, Any], *, description: bool = True) -> dict[str
     findings, seen = [], set()
     for branch in schema["properties"]["findings"]["items"]["anyOf"]:
         p = branch["properties"]
-        region, concept = p["region"]["const"], p["concept"]["const"]
-        if region in seen:
+        region = p["region"]["const"]
+        if region in seen or "const" not in p["concept"]:  # a not_seen branch lists an enum
             continue
+        concept = p["concept"]["const"]
         seen.add(region)
         item: dict[str, Any] = {"region": region, "concept": concept}
         item["assertion"] = p["assertion"]["enum"][0]
@@ -142,7 +146,8 @@ def test_only_the_region_reads_differ_from_v0(name: str) -> None:
     assert others
     for template_id in others:
         mine, theirs = SETS[name].template(template_id), SETS["V0"].template(template_id)
-        assert (mine.system, mine.user) == (theirs.system, theirs.user), template_id
+        changed = (mine.system, mine.user) != (theirs.system, theirs.user)
+        assert changed == (template_id in ALSO_CHANGED.get(name, set())), template_id
     assert SETS[name].tools == SETS["V0"].tools
 
 
@@ -303,3 +308,38 @@ def test_a_merged_read_with_the_heart_renders_and_its_reply_parses(template_id: 
         assert invalid == [], name
         assert read.ran.outcome.value == "ok", name
         assert [f for f in read.ran.failures if f[0] in {"concept_unmapped", "parse_fail"}] == []
+
+
+# ---------------------------------------------------------------------------
+# V5: the checklist (researcher decision 2026-11-23, task 3d O1)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("template_id", _base_assess_ids())
+def test_a_v5_reply_answering_every_concept_not_seen_is_valid_and_records_none(
+    template_id: str,
+) -> None:
+    """Every listed concept answered not_seen: valid against the injected schema; the read
+    keeps only its yes/no answers, with no failure."""
+
+    def not_seen_reply(prompt: str, images: list[Any]) -> str:
+        schema = _schema_in(prompt)
+        branches = schema["properties"]["findings"].get("items", {}).get("anyOf", [])
+        findings = [
+            {"region": b["properties"]["region"]["const"], "concept": c, "assertion": "not_seen"}
+            for b in branches
+            if b["properties"]["assertion"].get("const") == "not_seen"
+            for c in b["properties"]["concept"]["enum"]
+        ]
+        answer = {**example_for(schema), "findings": findings}
+        invalid.extend(e.message for e in Draft202012Validator(schema).iter_errors(answer))
+        return json.dumps(answer)
+
+    invalid: list[str] = []
+    read = Read(SETS["V5"], assess_node(template_id), [not_seen_reply])
+
+    earlier = {e.entry_id for e in _earlier_state().evidence}
+    added = [e for e in read.ran.state.evidence if e.entry_id not in earlier]
+    assert invalid == []
+    assert read.ran.failures == []
+    assert all(e.assertion.value == "absent" for e in added)  # the yes/no answers only

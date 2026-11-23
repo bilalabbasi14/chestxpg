@@ -63,13 +63,15 @@ EXTENDS = "extends"
 OPTIONS = "options"
 # The region-read prompt variants, by name (decision 0020): V0 is the draft set, V1 begins the
 # reply with a description, V2 asks for seen findings only and lists "absent" first, V3 is both,
-# and V4 is V3 with findings tied to the description and the heart read asked about its width.
+# V4 is V3 with findings tied to the description and the heart read asked about its width,
+# and V5 is V3 with a per-concept checklist and reworded guidance and controller (task 3d).
 TEMPLATE_SET_NAMES: dict[str, str] = {
     "V0": "templates_v0.1.yaml",
     "V1": "region_v1.yaml",
     "V2": "region_v2.yaml",
     "V3": "region_v3.yaml",
     "V4": "region_v4.yaml",
+    "V5": "region_v5.yaml",
 }
 _FRAGMENT_REF = re.compile(r"\{@([A-Za-z_][A-Za-z0-9_]*)\}")
 _BLANK_RUN = re.compile(r"\n{3,}")
@@ -83,6 +85,8 @@ class TemplateOptions(BaseModel):
 
     region_description: StrictBool = False
     region_findings_without_yes_no: StrictBool = False
+    # each listed finding concept may be answered `not_seen` (researcher decision 2026-11-23)
+    region_findings_checklist: StrictBool = False
 
 
 class Template(BaseModel):

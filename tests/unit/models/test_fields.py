@@ -586,10 +586,7 @@ def test_the_options_leave_other_reads_alone(
 # the checklist option (researcher decision 2026-11-23, task 3d O1)
 # ---------------------------------------------------------------------------
 
-CHECKLIST = "the region_findings_checklist option does not exist yet"
 
-
-@pytest.mark.xfail(strict=True, reason=CHECKLIST)
 def test_the_checklist_offers_not_seen_for_each_listed_concept(
     vocab: Vocabulary, tmp_path: Path
 ) -> None:
@@ -620,7 +617,6 @@ def test_without_the_checklist_no_branch_offers_not_seen(
     assert "not_seen" not in fields["output_schema"]
 
 
-@pytest.mark.xfail(strict=True, reason=CHECKLIST)
 def test_a_region_whose_list_is_only_other_gets_no_checklist_branch(
     vocab: Vocabulary, tmp_path: Path
 ) -> None:

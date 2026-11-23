@@ -120,6 +120,7 @@ def _scripts(troubled: bool) -> dict[str, list[tuple[str, dict[str, Any] | None]
                     item("EDEMA", side=7),
                     item("LUNG_OPACITY", region=f"{MARK}region"),
                     item("PNEUMOTHORAX", note=f"{MARK}note"),
+                    {"region": "lung_right", "concept": "LUNG_OPACITY", "assertion": "not_seen"},
                 ],
                 "yes_no": normal["lung_right"]["yes_no"],
             }
@@ -338,6 +339,8 @@ def test_enum_fields_are_counted_per_node_and_concept(report: dict[str, Any]) ->
     assert rows[("assess_lung_right", "OTHER", "assertion", "present_probable")] == 1
     assert rows[("assess_lung_right", "CONSOLIDATION", "answer", "absent")] == 2  # both studies
     assert rows[("zoom_consolidation_right", "CONSOLIDATION", "assertion", "present_definite")] == 1
+    # the checklist value (researcher decision 2026-11-23): counted, never a dropped item
+    assert rows[("assess_lung_right", "LUNG_OPACITY", "assertion", "not_seen")] == 1
 
 
 def test_decisions_count_actions_guidance_and_unlisted_values(report: dict[str, Any]) -> None:

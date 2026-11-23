@@ -10,7 +10,8 @@
 
 What it runs:
 - the studies of one split manifest from scripts/prepare_data.py (`manifest_<split>.csv`), in
-  manifest order, the first --limit of them (default: all);
+  manifest order, the first --limit of them (default: all), after skipping the first --offset
+  (default: none; not with --determinism);
 - arm D: the registered seed graph, on an in-memory copy with the integer call cap
   --max-calls, which must be at least the seed's B5 worst case (28 calls); the seed's reserve
   at START is kept;
@@ -148,6 +149,13 @@ def _arms(value: str) -> tuple[str, ...]:
     return tuple(arm for arm in ARMS if arm in names)
 
 
+def _nonnegative(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError("must be at least 0")
+    return number
+
+
 def _positive(value: str) -> int:
     number = int(value)
     if number < 1:
@@ -177,6 +185,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--split", default="PILOT", help="PILOT (default) or POOL")
     parser.add_argument("--limit", type=_positive, help="run the first N studies only")
+    parser.add_argument(
+        "--offset", type=_nonnegative, help="skip the first N studies (before --limit)"
+    )
     parser.add_argument("--arms", type=_arms, help="D, A or D,A (default)")
     parser.add_argument("--templates", type=Path, default=DRAFT_TEMPLATES, help="a template set")
     parser.add_argument(
@@ -418,6 +429,8 @@ def _main(args: argparse.Namespace) -> int:
         raise Refused("--studies goes with --determinism")
     if args.determinism is not None and args.arms not in (None, ("D",)):
         raise Refused("--determinism reruns arm D only")
+    if args.determinism is not None and args.offset is not None:
+        raise Refused("--offset does not go with --determinism, which reruns the earlier studies")
     arms = ("D",) if args.determinism is not None else args.arms or ARMS
     split = _split(args.split)
     manifest_dir = _directory(args.manifest_dir, "--manifest-dir", MANIFEST_DIR_VARIABLE)
@@ -441,7 +454,12 @@ def _main(args: argparse.Namespace) -> int:
             )
         selected = [by_hash[h] for h in wanted]
     else:
-        selected = rows[: args.limit]
+        start = args.offset or 0
+        if start >= len(rows):
+            raise Refused(
+                f"--offset {start} is past the {len(rows)} studies of {manifest_path.name}"
+            )
+        selected = rows[start : None if args.limit is None else start + args.limit]
 
     vocabulary = load_vocabulary(DEFAULT_VOCABULARY)
     graph = _seed(args.max_calls, vocabulary)
@@ -461,6 +479,8 @@ def _main(args: argparse.Namespace) -> int:
             "manifest_sha256": file_sha256(manifest_path),
             "studies": len(selected),
             "study_hash": HASH_SCHEME,
+            # the studies skipped before the selection; absent when none was given
+            **({"offset": args.offset} if args.offset is not None else {}),
         },
     }
     code_version = git_code_version()

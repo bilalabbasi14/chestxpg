@@ -580,3 +580,54 @@ def test_the_options_leave_other_reads_alone(
 
     assert vlm_fields(request, vocab, variant)["output_schema"] == '{"type": "object"}'
     assert vlm_fields(request, vocab, templates)["output_schema"] == '{"type": "object"}'
+
+
+# ---------------------------------------------------------------------------
+# the checklist option (researcher decision 2026-11-23, task 3d O1)
+# ---------------------------------------------------------------------------
+
+CHECKLIST = "the region_findings_checklist option does not exist yet"
+
+
+@pytest.mark.xfail(strict=True, reason=CHECKLIST)
+def test_the_checklist_offers_not_seen_for_each_listed_concept(
+    vocab: Vocabulary, tmp_path: Path
+) -> None:
+    """One extra branch per region: one of its listed concepts (not OTHER), answered
+    not_seen; side and zone are not asked for it."""
+    checklist = load_template_set(
+        template_set_file(tmp_path / "c.yaml", options={**BOTH, "region_findings_checklist": True})
+    )
+    fields = vlm_fields(region_request(vocab, ["lung_right", "lung_left"]), vocab, checklist)
+    schema = json.loads(fields["output_schema"])
+
+    not_seen = [
+        b
+        for b in schema["properties"]["findings"]["items"]["anyOf"]
+        if b["properties"]["assertion"].get("const") == "not_seen"
+    ]
+    assert [
+        (b["properties"]["region"]["const"], b["properties"]["concept"]["enum"]) for b in not_seen
+    ] == [("lung_right", ["LUNG_SPOT"]), ("lung_left", ["LUNG_SPOT"])]
+    assert all(set(b["required"]) == {"region", "concept", "assertion"} for b in not_seen)
+
+
+def test_without_the_checklist_no_branch_offers_not_seen(
+    vocab: Vocabulary, variant: TemplateSet
+) -> None:
+    fields = vlm_fields(region_request(vocab, ["lung_right"]), vocab, variant)
+
+    assert "not_seen" not in fields["output_schema"]
+
+
+@pytest.mark.xfail(strict=True, reason=CHECKLIST)
+def test_a_region_whose_list_is_only_other_gets_no_checklist_branch(
+    vocab: Vocabulary, tmp_path: Path
+) -> None:
+    """With the yes/no concepts left out, the pleura lists only OTHER: nothing to tick."""
+    checklist = load_template_set(
+        template_set_file(tmp_path / "c.yaml", options={**BOTH, "region_findings_checklist": True})
+    )
+    fields = vlm_fields(region_request(vocab, ["pleura"]), vocab, checklist)
+
+    assert "not_seen" not in fields["output_schema"]

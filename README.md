@@ -180,10 +180,11 @@ with a header line), refuse a path inside the repository, never overwrite and pr
 ```sh
 # one run's final reports, labelled machine-generated (B2.16); the header names the arm
 uv run python scripts/export_reports.py --run runs/<run id> --out <dir>/generated_D.jsonl
-# the reference Findings of one split manifest (same key as prepare_data.py); --limit N keeps
-# the first N studies, the ones run_pilot.py --limit N runs, so that both sides hold the same
+# the reference Findings of one split manifest (same key as prepare_data.py); --offset N and
+# --limit M keep the M studies after the first N, the ones run_pilot.py --offset N --limit M
+# runs, so that both sides hold the same
 uv run python scripts/export_references.py --manifest <dir>/manifest_test.csv \
-    --reports-dir <dir> --out <dir>/reference.jsonl [--limit N]
+    --reports-dir <dir> --out <dir>/reference.jsonl [--offset N] [--limit M]
 ```
 
 **2. Install the evaluators' dependencies** in their own environment (an optional extra, never
@@ -265,7 +266,8 @@ runs arm D once per region-read variant on the same images and loaded models, th
 them (decision 0020: V1 begins the reply with a description, V2 asks for seen findings only,
 lists "absent" first and does not repeat a question's concept as a finding, V3 is both, V4 is
 V3 with a finding tied to the description and "possible" tied to present_probable or
-indeterminate). A result on public images says which variants to try on PILOT, not which is
+indeterminate, V5 is V3 with a per-concept checklist answered `not_seen` where a concept is not
+seen, and guidance and controller reworded). A result on public images says which variants to try on PILOT, not which is
 better. `--vlm <file>` swaps the configuration's `vlm` section for the file's (MedGemma-4B, say)
 and keeps its roles, so another VLM runs the same sets; give each VLM its own `--out`.
 `--quality-flags advisory` (the default, as in P0) logs and counts the quality check's region
@@ -296,6 +298,20 @@ at least 28 (the seed's worst case; P0 used 29), on PILOT (default) or POOL. The
 and counted but not applied, unless `--quality-flags hedge` (decision 0010). It refuses CONFIRM and TEST, because the graph and
 the templates are not frozen. It prints counts only, and the run manifest records the GPUs,
 the driver and CUDA versions, the package versions and each model's device map.
+
+## Count a template round
+
+```sh
+uv run python scripts/pilot_counts.py --run <run> --manifest <dir>/manifest_pilot.csv \
+    --jpg-dir <dir> [--copy-at 3] [--json]
+```
+
+The judging counts of a template round on PILOT, without evaluators (decisions 0019 and 0020,
+amendments 2026-11-23): per concept, the studies whose final evidence holds it present or only
+indeterminate next to those whose CheXpert label names it (positive or uncertain); list copying
+per region read; not-assessed regions; `not_seen` items; guidance counts. It checks every
+manifest hash against the key and prints counts and fixed names only. `run_pilot.py --offset N`
+skips the first N studies, so `--offset 50 --limit 50` runs PILOT 51-100.
 
 ## Diagnose a run
 

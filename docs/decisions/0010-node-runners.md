@@ -744,3 +744,21 @@ became on 2026-11-19.
 `llm_flag`, the schema gone), `test_backends.py` (the text-model wrapper still logs a failing
 call), `tests/integration/test_pipeline_e2e.py` and `test_tracing_e2e.py` (budget exhaustion at a
 read), `test_template_library.py`.
+
+### 2026-11-23 — The checklist reply value `not_seen` (researcher decision)
+A findings item answered `not_seen` (the per-concept checklist of a template set with
+`region_findings_checklist`, decision 0020 amendment 2026-11-23) means "not seen in this
+region".
+- **The parser** skips it: no entry, no failure record, no `ParseIssue`. Its (region, concept)
+  is listed in `ItemResult.not_seen` when the concept is the region's own; one naming an
+  unknown concept is ignored.
+- **R1 holds:** it never becomes `absent`, which still comes only from yes/no answers. A yes/no
+  answer `not_seen` stays invalid and is dropped as before.
+- **In every set:** the parser does not know which set produced a reply, so a `not_seen` item is
+  skipped whatever the set. Without the checklist the schema never offers it, and skipping it is
+  the same as leaving the item out.
+- **A reply whose every findings item is `not_seen`** is a valid read: the classification looks
+  at the lists, not at what they yield.
+
+**Tests:** `tests/unit/executor/runners/test_assess.py` (no entry and no failure; never absent;
+a yes/no `not_seen` invalid; the parser's list), `test_replay.py`.

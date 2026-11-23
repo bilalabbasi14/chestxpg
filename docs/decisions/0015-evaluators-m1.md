@@ -382,3 +382,13 @@ PyTorch's `expandable_segments` allocator setting.
 **Tests:** `tests/unit/evaluation/test_green_package.py` (default 8, a smaller size set and
 recorded, sizes below 1 refused), `tests/integration/test_score_reports.py` (the option, its
 default and its refusals).
+
+### 2026-11-23 — The reference export takes `--offset` (task 3d)
+`export_references(..., offset=N, limit=M)` and `export_references.py --offset N --limit M`
+export the M studies after the first N in manifest order, as `run_pilot.py --offset N --limit
+M` runs them (decision 0018, amendment 2026-11-23), for the check run on PILOT 51-100. An offset
+below 0 is refused (`ValueError`; the script exits 2), and one at or past the manifest's size is
+refused (`DataFileError`). The header's source names `offset` when one is given, next to
+`first`; without either the bytes are as before. Every row's hash is still checked.
+
+**Tests:** `tests/unit/data/test_references.py`, `tests/integration/test_export_references.py`.

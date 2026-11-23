@@ -39,15 +39,16 @@ pytestmark = pytest.mark.integrity
 
 FOLDER = REPO_ROOT / "config" / "templates"
 SETS = {name: load_template_set(named_template_set(name, FOLDER)) for name in TEMPLATE_SET_NAMES}
-VARIANTS = ["V1", "V2", "V3", "V4", "V5", "V6", "V7"]
-DESCRIBED = ["V1", "V3", "V4", "V5", "V6", "V7"]
-SEEN_ONLY = ["V2", "V3", "V4", "V5", "V6", "V7"]
+VARIANTS = ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8"]
+DESCRIBED = ["V1", "V3", "V4", "V5", "V6", "V7", "V8"]
+SEEN_ONLY = ["V2", "V3", "V4", "V5", "V6", "V7", "V8"]
 # what a variant changes besides its region reads: V5 rewords guidance and controller (task 3d),
-# and V6 and V7 keep V5's
+# and V6 to V8 keep V5's
 ALSO_CHANGED = {
     "V5": {"guidance_v1", "controller_v1"},
     "V6": {"guidance_v1", "controller_v1"},
     "V7": {"guidance_v1", "controller_v1"},
+    "V8": {"guidance_v1", "controller_v1"},
 }
 SEEN_LINE = "Report a finding only if you can see it in this image."
 DESCRIPTION_LINE = 'Begin your reply with "description"'
@@ -442,3 +443,40 @@ def test_v7_is_v6_with_other_at_most_once() -> None:
         assert v7.template(template_id).user == v6.template(template_id).user
     assert "at most once" in v7.fragments["other_rule"]
     assert "at most once" in v7.template("assess_region:*+*").user
+
+
+# ---------------------------------------------------------------------------
+# V8: V7 with an OTHER-only Part 1 that does not name Part 2 (vocabulary v0.3: the airway read
+# asks no question; task 3d round 2)
+# ---------------------------------------------------------------------------
+
+
+def _v8() -> TemplateSet:
+    return load_template_set(named_template_set("V8", FOLDER))
+
+
+def test_v8_is_v7_with_a_neutral_other_only_part_1() -> None:
+    v7, v8 = _v7(), _v8()
+
+    assert v8.options == v7.options
+    changed = {
+        name
+        for name in v7.fragments.keys() | v8.fragments.keys()
+        if v7.fragments.get(name) != v8.fragments.get(name)
+    }
+    assert changed == {"findings_part_other_only", "findings_part_other_only_merged"}
+    for name in changed:
+        assert "Part 2" not in v8.fragments[name], name
+
+
+def test_the_v8_airway_read_asks_only_for_other_and_has_no_part_2() -> None:
+    captured: list[str] = []
+
+    def reply(prompt: str, images: list[Any]) -> str:
+        captured.append(prompt)
+        return json.dumps(example_for(_schema_in(prompt)))
+
+    Read(_v8(), assess_node("assess_region:airway_mediastinum"), [reply])
+
+    assert "Part 2" not in captured[0]
+    assert "Give exactly one item" not in captured[0]

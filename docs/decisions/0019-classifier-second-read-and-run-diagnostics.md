@@ -165,3 +165,24 @@ before M3 (researcher decision).
 - **Open:** a position rule for ZOOM and PROBE.
 - **Diagnostics follow the parser:** a change to the runners' parsing changes the replayed
   reasons with it, by design.
+
+### 2026-11-23 — `not_seen` counts and the round counts (task 3d)
+- **The answers table** counts `not_seen` items per node and concept (field `assertion`, value
+  `not_seen`); they are never dropped items.
+- **`round_counts(run, vocabulary, copy_at=N)`** (`diagnostics/counts.py`) gives a template
+  round's judging counts from a graph run's logs (researcher decisions 2026-11-23, O2 and O3):
+  per study hash, the concepts the final evidence holds present or only indeterminate (OTHER
+  left out); per region-read node, its parsed reads and those with at least N findings sharing
+  one assertion (list copying); per region, the studies ending `not_assessed`; per concept, the
+  `not_seen` items; and guidance calls, discarded advice, advice ending with a suggested-action
+  line, and `invalid_choice` failures. It reads no data file, and its study hashes stay with
+  the caller.
+- **`scripts/pilot_counts.py`** joins them with the manifest and the MIMIC-CXR-JPG CheXpert label
+  file (positive or uncertain is the reference, decision O2), through the data module: every
+  manifest hash is checked against the key, and every run study must be in the manifest and the
+  label file. It prints counts and fixed names (concept, node and region IDs, the run ID), as a
+  table or `--json`; `--copy-at` defaults to 3 (decision O3) and must be at least 2. The labels
+  come from the whole report, not only the Findings section, as M0's strata do.
+- **Import directions are unchanged:** `diagnostics` still imports no `data`; the script joins.
+
+**Tests:** `tests/integration/test_diagnose_run.py`, `tests/integration/test_pilot_counts.py`.

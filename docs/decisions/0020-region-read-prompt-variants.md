@@ -312,3 +312,35 @@ flags advisory"), so the smoke script's wrapper and its `--ignore-quality-flags`
   - an unknown mode and the old option are refused.
 - `tests/integration/test_compare_smoke_labels.py`: the header for both modes and for older
   runs.
+
+### 2026-11-23 — The checklist option and V5 (researcher decision, task 3d)
+**Problem (P0, 50 MIMIC PILOT studies, MedGemma-4B, V3, quality flags advisory).** The lung reads
+returned the findings list with one assertion: in the left lung ATELECTASIS, EDEMA, LUNG_LESION
+and LUNG_OPACITY were each indeterminate 24 and present_definite 8 times. Findings-list concepts
+were called far more often than the references name them, while yes/no concepts were not. 23 of
+42 guidance calls were discarded for naming findings, and 13 controller choices were not
+admissible.
+
+**Decision.**
+- **Option `region_findings_checklist`** (off by default): the injected schema gains, per
+  covered region with a listed concept other than OTHER, one findings branch answering one of
+  those concepts `not_seen`, with region, concept and assertion only. The parser skips such
+  items (decision 0010, amendment 2026-11-23). A set with the option on hashes differently.
+- **V5** (`region_v5.yaml`, `templates-v0.1-region-v5`, `status: draft`) is V3 with the option and
+  a Part 1 that asks one item per listed concept, answered present_definite, present_probable,
+  indeterminate or not_seen; the assertion list adds not_seen ("findings list only"). V3's
+  description, seen-only line, "absent" first and yes/no concepts left out of the findings stay.
+- **V5 also rewords two text templates**, the first variant to do so (researcher decision O4,
+  so that one round tests both): `guidance_v1` names optional checks only by step ID, names no
+  finding, and suggests only a step the current step leads to directly; `controller_v1` does
+  not choose an action the advice suggests but the list does not hold. The advice post-check is
+  unchanged.
+- **`TEMPLATE_SET_NAMES`** adds V5, so `--template-sets V5` and `named_template_set("V5")` work.
+- **Judged on PILOT counts only** (`scripts/pilot_counts.py`, decision 0019 amendment
+  2026-11-23); evaluator scores are reported at the end of the round, never optimised.
+
+**Tests:** `tests/unit/models/test_fields.py` (the branch per region, none without the option,
+none for a region listing only OTHER), `tests/integration/test_region_variants.py` (V5 renders
+and parses every region read; only guidance and controller differ outside them; a reply
+answering every concept not_seen is valid and records nothing), `test_template_library.py` (V5's
+options, Part 1, guidance and controller wording, the B8 linter), `tests/unit/models/test_templates.py`.

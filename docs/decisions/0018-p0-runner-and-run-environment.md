@@ -158,3 +158,12 @@ call.
 call (decision 0010, amendment 2026-11-23). P0 ran with 29, which stays the chosen cap.
 
 **Tests:** `tests/integration/test_run_pilot.py`.
+
+### 2026-11-23 — `--offset` (task 3d)
+`--offset N` skips the first N studies of the manifest before `--limit`, so `--offset 50 --limit
+50` runs PILOT 51-100, the round's check run (researcher decision 2026-11-23). Both arms run the
+same studies. An offset at or past the manifest's size is refused, and so is `--offset` with
+`--determinism`, which reruns the earlier run's studies. The run manifest's `data` records
+`offset` when one is given, and nothing otherwise.
+
+**Tests:** `tests/integration/test_run_pilot.py`.

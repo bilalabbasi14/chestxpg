@@ -106,6 +106,10 @@ FRAGMENTS = {
     "proceed_action": "proceed=go on",
     "yes_no_part": "Q2 {region_id}: {yes_no_questions}",
     "yes_no_part_merged": "Q2M: {yes_no_questions}",
+    "findings_part": "P1 {region_id}: {finding_concepts}",
+    "findings_part_merged": "P1M: {finding_concepts}",
+    "findings_part_other_only": "P1 OTHER ONLY {region_id}",
+    "findings_part_other_only_merged": "P1M OTHER ONLY",
 }
 
 

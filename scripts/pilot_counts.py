@@ -9,7 +9,8 @@ final evidence holds it present (present_definite or present_probable), those th
 indeterminate, and the reference: the studies whose MIMIC-CXR-JPG CheXpert label for it is
 positive or uncertain (the label file M0 reads, in --jpg-dir or CHESTXPG_JPG_DIR). Then list
 copying per region read (at least --copy-at findings of one read with one assertion), the
-not-assessed regions, the findings items answered not_seen, and the guidance counts.
+not-assessed regions, the findings items answered not_seen, the reads that answer one concept
+both not_seen and with an assertion (conflicts), and the guidance counts.
 
 Every manifest row's study hash is checked against the key (CHESTXPG_HASH_KEY or the git-ignored
 file .chestxpg-hash-key) before the labels are read, and every study of the run must be in the
@@ -137,6 +138,7 @@ def _as_dict(
         },
         "not_assessed": counts.not_assessed,
         "not_seen": dict(sorted(counts.not_seen.items())),
+        "not_seen_conflicts": dict(sorted(counts.not_seen_conflicts.items())),
         "guidance": {
             "calls": counts.guidance.calls,
             "discarded": counts.guidance.discarded,
@@ -173,6 +175,9 @@ def _text(summary: dict[str, Any]) -> str:
     lines += [f"  {region:28} {n}" for region, n in summary["not_assessed"].items()]
     lines += ["", "not_seen items per concept:"]
     lines += [f"  {concept:28} {n}" for concept, n in summary["not_seen"].items()] or ["  (none)"]
+    lines += ["", "not_seen conflicts (reads answering a concept both not_seen and seen):"]
+    conflicts = summary["not_seen_conflicts"].items()
+    lines += [f"  {concept:28} {n}" for concept, n in conflicts] or ["  (none)"]
     g = summary["guidance"]
     lines += [
         "",

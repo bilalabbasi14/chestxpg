@@ -15,7 +15,12 @@ A template set's options change what a region read lists and the schema it injec
 offered, each concept its region asks as a yes/no question; `region_description` puts a
 required free-text "description" first in the schema; `region_findings_checklist` (researcher
 decision 2026-11-23) adds, per covered region, one findings branch that answers one of its
-listed concepts (OTHER excepted) `not_seen`, without side or zone. The request itself is
+listed concepts (OTHER excepted) `not_seen`, without side or zone; with
+`region_checklist_one_item` (task 3d iteration 2), `not_seen` is instead one more assertion of
+each listed concept's own branch, side and zone needed only for a concept seen, so the schema
+offers one item shape per concept. A template may render Part 1 as the field `findings_part`:
+the `findings_part` fragment, or `findings_part_other_only` where no covered region lists a
+concept other than OTHER (the pleura, with its yes/no concepts left out). The request itself is
 unchanged; the parsers never read the description, and drop `not_seen` items without a
 failure.
 
@@ -59,6 +64,11 @@ PROCEED_ACTION = "proceed_action"
 # Part 2 of a region read, left out when the read asks no yes/no question
 YES_NO_PART = "yes_no_part"
 YES_NO_PART_MERGED = "yes_no_part_merged"
+# Part 1 of a region read; the OTHER-only form where no covered region lists another concept
+FINDINGS_PART = "findings_part"
+FINDINGS_PART_MERGED = "findings_part_merged"
+FINDINGS_PART_OTHER_ONLY = "findings_part_other_only"
+FINDINGS_PART_OTHER_ONLY_MERGED = "findings_part_other_only_merged"
 
 T = TypeVar("T")
 ALIAS_PREFIX = "e"
@@ -252,6 +262,17 @@ class _VLMRequestFields:
         name = YES_NO_PART if len(covers) == 1 else YES_NO_PART_MERGED
         return self.templates.fragment(name, fields)
 
+    def findings_part(self, fields: Mapping[str, str]) -> str:
+        """Part 1, the findings block: the OTHER-only form when no covered region lists a
+        concept other than OTHER, so a checklist never asks for an item it has no line for."""
+        covers = self.covers("findings_part")
+        listed = any(c != OTHER_CONCEPT_ID for r in covers for c in self.findings_of(r))
+        if len(covers) == 1:
+            name = FINDINGS_PART if listed else FINDINGS_PART_OTHER_ONLY
+        else:
+            name = FINDINGS_PART_MERGED if listed else FINDINGS_PART_OTHER_ONLY_MERGED
+        return self.templates.fragment(name, fields)
+
     def quality_note(self) -> str:
         covers = self.covers("quality_note")
         flagged = [r for r in covers if r in self.request.quality_flags]
@@ -285,7 +306,9 @@ class _VLMRequestFields:
             return _json(schema)
         if options.region_findings_without_yes_no:
             schema = self.without_questions_in_findings(schema)
-        if options.region_findings_checklist:
+        if options.region_checklist_one_item:
+            schema = self.with_not_seen_in_branches(schema)
+        elif options.region_findings_checklist:
             schema = self.with_not_seen(schema)
         if options.region_description:
             schema = _described(schema)
@@ -318,6 +341,39 @@ class _VLMRequestFields:
         items = {**findings.get("items", {}), "anyOf": [*branches, *extra]}
         changed = {"type": "array", "items": items}
         return {**schema, "properties": {**schema["properties"], "findings": changed}}
+
+    def with_not_seen_in_branches(self, schema: dict[str, Any]) -> dict[str, Any]:
+        """Each listed concept's own findings branch (OTHER excepted) also takes `not_seen`,
+        and needs side and zone only for another assertion: one item shape per concept."""
+        covers = self.covers("output_schema")
+        listed = {(r, c) for r in covers for c in self.findings_of(r) if c != OTHER_CONCEPT_ID}
+        findings = schema["properties"]["findings"]
+        branches = findings.get("items", {}).get("anyOf")
+        if branches is None:
+            return schema
+        changed = []
+        for branch in branches:
+            p = branch["properties"]
+            if (p["region"]["const"], p["concept"].get("const")) not in listed:
+                changed.append(branch)
+                continue
+            assertions = [*p["assertion"]["enum"], NOT_SEEN]
+            seen_only = [k for k in branch["required"] if k in ("side", "zone")]
+            changed.append(
+                {
+                    **branch,
+                    "properties": {**p, "assertion": {"enum": assertions}},
+                    "required": [k for k in branch["required"] if k not in seen_only],
+                    "if": {"properties": {"assertion": {"const": NOT_SEEN}}},
+                    "then": {},
+                    "else": {"required": seen_only},
+                }
+            )
+        items = {**findings["items"], "anyOf": changed}
+        return {
+            **schema,
+            "properties": {**schema["properties"], "findings": {**findings, "items": items}},
+        }
 
     def without_questions_in_findings(self, schema: dict[str, Any]) -> dict[str, Any]:
         """The schema without the findings branches of a concept its region asks as a yes/no
@@ -365,6 +421,7 @@ class _VLMRequestFields:
                     "yes_no_questions", self.question_lines
                 ),
                 "yes_no_part": lambda: self.yes_no_part(fields),
+                "findings_part": lambda: self.findings_part(fields),
                 "other_max_tokens": lambda: str(v.other_max_tokens()),
                 "crop_side": self.crop_side,
                 "concept_id": lambda: self.concept("concept_id"),

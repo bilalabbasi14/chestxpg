@@ -24,6 +24,12 @@ it creates no entry, never `absent` (R1: absent comes only from yes/no answers),
 failure. Its (region, concept) is listed in `ItemResult.not_seen` when the concept is the
 region's own; one of an unknown concept is ignored. A yes/no answer has no such value.
 
+A findings item answered `absent` for a concept the region asks as a yes/no question (task 3d
+round 2: the model put Part 2's answer in the findings list) becomes that question's answer
+when the reply's yes/no list does not answer it, logged `attribute_coerced`. The question was
+asked in the same prompt, so the entry is still an explicit answer (R1). Where the yes/no
+list answers it, the item is dropped as before; `absent` for any other concept is dropped.
+
 Each drop also gives `ParseIssue`s: a reason from a closed set and the schema field it concerns
 (decision 0019), for run diagnostics. Neither ever holds a value from the reply.
 """
@@ -108,6 +114,7 @@ class ItemParser:
 
     def parse(self, parsed: dict[str, Any]) -> ItemResult:
         result = ItemResult()
+        self.answered = self._answered(parsed.get("yes_no", []))
         for item in parsed.get("findings", []):
             self._finding(item, result)
         for item in parsed.get("yes_no", []):
@@ -125,6 +132,8 @@ class ItemParser:
         if item.get("assertion") == NOT_SEEN:
             if concept is not None and concept != self.other_id:
                 result.not_seen.append((region, concept))
+            return
+        if self._moved_to_yes_no(item, region, text, result):
             return
         if concept is None or concept == self.other_id:
             self._other(item, region, text, result)
@@ -145,6 +154,38 @@ class ItemParser:
                     severity=SEVERITY_NA,
                 )
             )
+
+    def _answered(self, items: Any) -> set[tuple[str, str]]:
+        """The (region, concept) pairs the reply's yes/no list answers."""
+        answered = set()
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict) or item.get("region") not in self.sets:
+                continue
+            region = str(item["region"])
+            text = str(item.get("concept", ""))
+            concept = self._lookup(text, self.sets[region].yes_no_concepts)
+            if concept is not None:
+                answered.add((region, concept))
+        return answered
+
+    def _moved_to_yes_no(
+        self, item: dict[str, Any], region: str, text: str, result: ItemResult
+    ) -> bool:
+        """A findings item answering a yes/no question of the region `absent`, which the
+        yes/no list leaves unanswered: recorded as that question's answer."""
+        if item.get("assertion") != Assertion.ABSENT.value:
+            return False
+        concept = self._lookup(text, self.sets[region].yes_no_concepts)
+        if concept is None or (region, concept) in self.answered:
+            return False
+        self.answered.add((region, concept))
+        before = len(result.answers)
+        self._answer({"region": region, "concept": concept, "answer": item["assertion"]}, result)
+        if len(result.answers) > before:
+            result.coerced.append(
+                f"item: {concept} in {region}: findings answer absent -> yes/no answer"
+            )
+        return True
 
     def _other(self, item: dict[str, Any], region: str, text: str, result: ItemResult) -> None:
         other_text = str(item.get("other_text") or text).strip()

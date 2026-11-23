@@ -531,3 +531,22 @@ def test_seed_worst_case_is_29_calls_and_its_reserve_15() -> None:
     assert clean.ok, failures(clean)
     over = validate(with_cap(graph, 28), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
     assert failures(over) == [("B5", "worst-case path needs 29 calls; cap is 28")]
+
+
+# ---------------------------------------------------------------------------
+# no model call at VERIFY_EVIDENCE (researcher decision 2026-11-23)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.xfail(strict=True, reason="the verifier still counts one call")
+def test_seed_worst_case_is_28_calls_and_its_reserve_14() -> None:
+    """29 and 15 before, less the verifier's review."""
+    from chestxpg.validation._rules import FIXED_CALLS
+
+    assert FIXED_CALLS[NodeType.VERIFY_EVIDENCE] == 0
+    graph = seed()
+    assert graph.budget.reserved_for_guaranteed == reserve_at_start(graph, VOCAB) == 14
+    clean = validate(with_cap(graph, 28), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
+    assert clean.ok, failures(clean)
+    over = validate(with_cap(graph, 27), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
+    assert failures(over) == [("B5", "worst-case path needs 28 calls; cap is 27")]

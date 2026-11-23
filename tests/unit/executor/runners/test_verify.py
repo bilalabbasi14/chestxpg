@@ -470,3 +470,34 @@ def test_after_the_verifier_the_joined_sentence_is_written(vocab: Vocabulary, gr
     assert [(s.text, s.entry_ids) for s in plan_report(ran.state, vocab)] == [
         ("Possible right air leak.", ["s", "u"])
     ]
+
+
+# ---------------------------------------------------------------------------
+# VERIFY_EVIDENCE makes no model call (researcher decision 2026-11-23, spec v0.8 §20 #47)
+# ---------------------------------------------------------------------------
+
+NO_REVIEW = "the verifier still has its advisory LLM review"
+
+
+@pytest.mark.xfail(strict=True, reason=NO_REVIEW)
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_the_verifier_makes_no_model_call(vocab: Vocabulary, graph: Graph, variant: str) -> None:
+    present = entry("p", "LUNG_SPOT", A.PRESENT_DEFINITE, "lung_right", Side.RIGHT)
+    ran, llm = _verify(
+        vocab,
+        graph,
+        state_with(ASSESSED, [present]),
+        variant=variant,
+        flags=[{"entry_ids": ["p"], "reason": "a review would have flagged it"}],
+    )
+
+    assert ran.ctx.calls == [] and llm.calls(TextLLMRole.VERIFIER) == []
+    assert ran.state.evidence == [present]
+    assert all(c.type != "llm_flag" for c in ran.state.conflicts)
+
+
+@pytest.mark.xfail(strict=True, reason=NO_REVIEW)
+def test_the_review_s_reply_schema_is_gone() -> None:
+    import chestxpg.executor.runners._verify as verify
+
+    assert not hasattr(verify, "VERIFIER_SCHEMA")

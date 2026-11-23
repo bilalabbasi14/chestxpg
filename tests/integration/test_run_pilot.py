@@ -457,3 +457,9 @@ def test_the_image_refs_are_the_files_hashes(data: Data) -> None:
         data.image_ref(0)
         == hashlib.sha256((data.jpg / data.pilot[0].image_path).read_bytes()).hexdigest()
     )
+
+
+@pytest.mark.xfail(strict=True, reason="the verifier still counts one call")
+def test_a_cap_below_28_is_refused(data: Data, capsys: pytest.CaptureFixture[str]) -> None:
+    """VERIFY_EVIDENCE makes no model call (researcher decision 2026-11-23): worst case 28."""
+    assert "28" in _refused(data, capsys, data.args(cap="27"))

@@ -267,7 +267,8 @@ them (decision 0020: V1 begins the reply with a description, V2 asks for seen fi
 lists "absent" first and does not repeat a question's concept as a finding, V3 is both, V4 is
 V3 with a finding tied to the description and "possible" tied to present_probable or
 indeterminate, V5 is V3 with a per-concept checklist answered `not_seen` where a concept is not
-seen, and guidance and controller reworded). A result on public images says which variants to try on PILOT, not which is
+seen, and guidance and controller reworded, and V6 is V5 with one item shape per concept and
+an OTHER-only Part 1 where a region lists only OTHER). A result on public images says which variants to try on PILOT, not which is
 better. `--vlm <file>` swaps the configuration's `vlm` section for the file's (MedGemma-4B, say)
 and keeps its roles, so another VLM runs the same sets; give each VLM its own `--out`.
 `--quality-flags advisory` (the default, as in P0) logs and counts the quality check's region

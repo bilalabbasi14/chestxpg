@@ -344,3 +344,34 @@ none for a region listing only OTHER), `tests/integration/test_region_variants.p
 and parses every region read; only guidance and controller differ outside them; a reply
 answering every concept not_seen is valid and records nothing), `test_template_library.py` (V5's
 options, Part 1, guidance and controller wording, the B8 linter), `tests/unit/models/test_templates.py`.
+
+### Amendment 2026-11-23 (task 3d iteration 2): V6, one item per concept
+
+Iteration 1 on PILOT (V5, arm D, 50 studies) showed two format problems. First, V5's schema gave
+each listed concept two item shapes: one with an assertion, and one answered not_seen. The model
+often gave both. The parser drops the not_seen item, so the seen one stood; for example, the
+bones read gave 103 FRACTURE items in 49 reads. Second, the pleura, whose two concepts are both
+yes/no questions, had a checklist that listed only OTHER, and the model answered OTHER in 35 of
+50 reads.
+
+- **Option `region_checklist_one_item`** (off by default; a set that turns it on must also turn
+  on `region_findings_checklist`, or the set is refused). With it, not_seen is one more value of
+  each listed concept's own assertion, not a branch of its own, so the schema offers one item
+  shape per concept. A conditional (`if`/`else`) makes side and zone required only when the
+  answer is not not_seen. OTHER's branch never takes not_seen. The parser is unchanged: a
+  not_seen item is still dropped without a failure, whatever other keys it carries.
+- **Field `findings_part`:** a region read may render Part 1 from a fragment. It is
+  `findings_part` (or `findings_part_merged`), or `findings_part_other_only` (or
+  `findings_part_other_only_merged`) when no covered region lists a concept other than OTHER.
+  The other-only form asks for an item only for an abnormality that Part 2 does not ask about.
+  Sets without the field are unchanged.
+- **V6** (`region_v6.yaml`, `templates-v0.1-region-v6`, `status: draft`) is V5 with the option
+  and Part 1 rendered through `findings_part`. It says "exactly one item for each concept", and
+  the side line has one wording for full-image and crop reads ("n/a" only where it is listed).
+  Guidance and controller are as in V5. `TEMPLATE_SET_NAMES` adds V6.
+
+**Tests:** `tests/unit/models/test_fields.py` (one branch per concept with not_seen, side and
+zone needed only when seen; the option refused without the checklist; the other-only Part 1),
+`tests/integration/test_region_variants.py` (V6 renders and parses every region read; a reply
+with one not_seen item per concept is valid and records nothing; the pleura's Part 1 asks only
+for OTHER; V6 is V5 with the option), `tests/unit/models/test_templates.py`.

@@ -6,7 +6,9 @@ O2 and O3), from a graph run's logs, without evaluators:
 - per region-read node, its parsed reads and those where at least `copy_at` findings share one
   assertion ("list copying");
 - per region, the studies that end with it `not_assessed`;
-- per concept, the findings items answered `not_seen` (the checklist value);
+- per concept, the findings items answered `not_seen` (the checklist value), and the reads that
+  answer it both `not_seen` and with an assertion ("conflicts": the parser keeps the
+  assertion; task 3d iteration 2);
 - guidance: decisions with a guidance call, those whose advice was discarded, those whose
   advice ends with a suggested-action line, and the `invalid_choice` failures.
 
@@ -55,6 +57,7 @@ class RoundCounts:
     list_copying: dict[str, ReadCopying] = field(default_factory=dict)  # by node ID
     not_assessed: dict[str, int] = field(default_factory=dict)  # by region
     not_seen: dict[str, int] = field(default_factory=dict)  # by concept
+    not_seen_conflicts: dict[str, int] = field(default_factory=dict)  # reads, by concept
     guidance: GuidanceCounts = field(default_factory=GuidanceCounts)
 
 
@@ -82,6 +85,7 @@ def round_counts(run: RunLog, vocabulary: Vocabulary, *, copy_at: int) -> RoundC
     counts.not_assessed = dict(not_assessed)
 
     not_seen: Counter[str] = Counter()
+    conflicts: Counter[str] = Counter()
     for call in run.calls:
         if call.status is not Outcome.OK:
             continue
@@ -100,7 +104,10 @@ def round_counts(run: RunLog, vocabulary: Vocabulary, *, copy_at: int) -> RoundC
         if assertions and max(assertions.values()) >= copy_at:
             reads.copied += 1
         not_seen.update(concept for _, concept in replay.not_seen)
+        seen = {(a.region, a.concept) for a in replay.answers if not a.from_yes_no}
+        conflicts.update({concept for _, concept in set(replay.not_seen) & seen})
     counts.not_seen = dict(not_seen)
+    counts.not_seen_conflicts = dict(conflicts)
 
     for decision in run.decisions:
         if decision.guidance_input_hash is None:

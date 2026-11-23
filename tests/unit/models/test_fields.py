@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from chestxpg.backends.types import (
     ControllerContext,
@@ -294,6 +295,7 @@ def test_the_vlm_fields_are_these(vocab: Vocabulary, templates: TemplateSet) -> 
         "finding_concepts",
         "yes_no_questions",
         "yes_no_part",
+        "findings_part",
         "other_max_tokens",
         "crop_side",
         "concept_id",
@@ -627,3 +629,72 @@ def test_a_region_whose_list_is_only_other_gets_no_checklist_branch(
     fields = vlm_fields(region_request(vocab, ["pleura"]), vocab, checklist)
 
     assert "not_seen" not in fields["output_schema"]
+
+
+# ---------------------------------------------------------------------------
+# one item per concept (task 3d iteration 2): `not_seen` is one more assertion of the concept's
+# own branch, so the schema offers one item shape per concept
+# ---------------------------------------------------------------------------
+
+ONE_ITEM = {**BOTH, "region_findings_checklist": True, "region_checklist_one_item": True}
+
+
+def _one_item(tmp_path: Path) -> TemplateSet:
+    return load_template_set(template_set_file(tmp_path / "o.yaml", options=ONE_ITEM))
+
+
+def _branches(schema: dict[str, Any]) -> list[dict[str, Any]]:
+    branches: list[dict[str, Any]] = schema["properties"]["findings"]["items"]["anyOf"]
+    return branches
+
+
+def test_one_item_offers_not_seen_in_each_listed_concept_s_own_branch(
+    vocab: Vocabulary, tmp_path: Path
+) -> None:
+    fields = vlm_fields(
+        region_request(vocab, ["lung_right", "lung_left"]), vocab, _one_item(tmp_path)
+    )
+    branches = _branches(json.loads(fields["output_schema"]))
+
+    by_concept = {
+        (b["properties"]["region"]["const"], b["properties"]["concept"].get("const")): b
+        for b in branches
+    }
+    assert len(by_concept) == len(branches)  # one shape per (region, concept)
+    for region in ("lung_right", "lung_left"):
+        spot = by_concept[(region, "LUNG_SPOT")]
+        assert spot["properties"]["assertion"]["enum"][-1] == "not_seen"
+        # side and zone are needed for a concept seen, not for one answered not_seen
+        check = Draft202012Validator(spot)
+        bare = {"region": region, "concept": "LUNG_SPOT"}
+        assert check.is_valid({**bare, "assertion": "not_seen"})
+        assert not check.is_valid({**bare, "assertion": "present_definite"})
+        other = by_concept[(region, "OTHER")]
+        assert "not_seen" not in other["properties"]["assertion"]["enum"]
+
+
+def test_one_item_without_the_checklist_is_refused(tmp_path: Path) -> None:
+    path = template_set_file(
+        tmp_path / "x.yaml", options={**BOTH, "region_checklist_one_item": True}
+    )
+
+    with pytest.raises(TemplateError, match="region_findings_checklist"):
+        load_template_set(path)
+
+
+def test_the_findings_part_is_other_only_where_a_region_lists_only_other(
+    vocab: Vocabulary, tmp_path: Path
+) -> None:
+    """With the yes/no concepts left out the pleura has nothing to tick: Part 1 asks only for
+    OTHER, so the checklist wording never invites an OTHER item."""
+    templates = _one_item(tmp_path)
+
+    pleura = vlm_fields(region_request(vocab, ["pleura"]), vocab, templates)["findings_part"]
+    lung = vlm_fields(region_request(vocab, ["lung_right"]), vocab, templates)["findings_part"]
+    merged = vlm_fields(region_request(vocab, ["lung_right", "pleura"]), vocab, templates)[
+        "findings_part"
+    ]
+
+    assert pleura.startswith("P1 OTHER ONLY")
+    assert lung.startswith("P1 lung_right:") and "LUNG_SPOT" in lung
+    assert merged.startswith("P1M:")

@@ -86,6 +86,8 @@ class Setup:
                         _finding("lung_right", "EDEMA", "indeterminate", "right"),
                         _finding("lung_right", "LUNG_OPACITY", "indeterminate", "right"),
                         {"region": "lung_right", "concept": "LUNG_LESION", "assertion": "not_seen"},
+                        # one concept answered twice: indeterminate and not_seen (a conflict)
+                        {"region": "lung_right", "concept": "ATELECTASIS", "assertion": "not_seen"},
                     ],
                     "yes_no": _yes_no("lung_right"),
                 },
@@ -171,9 +173,27 @@ def test_not_seen_items_and_not_assessed_regions_are_counted(
 ) -> None:
     counts = _counts(setup, capsys)
 
-    assert counts["not_seen"] == {"LUNG_LESION": 1}
+    assert counts["not_seen"] == {"ATELECTASIS": 1, "LUNG_LESION": 1}
     assert set(counts["not_assessed"]) == set(VOCAB.region_ids())
     assert all(n == 0 for n in counts["not_assessed"].values())
+
+
+def test_a_concept_answered_both_not_seen_and_seen_in_one_read_is_a_conflict(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The parser keeps the seen answer and drops the not_seen item; the count shows how often
+    one read answers a concept both ways (task 3d iteration 2)."""
+    counts = _counts(setup, capsys)
+
+    assert counts["not_seen_conflicts"] == {"ATELECTASIS": 1}
+
+
+def test_the_text_output_lists_the_conflicts(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert setup.main() == 0
+
+    assert "not_seen conflicts" in capsys.readouterr().out
 
 
 def test_guidance_counts_are_given(setup: Setup, capsys: pytest.CaptureFixture[str]) -> None:

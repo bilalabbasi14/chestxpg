@@ -1,0 +1,212 @@
+# Region-read variant V6, DRAFT (task 3d, round 1, iteration 2; researcher decision 2026-11-23):
+# V5 with one item shape per concept and an OTHER-only Part 1 where a region lists only OTHER.
+#
+# Why (iteration 1, V5, 50 MIMIC PILOT studies, MedGemma-4B): V5's schema offered each listed
+# concept two item shapes (one with an assertion, one answered not_seen), and the model often
+# gave both; the parser drops the not_seen item, so the seen one stood (bones: 103 FRACTURE
+# items in 49 reads). The pleura, whose concepts are both yes/no questions, had a checklist
+# with nothing to tick and answered OTHER present_definite in 35 of 50 reads.
+#
+# - option region_checklist_one_item: not_seen is one more assertion of each listed concept's
+#   own branch; side and zone are needed only for a concept seen. "exactly one item".
+# - Part 1 is the field {findings_part}: the checklist, or, where no covered region lists a
+#   concept other than OTHER, an OTHER-only block that asks for no item unless one is seen.
+# - The side line is one wording for full-image and crop reads ("n/a" only where listed).
+# - Everything else as V5 (description first, "absent" first, seen-only line, guidance_v1 and
+#   controller_v1 as reworded in V5).
+#
+# The wording is chosen on PILOT counts only (spec v0.8 §9.4), never on evaluator scores.
+id: templates-v0.1-region-v6
+status: draft
+extends: templates_v0.1.yaml
+
+options:
+  region_description: true
+  region_findings_without_yes_no: true
+  region_findings_checklist: true
+  region_checklist_one_item: true
+
+fragments:
+  # V1's, before Part 1 of a region read
+  description_part: |-
+    Begin your reply with "description": one or two sentences, in plain words, on what
+    you see in this region of this image. Then give the findings and the answers below.
+  description_part_merged: |-
+    Begin your reply with "description": one or two sentences, in plain words, on what
+    you see in these regions of this image. Then give the findings and the answers below.
+
+  # Part 1, rendered by the field {findings_part}
+  findings_part: |-
+    Give exactly one item for each concept in this list except OTHER, with region
+    "{region_id}" and one assertion: present_definite, present_probable or indeterminate if
+    you see it in this region, or not_seen if you do not:
+    {finding_concepts}
+    For a concept you see, also give:
+    - side: one of the sides listed with its concept; use "n/a" only where it is listed,
+      if the side is not applicable or cannot be determined
+    - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
+    For a concept answered not_seen, give only its region, concept and assertion.
+  findings_part_merged: |-
+    Give exactly one item for each concept in each region's list except OTHER, with the ID
+    of that region from its heading and one assertion: present_definite, present_probable
+    or indeterminate if you see it in that region, or not_seen if you do not:
+    {finding_concepts}
+    For a concept you see, also give:
+    - side: one of the sides listed with its concept; use "n/a" only where it is listed,
+      if the side is not applicable or cannot be determined
+    - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
+    For a concept answered not_seen, give only its region, concept and assertion.
+  findings_part_other_only: |-
+    This region's concepts are asked as questions in Part 2. Give a findings item only for
+    an abnormality in this region that Part 2 does not ask about, as OTHER:
+    {finding_concepts}
+    If there is none, give an empty findings list.
+  findings_part_other_only_merged: |-
+    These regions' concepts are asked as questions in Part 2. Give a findings item only for
+    an abnormality in one of these regions that Part 2 does not ask about, as OTHER, with
+    the ID of that region from its heading:
+    {finding_concepts}
+    If there is none, give an empty findings list.
+
+  # V2's, with not_seen added for the checklist
+  assertions_checklist: |-
+    Use these assertion values:
+    - absent: not present (only where the question allows "absent").
+    - not_seen: not seen in this region (findings list only).
+    - present_definite: clearly visible in this image.
+    - present_probable: likely present, but not certain.
+    - indeterminate: cannot be confirmed or excluded from this image.
+  seen_only: "Report a finding only if you can see it in this image."
+  yes_no_part: |-
+    Part 2 — Questions. Answer each question for this region. These concepts are not
+    in the findings list: answer them here only.
+    {yes_no_questions}
+    For each, give region "{region_id}" and answer: absent, present_definite,
+    present_probable or indeterminate.
+  yes_no_part_merged: |-
+    Part 2 — Questions. Answer each question once for each region it is listed under.
+    These concepts are not in the findings lists: answer them here only.
+    {yes_no_questions}
+    For each, give the region ID from its heading and answer: absent, present_definite,
+    present_probable or indeterminate.
+
+templates:
+  # ASSESS_REGION, one region on the full image
+  "assess_region:*":
+    system: "{@role_reader}"
+    user: |-
+      Review this region of the radiograph: {region_display}.
+      It covers: {region_scope}.
+
+      {quality_note}
+
+      {@description_part}
+
+      Part 1 — Findings.
+      {@seen_only}
+      {findings_part}
+      {@other_rule}
+
+      {yes_no_part}
+
+      {@assertions_checklist}
+
+      Reply with JSON matching this schema:
+      {output_schema}
+
+  # ASSESS_REGION, merged regions
+  "assess_region:*+*":
+    system: "{@role_reader}"
+    user: |-
+      Review these regions of the radiograph: {region_displays}.
+      It covers: {region_scope}.
+
+      {quality_note}
+
+      {@description_part_merged}
+
+      Part 1 — Findings.
+      {@seen_only}
+      {findings_part}
+      If you see an abnormality in one of these regions that is not on its list, use
+      "OTHER" and describe it in at most {other_max_tokens} words in "other_text". Do not use
+      "OTHER" to say that something is normal or absent.
+
+      {yes_no_part}
+
+      {@assertions_checklist}
+
+      Reply with JSON matching this schema:
+      {output_schema}
+
+  # ASSESS_REGION on a hemithorax crop
+  "assess_region:*:crop_*":
+    system: "{@role_reader}"
+    user: |-
+      Review this region of the radiograph: {region_display}.
+      {@crop_note}
+      It covers: {region_scope}.
+
+      {quality_note}
+
+      {@description_part}
+
+      Part 1 — Findings.
+      {@seen_only}
+      {findings_part}
+      {@other_rule}
+
+      {yes_no_part}
+
+      {@assertions_checklist}
+
+      Reply with JSON matching this schema:
+      {output_schema}
+
+  # the guidance LLM at DECIDE: checks by step ID, no finding named
+  guidance_v1:
+    system: |-
+      You advise a step-by-step chest radiograph review procedure. You do not see
+      the image. You give procedural advice only: which check, if any, is worth
+      running next, and what to watch out for. Refer to optional checks only by
+      their step ID. Do not name findings, and do not say whether anything is or
+      may be present.
+    user: |-
+      Current step: {current_node}
+
+      Procedure map near this step (transitions grouped by distance):
+      {subgraph_text}
+
+      Review status so far:
+      {state_summary}
+
+      Last steps taken:
+      {recent_steps}
+
+      Write brief advice (at most three sentences) on what to do next, using the
+      procedure map. Name a check only by its step ID. Suggest only a step that the
+      current step leads to directly, or none. Then end with one line exactly in this
+      form:
+      Suggested action: <a step ID, or none>
+
+  # the controller at DECIDE: never an action outside the list
+  controller_v1:
+    system: |-
+      You choose the next step of a chest radiograph review procedure. You do not
+      see the image. Choose exactly one action from the list. Reply with JSON only.
+    user: |-
+      Review status so far:
+      {state_summary}
+
+      Advice for this step:
+      {advice}
+
+      Available actions:
+      {admissible_actions}
+
+      Model calls available for optional checks: {calls_available}
+
+      If the advice suggests an action that is not in the list, do not choose it.
+      Reply with JSON matching this schema, with one action ID from the list and a
+      one-sentence reason:
+      {output_schema}

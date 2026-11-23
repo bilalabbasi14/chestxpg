@@ -39,11 +39,12 @@ pytestmark = pytest.mark.integrity
 
 FOLDER = REPO_ROOT / "config" / "templates"
 SETS = {name: load_template_set(named_template_set(name, FOLDER)) for name in TEMPLATE_SET_NAMES}
-VARIANTS = ["V1", "V2", "V3", "V4", "V5"]
-DESCRIBED = ["V1", "V3", "V4", "V5"]
-SEEN_ONLY = ["V2", "V3", "V4", "V5"]
-# what a variant changes besides its region reads: V5 rewords guidance and controller (task 3d)
-ALSO_CHANGED = {"V5": {"guidance_v1", "controller_v1"}}
+VARIANTS = ["V1", "V2", "V3", "V4", "V5", "V6"]
+DESCRIBED = ["V1", "V3", "V4", "V5", "V6"]
+SEEN_ONLY = ["V2", "V3", "V4", "V5", "V6"]
+# what a variant changes besides its region reads: V5 rewords guidance and controller (task 3d),
+# and V6 keeps V5's
+ALSO_CHANGED = {"V5": {"guidance_v1", "controller_v1"}, "V6": {"guidance_v1", "controller_v1"}}
 SEEN_LINE = "Report a finding only if you can see it in this image."
 DESCRIPTION_LINE = 'Begin your reply with "description"'
 REGION_PREFIX = "assess_region:"
@@ -343,3 +344,77 @@ def test_a_v5_reply_answering_every_concept_not_seen_is_valid_and_records_none(
     assert invalid == []
     assert read.ran.failures == []
     assert all(e.assertion.value == "absent" for e in added)  # the yes/no answers only
+
+
+# ---------------------------------------------------------------------------
+# V6: V5 with one item per concept and an OTHER-only Part 1 where a region lists only OTHER
+# (task 3d iteration 2)
+# ---------------------------------------------------------------------------
+
+
+def _v6() -> TemplateSet:
+    return load_template_set(named_template_set("V6", FOLDER))
+
+
+@pytest.mark.parametrize("template_id", _base_assess_ids())
+def test_a_v6_reply_with_one_not_seen_item_per_concept_is_valid_and_records_none(
+    template_id: str,
+) -> None:
+    def not_seen_reply(prompt: str, images: list[Any]) -> str:
+        schema = _schema_in(prompt)
+        branches = schema["properties"]["findings"].get("items", {}).get("anyOf", [])
+        findings = [
+            {
+                "region": b["properties"]["region"]["const"],
+                "concept": b["properties"]["concept"]["const"],
+                "assertion": "not_seen",
+            }
+            for b in branches
+            if "not_seen" in b["properties"]["assertion"].get("enum", [])
+        ]
+        assert all("const" in b["properties"]["concept"] for b in branches)  # one shape each
+        answer = {**example_for(schema), "findings": findings}
+        invalid.extend(e.message for e in Draft202012Validator(schema).iter_errors(answer))
+        return json.dumps(answer)
+
+    invalid: list[str] = []
+    read = Read(_v6(), assess_node(template_id), [not_seen_reply])
+
+    earlier = {e.entry_id for e in _earlier_state().evidence}
+    added = [e for e in read.ran.state.evidence if e.entry_id not in earlier]
+    assert invalid == []
+    assert read.ran.failures == []
+    assert all(e.assertion.value == "absent" for e in added)
+
+
+def test_the_v6_pleura_read_asks_only_for_other_in_part_1() -> None:
+    """The pleura's concepts are both yes/no questions: no checklist line invites an item."""
+    captured: list[str] = []
+
+    def reply(prompt: str, images: list[Any]) -> str:
+        captured.append(prompt)
+        return json.dumps(example_for(_schema_in(prompt)))
+
+    Read(_v6(), assess_node("assess_region:pleura"), [reply])
+
+    part_1 = captured[0].split("Part 1 —")[1].split("Part 2 —")[0]
+    assert "Give one item for each concept" not in part_1
+    assert "OTHER" in part_1 and "not_seen" not in part_1
+
+
+def test_v6_is_v5_with_one_item_per_concept() -> None:
+    v5, v6 = SETS["V5"], _v6()
+
+    assert v6.status == "draft"
+    assert v6.options == v5.options.model_copy(update={"region_checklist_one_item": True})
+    for template_id in ALSO_CHANGED["V5"]:
+        assert v6.template(template_id).user == v5.template(template_id).user
+        assert v6.template(template_id).system == v5.template(template_id).system
+
+
+def test_v6_asks_exactly_one_item_per_concept() -> None:
+    v6 = _v6()
+    for key in ("assess_region:*", "assess_region:*+*", "assess_region:*:crop_*"):
+        assert "{findings_part}" in v6.template(key).user, key
+    for name in ("findings_part", "findings_part_merged"):
+        assert "exactly one item" in v6.fragments[name], name

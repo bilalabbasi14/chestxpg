@@ -64,7 +64,8 @@ OPTIONS = "options"
 # The region-read prompt variants, by name (decision 0020): V0 is the draft set, V1 begins the
 # reply with a description, V2 asks for seen findings only and lists "absent" first, V3 is both,
 # V4 is V3 with findings tied to the description and the heart read asked about its width,
-# and V5 is V3 with a per-concept checklist and reworded guidance and controller (task 3d).
+# V5 is V3 with a per-concept checklist and reworded guidance and controller (task 3d), and V6
+# is V5 with one item shape per concept and an OTHER-only Part 1 (task 3d iteration 2).
 TEMPLATE_SET_NAMES: dict[str, str] = {
     "V0": "templates_v0.1.yaml",
     "V1": "region_v1.yaml",
@@ -72,6 +73,7 @@ TEMPLATE_SET_NAMES: dict[str, str] = {
     "V3": "region_v3.yaml",
     "V4": "region_v4.yaml",
     "V5": "region_v5.yaml",
+    "V6": "region_v6.yaml",
 }
 _FRAGMENT_REF = re.compile(r"\{@([A-Za-z_][A-Za-z0-9_]*)\}")
 _BLANK_RUN = re.compile(r"\n{3,}")
@@ -87,6 +89,10 @@ class TemplateOptions(BaseModel):
     region_findings_without_yes_no: StrictBool = False
     # each listed finding concept may be answered `not_seen` (researcher decision 2026-11-23)
     region_findings_checklist: StrictBool = False
+    # `not_seen` is one more assertion of each listed concept's own findings branch, not a
+    # branch of its own, so the schema offers one item shape per concept (task 3d iteration 2);
+    # needs the checklist
+    region_checklist_one_item: StrictBool = False
 
 
 class Template(BaseModel):
@@ -280,10 +286,13 @@ def _options(data: dict[str, Any]) -> TemplateOptions:
     if not isinstance(value, dict):
         raise TemplateError(f"{OPTIONS}: not a mapping")
     try:
-        return TemplateOptions.model_validate(value)
+        options = TemplateOptions.model_validate(value)
     except ValidationError as error:
         names = sorted({str(e["loc"][0]) for e in error.errors() if e["loc"]})
         raise TemplateError(f"{OPTIONS}: {', '.join(names)} unknown or not true/false") from None
+    if options.region_checklist_one_item and not options.region_findings_checklist:
+        raise TemplateError(f"{OPTIONS}: region_checklist_one_item needs region_findings_checklist")
+    return options
 
 
 def _read(path: Path) -> tuple[bytes, dict[str, Any]]:

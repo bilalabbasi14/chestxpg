@@ -77,7 +77,7 @@ class Setup:
         self.rows = read_manifest(self.manifest)
         first = self.rows[0].study_hash
         # the first study: three lung findings with one assertion (list copying), one not_seen
-        # item, and a heart finding; the second study reads normally
+        # item, and a device finding; the second study reads normally
         reads = {
             first: {
                 "lung_right": {
@@ -91,11 +91,11 @@ class Setup:
                     ],
                     "yes_no": _yes_no("lung_right"),
                 },
-                "heart": {
+                "devices": {
                     "findings": [
-                        _finding("heart", "ENLARGED_CARDIOMEDIASTINUM", "present_definite")
+                        _finding("devices", "SUPPORT_DEVICE", "present_definite", "right")
                     ],
-                    "yes_no": _yes_no("heart"),
+                    "yes_no": _yes_no("devices"),
                 },
             }
         }
@@ -152,7 +152,7 @@ def test_per_concept_counts_sit_next_to_the_reference_labels(
 
     assert counts["studies"] == 2
     concepts = counts["concepts"]
-    assert concepts["ENLARGED_CARDIOMEDIASTINUM"]["present"] == 1
+    assert concepts["SUPPORT_DEVICE"]["present"] == 1
     assert concepts["ATELECTASIS"]["indeterminate"] == 1
     assert concepts["ATELECTASIS"]["present"] == 0
     assert {c: v["reference"] for c, v in concepts.items()} == _references(setup)

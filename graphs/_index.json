@@ -3,10 +3,10 @@
     {
       "graph_id": "seed-v0-draft",
       "parent_id": null,
-      "sha256": "09868c34bcf25670b1ed998f792c1b4f901f30b0c735376189a34099f5736977",
+      "sha256": "8cf542aab9535f6e135d20cb15501876b5483dffdf89016a74760f87c8b37ff2",
       "status": "draft",
       "vocabulary_sha256": null,
-      "vocabulary_version": "0.2.0-draft"
+      "vocabulary_version": "0.3.0-draft"
     }
   ],
   "registry_format": 1

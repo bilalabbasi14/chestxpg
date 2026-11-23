@@ -129,15 +129,16 @@ def region_example(covers: list[str], crop: str | None) -> dict[str, Any]:
     for region in covers:
         question_set = VOCAB.question_set(region)
         first = question_set.finding_concepts[0]
-        findings.append(
-            {
-                "region": region,
-                "concept": first,
-                "assertion": "present_probable",
-                "side": VOCAB.allowed_sides(region, first, crop_side=side)[0],
-                "zone": VOCAB.allowed_zones(first)[0],
-            }
-        )
+        if first != "OTHER":  # a region may list only OTHER (the airway, vocabulary v0.3)
+            findings.append(
+                {
+                    "region": region,
+                    "concept": first,
+                    "assertion": "present_probable",
+                    "side": VOCAB.allowed_sides(region, first, crop_side=side)[0],
+                    "zone": VOCAB.allowed_zones(first)[0],
+                }
+            )
         other_side = VOCAB.allowed_sides(region, "OTHER", crop_side=side)[0]
         findings.append(
             {
@@ -575,17 +576,18 @@ def test_the_values_the_smoke_test_dropped_are_no_longer_offered(
 ) -> None:
     """The smoke test of 2026-11-12 dropped pleural effusions given a zone ("upper",
     "lower") and enlarged cardiomediastinal silhouettes given the side "midline": the
-    combined listings offered both."""
+    combined listings offered both. (From vocabulary v0.3 only the heart read asks the
+    silhouette.)"""
     pleura = reads["assess_region:pleura"].calls["assess_region:pleura"]["prompt"]
-    airway_id = "assess_region:airway_mediastinum"
-    airway = reads[airway_id].calls[airway_id]["prompt"]
+    heart_id = "assess_region:heart"
+    heart = reads[heart_id].calls[heart_id]["prompt"]
     effusion = VOCAB.concept("PLEURAL_EFFUSION").display
     silhouette = VOCAB.concept("ENLARGED_CARDIOMEDIASTINUM").display
 
     assert (
         f'PLEURAL_EFFUSION: {effusion} (side: "right", "left", "bilateral", "n/a"; zone: "n/a")'
     ) in pleura
-    assert f'ENLARGED_CARDIOMEDIASTINUM: {silhouette} (side: "n/a"; zone: "n/a")' in airway
+    assert f'ENLARGED_CARDIOMEDIASTINUM: {silhouette} (side: "n/a"; zone: "n/a")' in heart
 
 
 def test_every_concept_s_zones_include_n_a_as_the_zone_wording_says() -> None:
@@ -841,9 +843,8 @@ def test_no_rendered_prompt_holds_a_64_hex_string(reads: dict[str, Read], study:
 
 NO_QUESTIONS = [
     "assess_region:airway_mediastinum",
-    "assess_region:bones_soft_tissue",
     "assess_region:devices",
-]
+]  # the bones read asks FRACTURE as a question from vocabulary v0.3
 
 
 @pytest.mark.parametrize("template_id", NO_QUESTIONS)

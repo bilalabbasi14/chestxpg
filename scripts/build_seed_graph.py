@@ -22,7 +22,7 @@ from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry, Registr
 from chestxpg.vocab import load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-VOCAB_PATH = REPO_ROOT / "docs" / "spec" / "vocab_v0.2.yaml"
+VOCAB_PATH = REPO_ROOT / "docs" / "spec" / "vocab_v0.3.yaml"
 REGISTRY_DIR = REPO_ROOT / DEFAULT_REGISTRY_DIR
 GRAPH_ID = "seed-v0-draft"
 

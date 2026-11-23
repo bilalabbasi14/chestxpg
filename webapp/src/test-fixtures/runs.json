@@ -8,11 +8,11 @@
         "backend_kind": "scripted",
         "demo_max_calls": 28,
         "demo_reserved_for_guaranteed": 14,
-        "registered_graph_sha256": "09868c34bcf25670b1ed998f792c1b4f901f30b0c735376189a34099f5736977"
+        "registered_graph_sha256": "8cf542aab9535f6e135d20cb15501876b5483dffdf89016a74760f87c8b37ff2"
       },
       "ended_at": "2026-10-20T00:03:31Z",
       "graph_id": "seed-v0-draft",
-      "graph_sha256": "fb4540dced26bea4c35784017f1d152807e600bfaa215a3b8509851d243a5ac6",
+      "graph_sha256": "998a238ce34da2fbe510a1ce0e72cc3732635a9adb7778fe5abf5cfd375dcb6c",
       "log_schema": 2,
       "node_types": {
         "assess_airway_mediastinum": "ASSESS_REGION",
@@ -59,7 +59,7 @@
       "run_id": "demo-20261020T000000Z",
       "split": "DEV",
       "started_at": "2026-10-20T00:00:01Z",
-      "vocabulary_sha256": "70fc00639dcd106c7106ed4316e5e8cfc32f6054f7dc7b111bf8acc312f41eb2"
+      "vocabulary_sha256": "c523cdb97d405ebf45be426c9d2e23392125b3f83ac4b943064e1b9c4ccb92c5"
     },
     "problems": [],
     "run": "demo-20261020T000000Z",
@@ -501,7 +501,7 @@
             }
           },
           "other_rate": {
-            "denominator": 38,
+            "denominator": 47,
             "numerator": 0,
             "value": 0.0
           },
@@ -618,18 +618,18 @@
             "value": 1.0
           },
           "report_sentences": {
-            "max": 4.0,
-            "mean": 4.0,
-            "median": 4.0,
+            "max": 6.0,
+            "mean": 5.8,
+            "median": 6.0,
             "n": 5,
-            "total": 20.0
+            "total": 29.0
           },
           "report_words": {
-            "max": 10.0,
-            "mean": 9.4,
-            "median": 9.0,
+            "max": 16.0,
+            "mean": 14.6,
+            "median": 15.0,
             "n": 5,
-            "total": 47.0
+            "total": 73.0
           },
           "side_inconsistency": {
             "denominator": 5,
@@ -649,8 +649,8 @@
           },
           "studies_with_unanswered": {
             "denominator": 5,
-            "numerator": 0,
-            "value": 0.0
+            "numerator": 1,
+            "value": 0.2
           },
           "study_normal": {
             "false": 4,
@@ -673,19 +673,19 @@
             "total": 245.0
           },
           "traceability_structural": {
-            "denominator": 20,
-            "numerator": 20,
+            "denominator": 29,
+            "numerator": 29,
             "value": 1.0
           },
           "traceability_verified": {
-            "denominator": 20,
-            "numerator": 20,
+            "denominator": 29,
+            "numerator": 29,
             "value": 1.0
           },
           "unanswered_pertinent_negatives": {
-            "denominator": 35,
-            "numerator": 0,
-            "value": 0.0
+            "denominator": 45,
+            "numerator": 1,
+            "value": 0.022222222222222223
           },
           "wall_clock_s_per_study": {
             "max": 2.0,
@@ -708,8 +708,8 @@
     "app_version": "0.3.0",
     "code_version": "fixtures",
     "disclaimer": "Research use only — not a diagnostic device. This tool displays artefacts of a research pipeline; it is not for diagnosis or any clinical decision.",
-    "vocabulary_sha256": "70fc00639dcd106c7106ed4316e5e8cfc32f6054f7dc7b111bf8acc312f41eb2",
-    "vocabulary_version": "0.2.0-draft"
+    "vocabulary_sha256": "c523cdb97d405ebf45be426c9d2e23392125b3f83ac4b943064e1b9c4ccb92c5",
+    "vocabulary_version": "0.3.0-draft"
   },
   "run": "demo-20261020T000000Z",
   "studies": {
@@ -724,7 +724,7 @@
         "path_steps": 21,
         "regions_assessed": 7,
         "regions_not_assessed": 0,
-        "report_sentences": 4,
+        "report_sentences": 6,
         "study_hash": "4e65c05bbba2eb5bd9b207eb18abeeb4777d21afdd71ec18b378479b2b3ac30b",
         "study_normal": "true"
       },
@@ -737,7 +737,7 @@
         "path_steps": 22,
         "regions_assessed": 7,
         "regions_not_assessed": 0,
-        "report_sentences": 4,
+        "report_sentences": 6,
         "study_hash": "548cbbaf69a7d9b4e25426437f63b9e979feb1836abbcafad231e2a132eaac3b",
         "study_normal": "false"
       },
@@ -750,7 +750,7 @@
         "path_steps": 23,
         "regions_assessed": 7,
         "regions_not_assessed": 0,
-        "report_sentences": 4,
+        "report_sentences": 6,
         "study_hash": "39efc27b6f27ec8ad887bb9cede1591c0b1527a5870ff31b8a297d27e8955264",
         "study_normal": "false"
       },
@@ -763,7 +763,7 @@
         "path_steps": 22,
         "regions_assessed": 7,
         "regions_not_assessed": 0,
-        "report_sentences": 4,
+        "report_sentences": 6,
         "study_hash": "ed215cbeea3abdbafafcca95c9375665f478364f4f17c07d9eaf6ae86255f4b6",
         "study_normal": "false"
       },
@@ -776,7 +776,7 @@
         "path_steps": 22,
         "regions_assessed": 7,
         "regions_not_assessed": 0,
-        "report_sentences": 4,
+        "report_sentences": 5,
         "study_hash": "9cb3bbff9e3f0cbce41df1a5132c9c8bb381f2e8b0011b1f4f23ae0f5044f5ed",
         "study_normal": "false"
       }

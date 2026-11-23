@@ -36,7 +36,7 @@ from chestxpg.tracing import RunLogError, load_run
 from chestxpg.vocab import Vocabulary, VocabularyError, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.2.yaml"
+DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.3.yaml"
 JPG_DIR_VARIABLE = "CHESTXPG_JPG_DIR"
 # researcher decision 2026-11-23 (O3): a read copies its list when three findings share one
 # assertion; a positive or uncertain CheXpert label names the finding (O2)

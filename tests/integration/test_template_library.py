@@ -989,3 +989,19 @@ def test_v5_guidance_names_checks_by_step_id_and_the_controller_ignores_other_ac
 
 def test_v5_wording_passes_the_b8_linter() -> None:
     test_the_wording_passes_the_b8_linter(_v5())
+
+
+@pytest.mark.integrity
+def test_the_set_frozen_at_m3_has_its_pinned_hash() -> None:
+    """Decision 0020 amendment 2026-11-25: config/templates/frozen.yaml pins V8 on templates-v0.1
+    with the hash the M3 acceptance run recorded; the set's files must keep their bytes."""
+    import yaml
+
+    from chestxpg.models import load_template_set
+
+    folder = REPO_ROOT / "config" / "templates"
+    pin = yaml.safe_load((folder / "frozen.yaml").read_text(encoding="utf-8"))
+    loaded = load_template_set(folder / pin["set"])
+    assert pin["frozen_at"] == "M3"
+    assert loaded.id == pin["id"]
+    assert loaded.sha256 == pin["sha256"]

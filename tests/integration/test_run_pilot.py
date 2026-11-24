@@ -36,7 +36,7 @@ pytestmark = pytest.mark.integrity
 
 VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
 KEY = "synthetic-runner-key-not-a-real-one"
-SEED = GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR).get("seed-v0-draft")
+SEED = GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR).get("seed-v1")
 CARDIOMEGALY = {
     "findings": [
         {
@@ -112,7 +112,7 @@ class Data:
     def image_ref(self, n: int) -> str:
         return file_sha256(self.jpg / self.pilot[n].image_path)
 
-    def args(self, *extra: str, cap: str = "30", data: bool = True) -> list[str]:
+    def args(self, *extra: str, cap: str = "29", data: bool = True) -> list[str]:
         paths = ["--manifest-dir", str(self.manifests), "--jpg-dir", str(self.jpg)] if data else []
         return [
             *paths,
@@ -125,11 +125,13 @@ class Data:
             *extra,
         ]
 
-    def main(self, args: list[str]) -> int:
+    def main(self, args: list[str], *, pin: Path | None = None) -> int:
         script = _script()
         script.REPO_ROOT = self.tmp / "repo"
         script.BACKEND_FACTORY = self.factory
         script.CLOCK = self.clock
+        if pin is not None:
+            script.FROZEN_PIN = pin
         code: int = script.main(args)
         return code
 
@@ -165,13 +167,13 @@ def test_both_arms_run_on_the_first_n_pilot_studies(data: Data) -> None:
 
 
 def test_the_manifest_records_the_cap_the_data_and_the_code(data: Data) -> None:
-    data.main(data.args("--arms", "D", cap="31"))
+    data.main(data.args("--arms", "D"))
 
     (graph_dir,) = data.runs("pilot-D-")
     manifest = load_run(graph_dir).manifest
-    capped = SEED.model_copy(update={"budget": SEED.budget.model_copy(update={"max_calls": 31})})
-    assert manifest.graph_sha256 == graph_sha256(capped)
-    assert manifest.config["max_calls"] == 31
+    assert manifest.graph_id == "seed-v1"
+    assert manifest.graph_sha256 == graph_sha256(SEED)
+    assert manifest.config["max_calls"] == SEED.budget.max_calls == 29
     assert manifest.config["data"] == {
         "manifest": "manifest_pilot.csv",
         "manifest_sha256": file_sha256(data.manifests / "manifest_pilot.csv"),
@@ -265,12 +267,13 @@ def _refused(data: Data, capsys: pytest.CaptureFixture[str], args: list[str]) ->
     return err
 
 
-def test_the_cap_is_required(data: Data) -> None:
-    args = data.args()
+def test_without_max_calls_the_frozen_seed_s_cap_is_used(data: Data) -> None:
+    args = data.args("--arms", "D")
     del args[args.index("--max-calls") : args.index("--max-calls") + 2]
 
-    with pytest.raises(SystemExit):
-        data.main(args)
+    assert data.main(args) == 0
+    (graph_dir,) = data.runs("pilot-D-")
+    assert load_run(graph_dir).manifest.config["max_calls"] == 29
 
 
 def test_a_log_directory_inside_the_repository_is_refused(
@@ -288,7 +291,7 @@ def test_confirm_and_test_are_refused(
 ) -> None:
     """Spec v0.7 §6 step 1: never a non-frozen graph on CONFIRM or TEST; the seed and the
     template set are drafts."""
-    assert "frozen" in _refused(data, capsys, data.args("--split", split))
+    assert "pre-registration" in _refused(data, capsys, data.args("--split", split))
 
 
 def test_without_data_paths_it_names_the_variables(
@@ -404,7 +407,12 @@ def test_a_rerun_with_another_setup_is_refused(
     earlier = _earlier(data)
     capsys.readouterr()
 
-    assert data.main(data.args("--determinism", str(earlier), cap="31")) == 2
+    # an earlier run that recorded another cap (seed-v1's is fixed, so it is edited in)
+    manifest = earlier / "manifest.json"
+    recorded = json.loads(manifest.read_text(encoding="utf-8"))
+    recorded["config"]["max_calls"] = 31
+    manifest.write_text(json.dumps(recorded), encoding="utf-8")
+    assert data.main(data.args("--determinism", str(earlier))) == 2
     assert "setup" in capsys.readouterr().err
     assert data.runs("pilot-D-determinism-") == []
 
@@ -453,11 +461,12 @@ def test_the_image_refs_are_the_files_hashes(data: Data) -> None:
     )
 
 
-def test_a_cap_below_the_seed_s_worst_case_is_refused(
-    data: Data, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("cap", ["27", "31"])
+def test_a_cap_other_than_the_frozen_seed_s_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str], cap: str
 ) -> None:
-    """VERIFY_EVIDENCE makes no model call (researcher decision 2026-11-23): worst case 28."""
-    assert "28" in _refused(data, capsys, data.args(cap="27"))
+    """seed-v1 is frozen with the cap 29 (spec §20 #42; decision 0012 amendment 2026-11-24)."""
+    assert "the cap 29" in _refused(data, capsys, data.args(cap=cap))
 
 
 # ---------------------------------------------------------------------------
@@ -528,3 +537,41 @@ def test_a_rerun_of_a_run_that_recorded_no_placeholder_words_is_refused(
 
     assert data.main(data.args("--determinism", str(earlier))) == 2
     assert "other_placeholders" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# the template set frozen at M3 (decision 0020 amendment 2026-11-25)
+# ---------------------------------------------------------------------------
+
+FROZEN_PIN = REPO_ROOT / "config" / "templates" / "frozen.yaml"
+
+
+def test_the_frozen_set_is_the_default_and_recorded(data: Data) -> None:
+    assert data.main(data.args("--arms", "D")) == 0
+    (graph_dir,) = data.runs("pilot-D-")
+    config = load_run(graph_dir).manifest.config
+    assert config["templates_frozen"] is True
+
+
+def test_another_set_runs_but_is_recorded_as_not_frozen(data: Data) -> None:
+    other = REPO_ROOT / "config" / "templates" / "region_v7.yaml"
+    assert data.main(data.args("--arms", "D", "--templates", str(other))) == 0
+    (graph_dir,) = data.runs("pilot-D-")
+    assert load_run(graph_dir).manifest.config["templates_frozen"] is False
+
+
+def test_a_changed_frozen_set_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    pin = yaml.safe_load(FROZEN_PIN.read_text(encoding="utf-8"))
+    templates = tmp_path / "templates"
+    templates.mkdir()
+    source = FROZEN_PIN.parent
+    for name in (pin["set"], "templates_v0.1.yaml"):
+        (templates / name).write_bytes((source / name).read_bytes())
+    with (templates / pin["set"]).open("a", encoding="utf-8") as handle:
+        handle.write("\n# edited after the freeze\n")
+    moved = templates / "frozen.yaml"
+    moved.write_text(yaml.safe_dump(pin), encoding="utf-8")
+    assert data.main(data.args("--arms", "D"), pin=moved) == 2
+    assert "hash is not the pin" in capsys.readouterr().err

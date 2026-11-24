@@ -13,8 +13,8 @@ class ClassifierLabel:
     """One classifier label's concept and fixed threshold (§9.2 "fixed per-label
     thresholds")."""
 
-    # DRAFT(spec§20#39): the label -> concept table and thresholds are open; tests use a
-    # fixture table.
+    # The real table is config/classifier_table.yaml (spec v0.8 §20 #39, thresholds chosen on
+    # PILOT 2026-11-24); tests use a fixture table.
 
     concept: str
     threshold: float

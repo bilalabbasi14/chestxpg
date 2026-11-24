@@ -1,0 +1,218 @@
+# Region-read variant V9, DRAFT (task 3d, round 2; researcher decision 2026-11-24): V8 with an
+# OTHER-only Part 1 that asks for the decision first and names the empty list.
+#
+# Why: on PILOT 101-150 the V8 airway read (no question, OTHER only) gave an OTHER item in 50 of
+# 50 reads even with the one-OTHER limit. The wording stays neutral (G1): it states what is and is
+# not an item, with no statement of how often either answer is right.
+#
+# - findings_part_other_only(_merged): decide first; a structure that looks as expected is not an
+#   abnormality; none -> "findings": []; one -> one OTHER item whose text names the abnormality.
+# - Everything else as V8.
+#
+# The wording is chosen on PILOT counts only (spec v0.8 §9.4), never on evaluator scores.
+id: templates-v0.1-region-v9
+status: draft
+extends: templates_v0.1.yaml
+
+options:
+  region_description: true
+  region_findings_without_yes_no: true
+  region_findings_checklist: true
+  region_checklist_one_item: true
+  region_other_at_most_once: true
+
+fragments:
+  # V1's, before Part 1 of a region read
+  description_part: |-
+    Begin your reply with "description": one or two sentences, in plain words, on what
+    you see in this region of this image. Then give the findings and the answers below.
+  description_part_merged: |-
+    Begin your reply with "description": one or two sentences, in plain words, on what
+    you see in these regions of this image. Then give the findings and the answers below.
+
+  # the OTHER rule of a single-region read: at most once, never for an expected structure
+  other_rule: |-
+    Use "OTHER" at most once in this region, only for an abnormality you see that is not on
+    the list, and describe it in at most {other_max_tokens} words in "other_text". Do not
+    give an item for a structure that looks as expected, and do not use "OTHER" to say that
+    something is normal or absent.
+
+  # Part 1, rendered by the field {findings_part}
+  findings_part: |-
+    Give exactly one item for each concept in this list except OTHER, with region
+    "{region_id}" and one assertion: present_definite, present_probable or indeterminate if
+    you see it in this region, or not_seen if you do not:
+    {finding_concepts}
+    For a concept you see, also give:
+    - side: one of the sides listed with its concept; use "n/a" only where it is listed,
+      if the side is not applicable or cannot be determined
+    - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
+    For a concept answered not_seen, give only its region, concept and assertion.
+  findings_part_merged: |-
+    Give exactly one item for each concept in each region's list except OTHER, with the ID
+    of that region from its heading and one assertion: present_definite, present_probable
+    or indeterminate if you see it in that region, or not_seen if you do not:
+    {finding_concepts}
+    For a concept you see, also give:
+    - side: one of the sides listed with its concept; use "n/a" only where it is listed,
+      if the side is not applicable or cannot be determined
+    - zone: one of the zones listed with its concept where it applies, otherwise "n/a"
+    For a concept answered not_seen, give only its region, concept and assertion.
+  findings_part_other_only: |-
+    First decide whether you see an abnormality in this region that no question asks
+    about. A structure that looks as expected is not an abnormality. If you see none,
+    give "findings": []. If you see one, give one item for it as OTHER, with
+    "other_text" naming the abnormality, not only the structure:
+    {finding_concepts}
+  findings_part_other_only_merged: |-
+    First decide, for each of these regions, whether you see an abnormality in it that
+    no question asks about. A structure that looks as expected is not an abnormality.
+    For a region where you see none, give no item. For a region where you see one, give
+    one item for it as OTHER, with the ID of that region from its heading and
+    "other_text" naming the abnormality, not only the structure:
+    {finding_concepts}
+    If you see none in any of these regions, give "findings": [].
+
+  # V2's, with not_seen added for the checklist
+  assertions_checklist: |-
+    Use these assertion values:
+    - absent: not present (only where the question allows "absent").
+    - not_seen: not seen in this region (findings list only).
+    - present_definite: clearly visible in this image.
+    - present_probable: likely present, but not certain.
+    - indeterminate: cannot be confirmed or excluded from this image.
+  seen_only: "Report a finding only if you can see it in this image."
+  yes_no_part: |-
+    Part 2 — Questions. Answer each question for this region. These concepts are not
+    in the findings list: answer them here only.
+    {yes_no_questions}
+    For each, give region "{region_id}" and answer: absent, present_definite,
+    present_probable or indeterminate.
+  yes_no_part_merged: |-
+    Part 2 — Questions. Answer each question once for each region it is listed under.
+    These concepts are not in the findings lists: answer them here only.
+    {yes_no_questions}
+    For each, give the region ID from its heading and answer: absent, present_definite,
+    present_probable or indeterminate.
+
+templates:
+  # ASSESS_REGION, one region on the full image
+  "assess_region:*":
+    system: "{@role_reader}"
+    user: |-
+      Review this region of the radiograph: {region_display}.
+      It covers: {region_scope}.
+
+      {quality_note}
+
+      {@description_part}
+
+      Part 1 — Findings.
+      {@seen_only}
+      {findings_part}
+      {@other_rule}
+
+      {yes_no_part}
+
+      {@assertions_checklist}
+
+      Reply with JSON matching this schema:
+      {output_schema}
+
+  # ASSESS_REGION, merged regions
+  "assess_region:*+*":
+    system: "{@role_reader}"
+    user: |-
+      Review these regions of the radiograph: {region_displays}.
+      It covers: {region_scope}.
+
+      {quality_note}
+
+      {@description_part_merged}
+
+      Part 1 — Findings.
+      {@seen_only}
+      {findings_part}
+      Use "OTHER" at most once in each region, only for an abnormality you see in it that is
+      not on its list, and describe it in at most {other_max_tokens} words in "other_text". Do
+      not give an item for a structure that looks as expected, and do not use "OTHER" to say
+      that something is normal or absent.
+
+      {yes_no_part}
+
+      {@assertions_checklist}
+
+      Reply with JSON matching this schema:
+      {output_schema}
+
+  # ASSESS_REGION on a hemithorax crop
+  "assess_region:*:crop_*":
+    system: "{@role_reader}"
+    user: |-
+      Review this region of the radiograph: {region_display}.
+      {@crop_note}
+      It covers: {region_scope}.
+
+      {quality_note}
+
+      {@description_part}
+
+      Part 1 — Findings.
+      {@seen_only}
+      {findings_part}
+      {@other_rule}
+
+      {yes_no_part}
+
+      {@assertions_checklist}
+
+      Reply with JSON matching this schema:
+      {output_schema}
+
+  # the guidance LLM at DECIDE: checks by step ID, no finding named
+  guidance_v1:
+    system: |-
+      You advise a step-by-step chest radiograph review procedure. You do not see
+      the image. You give procedural advice only: which check, if any, is worth
+      running next, and what to watch out for. Refer to optional checks only by
+      their step ID. Do not name findings, and do not say whether anything is or
+      may be present.
+    user: |-
+      Current step: {current_node}
+
+      Procedure map near this step (transitions grouped by distance):
+      {subgraph_text}
+
+      Review status so far:
+      {state_summary}
+
+      Last steps taken:
+      {recent_steps}
+
+      Write brief advice (at most three sentences) on what to do next, using the
+      procedure map. Name a check only by its step ID. Suggest only a step that the
+      current step leads to directly, or none. Then end with one line exactly in this
+      form:
+      Suggested action: <a step ID, or none>
+
+  # the controller at DECIDE: never an action outside the list
+  controller_v1:
+    system: |-
+      You choose the next step of a chest radiograph review procedure. You do not
+      see the image. Choose exactly one action from the list. Reply with JSON only.
+    user: |-
+      Review status so far:
+      {state_summary}
+
+      Advice for this step:
+      {advice}
+
+      Available actions:
+      {admissible_actions}
+
+      Model calls available for optional checks: {calls_available}
+
+      If the advice suggests an action that is not in the list, do not choose it.
+      Reply with JSON matching this schema, with one action ID from the list and a
+      one-sentence reason:
+      {output_schema}

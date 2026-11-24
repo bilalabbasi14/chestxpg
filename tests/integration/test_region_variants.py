@@ -39,9 +39,9 @@ pytestmark = pytest.mark.integrity
 
 FOLDER = REPO_ROOT / "config" / "templates"
 SETS = {name: load_template_set(named_template_set(name, FOLDER)) for name in TEMPLATE_SET_NAMES}
-VARIANTS = ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8"]
-DESCRIBED = ["V1", "V3", "V4", "V5", "V6", "V7", "V8"]
-SEEN_ONLY = ["V2", "V3", "V4", "V5", "V6", "V7", "V8"]
+VARIANTS = ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9"]
+DESCRIBED = ["V1", "V3", "V4", "V5", "V6", "V7", "V8", "V9"]
+SEEN_ONLY = ["V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9"]
 # what a variant changes besides its region reads: V5 rewords guidance and controller (task 3d),
 # and V6 to V8 keep V5's
 ALSO_CHANGED = {
@@ -49,6 +49,7 @@ ALSO_CHANGED = {
     "V6": {"guidance_v1", "controller_v1"},
     "V7": {"guidance_v1", "controller_v1"},
     "V8": {"guidance_v1", "controller_v1"},
+    "V9": {"guidance_v1", "controller_v1"},
 }
 SEEN_LINE = "Report a finding only if you can see it in this image."
 DESCRIPTION_LINE = 'Begin your reply with "description"'
@@ -480,3 +481,49 @@ def test_the_v8_airway_read_asks_only_for_other_and_has_no_part_2() -> None:
 
     assert "Part 2" not in captured[0]
     assert "Give exactly one item" not in captured[0]
+
+
+# ---------------------------------------------------------------------------
+# V9: V8 with an OTHER-only Part 1 that asks for the decision first and names the empty list
+# (task 3d round 2: the airway read kept one OTHER item in 50 of 50 reads)
+# ---------------------------------------------------------------------------
+
+
+def _v9() -> TemplateSet:
+    return load_template_set(named_template_set("V9", FOLDER))
+
+
+def test_v9_is_v8_with_a_decision_first_other_only_part_1() -> None:
+    v8, v9 = _v8(), _v9()
+
+    assert v9.options == v8.options
+    changed = {
+        name
+        for name in v8.fragments.keys() | v9.fragments.keys()
+        if v8.fragments.get(name) != v9.fragments.get(name)
+    }
+    assert changed == {"findings_part_other_only", "findings_part_other_only_merged"}
+    assert v9.templates.keys() == v8.templates.keys()
+    for key, template in v8.templates.items():
+        assert v9.templates[key].user == template.user, key
+    for name in changed:
+        text = v9.fragments[name]
+        assert text.startswith("First decide"), name
+        assert '"findings": []' in text, name
+        assert "not an abnormality" in text, name
+        assert "Part 2" not in text, name
+
+
+def test_the_v9_airway_read_names_the_empty_list_and_parses_one() -> None:
+    captured: list[str] = []
+
+    def reply(prompt: str, images: list[Any]) -> str:
+        captured.append(prompt)
+        return json.dumps({"description": "A description.", "findings": [], "yes_no": []})
+
+    read = Read(_v9(), assess_node("assess_region:airway_mediastinum"), [reply])
+
+    assert '"findings": []' in captured[0]
+    assert "Part 2" not in captured[0]
+    assert read.ran.failures == []
+    assert read.ran.state.evidence == _earlier_state().evidence

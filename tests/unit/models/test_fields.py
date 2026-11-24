@@ -298,6 +298,7 @@ def test_the_vlm_fields_are_these(vocab: Vocabulary, templates: TemplateSet) -> 
         "findings_part",
         "other_max_tokens",
         "crop_side",
+        "finding",  # arm B's zoom only (decision 0021)
         "concept_id",
         "concept_display",
         "concept_sides",

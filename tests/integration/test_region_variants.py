@@ -148,7 +148,7 @@ def test_only_the_region_reads_differ_from_v0(name: str) -> None:
     others = sorted(
         i
         for i in GRAPH_IDS | ARM_IDS.active
-        if not i.startswith(REGION_PREFIX) and not SETS["V0"].is_tool(i)
+        if not i.startswith((REGION_PREFIX, "arm_b_")) and not SETS["V0"].is_tool(i)
     )
     assert others
     for template_id in others:

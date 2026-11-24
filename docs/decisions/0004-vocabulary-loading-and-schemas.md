@@ -333,3 +333,27 @@ Spec v0.8 §8 "Vocabulary frequency audit (D9)" allows a term count; this is the
   can name a finding outside the candidate (e.g. "degenerative changes" of the shoulder).
 
 **Tests:** `tests/integration/test_frequency_audit.py`.
+
+### Amendment 2026-11-24 (M2b): a second lexicon and the round trip
+
+Spec v0.8 §4.5 (D14 round trip) and §11.6 item 10 (lexicon swap; V7-11).
+
+- **`load_lexicon(path)`** reads a file holding the single key `lexicon`, in the vocabulary
+  lexicon's form, with the same checks. **`Vocabulary.with_lexicon(lexicon)`** gives the same
+  vocabulary writing with another lexicon; its hash is unchanged, so a use records the
+  lexicon's own hash. Both are additions; nothing existing changes.
+- **The sided negative** (`absent_sided`, v0.2 C3) now has its placeholders checked on load, but
+  the vocabulary still does not expose it, so the writer cannot use it (R3w; open item V13).
+- **`config/lexicon_second.yaml`**: the second lexicon (researcher-approved wording, draft
+  until M2b). Its negatives were revised after the first round trip ("{display} is not seen."
+  read positive or uncertain), before any freeze, as `on_mismatch` allows.
+- **`scripts/lexicon_round_trip.py`** renders every phrase of both lexicons for every active
+  concept with the writer's functions (exported from the runners package for this), labels the
+  sentences with CheXbert and compares the concept's label with
+  `lexicon.round_trip_test.expected`. RadGraph is not yet run (decision 0015, open question 1).
+- **Mismatches recorded as limitations (researcher decision):** "Possible cardiomegaly." and
+  "Possible enlarged cardiomediastinal silhouette." read positive; the display "opacity" and
+  the generic "support device" read blank in several phrases; the second lexicon's "Pulmonary
+  nodule or mass is present." reads uncertain.
+
+**Tests:** `tests/unit/vocab/test_lexicon.py`, `tests/integration/test_lexicon_round_trip.py`.

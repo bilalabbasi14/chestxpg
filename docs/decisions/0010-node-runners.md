@@ -826,3 +826,9 @@ Replayed on the V8 runs (counts only): the airway read keeps 1 OTHER item in 50 
 pleura 0 (was 8), bones 3 (was 18); the lung reads' OTHER items, which name an opacity, are kept.
 **Tests:** `tests/unit/executor/runners/test_assess.py`, `test_other_text.py` (loader; the rule on
 the real vocabulary, integrity), `tests/integration/test_run_pilot.py` (manifest, rerun).
+
+### Amendment 2026-11-24: the writer's sentence functions are exported
+
+`render_finding` and `render_negative` are exported from the runners package so the lexicon
+round trip and the lexicon-swap re-rendering use the writer's own rendering (spec v0.8 §4.5,
+§11.6 item 10). Their behaviour is unchanged.

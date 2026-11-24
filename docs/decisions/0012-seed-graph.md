@@ -268,3 +268,22 @@ The seed graph is rebuilt against vocabulary v0.3 (decision 0004, amendment of t
 Its nodes, edges and budget are unchanged: the worst case is still 28 calls and the reserve at
 START is still 14. Only `vocabulary_version` changes, to `0.3.0-draft`, so the file hash
 changes. The old registry row and file were removed deliberately, as the builder requires.
+
+### Amendment 2026-11-25 (M3): `seed-v1`, the frozen seed
+
+Spec v0.8 §3.1, §14 M3; decision 0008 (freeze workflow). After the M3 acceptance run on PILOT
+(researcher decisions 2026-11-24/25), `scripts/build_seed_graph.py` builds `seed-v1` and freezes it.
+
+- **Content.** The draft's nodes, edges, coverage list, cycle policy, reserve (14) and schema;
+  only four fields differ: `graph_id` `seed-v1`, `parent_id` `seed-v0-draft`, the integer
+  `budget.max_calls` 29 (spec §20 #42, decided 2026-11-23) and `vocabulary_sha256`, the frozen
+  vocabulary 1.0.0's hash. This replaces D13's placeholders for the frozen seed; the draft
+  stays registered, unchanged, as its parent.
+- **Freezing.** `register_frozen()` registers the draft and `seed-v1`, then
+  `validate_and_freeze` validates `seed-v1` with the vocabulary hash required and the
+  classifier table's concepts (B9), and freezes it only with no failure and no skip. Freezing is
+  irreversible; re-running the builder is a no-op.
+- **Runs.** `scripts/run_pilot.py` runs `seed-v1` (decision 0018 amendment 2026-11-25).
+
+**Tests:** `tests/integration/test_seed_graph.py` (the four differences, the validation with
+the hash required, the frozen index row and lineage, an idempotent re-freeze).

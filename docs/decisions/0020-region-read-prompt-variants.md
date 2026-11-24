@@ -428,3 +428,20 @@ heart and pleura reads failed whole on the yes/no list's type (not assessed in 4
 studies; V8: 0 and 1). The lung reads matched V8. **V9 is dropped**, and kept in the repository
 as a record, as V4 is. V8 stays the round 2 set for the check on the reserved POOL studies
 (researcher decision 2026-11-24).
+
+### Amendment 2026-11-25 (M3): the template set is frozen
+
+Spec v0.8 §9.4, §14 M3; researcher decision 2026-11-24 (M3-48): arm D's set is V8 on the draft
+set templates-v0.1, with the OTHER names-no-finding rule in the parser.
+
+- **The pin.** `config/templates/frozen.yaml` records the set (`region_v8.yaml`), its ID and its
+  SHA-256 (over both files, the base's first), the hash the M3 acceptance run recorded. The set
+  files keep their bytes, `status: draft` lines included, so that hash stays valid; the pin is
+  what freezes them. A change to either file is a new set and a new pin.
+- **Use.** `scripts/run_pilot.py` runs the frozen set by default, refuses it if its hash is not
+  the pin's, and records `templates_frozen` in its manifests (decision 0018 amendment
+  2026-11-25).
+- Not covered: arm B's templates, built and tuned at M4 (spec §14).
+
+**Tests:** `tests/integration/test_template_library.py` (the pinned hash),
+`tests/integration/test_run_pilot.py`.

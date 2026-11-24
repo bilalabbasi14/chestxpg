@@ -167,3 +167,16 @@ same studies. An offset at or past the manifest's size is refused, and so is `--
 `offset` when one is given, and nothing otherwise.
 
 **Tests:** `tests/integration/test_run_pilot.py`.
+
+### Amendment 2026-11-25 (M3): the runner uses the frozen seed and template set
+
+- **Seed.** Arm D runs `seed-v1` (decision 0012 amendment 2026-11-25) with its own cap 29;
+  `--max-calls` is optional and, if given, must equal it. A draft seed would still need
+  `--max-calls`, at least its worst case. The manifest records the cap the graph has.
+- **Templates.** The default is the set frozen at M3 (`config/templates/frozen.yaml`); it is
+  refused if its hash differs from the pin; `templates_frozen` is recorded. `--templates` can
+  name another set for a pilot, recorded as not frozen.
+- **Splits.** CONFIRM and TEST stay refused: this is the pilot runner, and those runs come only
+  after pre-registration (spec v0.8 R-1a).
+
+**Tests:** `tests/integration/test_run_pilot.py`.

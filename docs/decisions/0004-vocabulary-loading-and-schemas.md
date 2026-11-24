@@ -314,3 +314,22 @@ yes/no questions over-called far less. Researcher decision 2026-11-24 (both rese
 both concepts are asked as yes/no questions, that only the heart asks the silhouette, and that
 nothing else differs from v0.2. `test_vocab_v0_2.py` now checks v0.2's changes on the real
 vocabulary, and that the v0.2 file still loads.
+
+### Amendment 2026-11-24 (M2b): the vocabulary frequency audit
+
+Spec v0.8 §8 "Vocabulary frequency audit (D9)" allows a term count; this is the tool.
+
+- **`scripts/frequency_audit.py`** reads the PILOT and POOL manifests only (every hash checked
+  against the key first) and the reports through the data module. Per candidate concept it
+  counts the studies whose Findings mention one of its terms as whole words, not negated, and
+  those that mention it only negated; a mention is negated when a vocabulary negation cue comes
+  earlier in its sentence. Active concepts are counted from the CheXpert labels (positive or
+  uncertain) of the same studies. It prints counts and fixed names only.
+- **`config/frequency_audit_terms.yaml`** holds the term lists: exactly the vocabulary's
+  candidate concepts, lower case. They are draft wording, used only to count.
+- **Activation rule (researcher decision 2026-11-24):** the audit activates nothing. A
+  candidate mentioned in at least 10% of the studies is marked for the researchers.
+- **Limits:** a cue-before-term rule misses negation that comes after the term, and a term
+  can name a finding outside the candidate (e.g. "degenerative changes" of the shoulder).
+
+**Tests:** `tests/integration/test_frequency_audit.py`.

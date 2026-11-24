@@ -367,3 +367,9 @@ names it, and it still maps to the VLM in text mode, so nothing extra loads. The
 of a text role's request is removed with the verifier's template.
 
 **Tests:** `tests/integration/test_real_models.py` (marked `gpu`; 8 passed on the lab GPU).
+
+### Amendment 2026-11-25: arm B
+
+Arm B is built (decision 0021). `arms` now also holds `agent.py`; the models backends render arm
+B's subclassed requests (the draft, the check results, the zoom's finding) and its controller's
+reply with the finding. Arm A is unchanged.

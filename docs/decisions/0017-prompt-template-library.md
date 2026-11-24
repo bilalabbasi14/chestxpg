@@ -463,3 +463,12 @@ since a variant's hash covers the base file's bytes (decision 0020). The `eviden
 builder stays with the text-model interface (decision 0010, amendment 2026-11-23).
 
 **Tests:** `tests/integration/test_template_library.py`, `tests/unit/validation/test_templates.py`.
+
+### Amendment 2026-11-25: arm B's templates
+
+`DRAFT(spec§20#27)` is resolved: arm B's wording, tool descriptions included, is written in
+`config/templates/arm_b_v1.yaml` before any arm-B result (decision 0021). Its five IDs
+(`arm_b_draft_v1`, `arm_b_guidance_v1`, `arm_b_controller_v1`, `arm_b_zoom_v1`,
+`arm_b_revise_v1`) are active in `graphs/arm_templates.txt`; the provisional marks are gone.
+New fields: `{draft}`, `{tool_results}` (arm B's guidance, controller and revision), `{finding}`
+(arm B's zoom).

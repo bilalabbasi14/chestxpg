@@ -575,3 +575,38 @@ def test_a_changed_frozen_set_is_refused(
     moved.write_text(yaml.safe_dump(pin), encoding="utf-8")
     assert data.main(data.args("--arms", "D"), pin=moved) == 2
     assert "hash is not the pin" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# arm B, the no-graph agent (decision 0021)
+# ---------------------------------------------------------------------------
+
+
+def test_arm_b_runs_when_named_with_its_cap_and_logs(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from chestxpg.arms import load_agent_run
+    from chestxpg.enums import FailureCode
+
+    assert data.main(data.args("--arms", "B")) == 0
+    assert data.runs("pilot-D-") == [] and data.runs("pilot-A-") == []
+    (agent_dir,) = data.runs("pilot-B-")
+    run = load_agent_run(agent_dir)
+    assert run.manifest.arm is Arm.B
+    assert run.manifest.config["max_calls"] == 9
+    assert run.manifest.config["templates_frozen"] is False
+    assert [s.study_hash for s in run.studies] == [row.study_hash for row in data.pilot]
+    # the scripted controller answers "proceed", not an arm-B action: the loop ends at once
+    for study in run.studies:
+        assert study.totals.calls == 3 and study.tools == [] and not study.revised
+        assert FailureCode.INVALID_CHOICE in study.failures
+    out = capsys.readouterr().out
+    assert "arm B (no-graph agent): studies 2" in out
+    for row in data.pilot:
+        assert row.study_hash not in out
+
+
+def test_the_default_arms_are_still_d_and_a(data: Data) -> None:
+    assert data.main(data.args()) == 0
+    assert data.runs("pilot-B-") == []
+    assert len(data.runs("pilot-D-")) == len(data.runs("pilot-A-")) == 1

@@ -164,16 +164,24 @@ def test_a_malformed_arm_manifest_is_refused(tmp_path: Path, text: str, message:
         load_arm_template_ids(_manifest(tmp_path, text))
 
 
-def test_the_arm_manifest_lists_arm_a_and_arm_b_s_provisional_ids() -> None:
+def test_the_arm_manifest_lists_arm_a_and_arm_b_s_ids() -> None:
     from chestxpg.arms import ARM_A_TEMPLATE_ID
+    from chestxpg.arms.agent import (
+        CONTROLLER_TEMPLATE,
+        DRAFT_TEMPLATE,
+        GUIDANCE_TEMPLATE,
+        REVISE_TEMPLATE,
+        ZOOM_TEMPLATE,
+    )
 
     ids = load_arm_template_ids(ARM_MANIFEST)
 
     assert ARM_A_TEMPLATE_ID == "arm_a_findings_v1"
-    assert ids.active == frozenset({ARM_A_TEMPLATE_ID})
-    assert ids.provisional == frozenset(
-        {"arm_b_draft_v1", "arm_b_guidance_v1", "arm_b_controller_v1", "arm_b_revise_v1"}
-    )
+    assert ids.active == frozenset(
+        {ARM_A_TEMPLATE_ID, DRAFT_TEMPLATE, GUIDANCE_TEMPLATE, CONTROLLER_TEMPLATE,
+         ZOOM_TEMPLATE, REVISE_TEMPLATE}
+    )  # fmt: skip
+    assert ids.provisional == frozenset()
 
 
 def test_no_arm_template_is_a_graph_template() -> None:

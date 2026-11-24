@@ -61,7 +61,9 @@ def test_the_placeholder_set_covers_every_template_the_seed_and_arm_a_use() -> N
     graph_ids = load_template_ids(REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST)
     arm_ids = load_arm_template_ids(REPO_ROOT / DEFAULT_ARM_TEMPLATE_MANIFEST)
 
-    for template_id in sorted(graph_ids | arm_ids.active):
+    # arm B is not in the smoke tests: its templates are only in its own set (decision 0021)
+    arm_a = {i for i in arm_ids.active if not i.startswith("arm_b_")}
+    for template_id in sorted(graph_ids | arm_a):
         if not templates.is_tool(template_id):
             templates.template(template_id)  # raises if not covered
 

@@ -78,6 +78,7 @@ VOCAB = load_vocabulary(SPEC_VOCAB_PATH)
 SEED = GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR).get("seed-v0-draft")
 GRAPH_IDS = load_template_ids(REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST)
 ARM_IDS = load_arm_template_ids(REPO_ROOT / DEFAULT_ARM_TEMPLATE_MANIFEST)
+ARM_B_PREFIX = "arm_b_"
 VLM_MODEL = ModelConfig.from_mapping(
     {"family": "qwen2.5-vl", "model_id": "Qwen/Qwen2.5-VL-7B-Instruct", "revision": "a" * 40}
 )
@@ -401,20 +402,30 @@ def test_the_set_is_a_draft_that_needs_no_placeholder_permission(templates: Temp
 def test_every_manifest_id_has_a_template_and_every_template_an_id(
     templates: TemplateSet,
 ) -> None:
-    used = {
-        templates.template(i).key for i in GRAPH_IDS | ARM_IDS.active if not templates.is_tool(i)
-    }
+    # arm B's templates are in their own set (decision 0021), not in the base set
+    base_ids = GRAPH_IDS | {i for i in ARM_IDS.active if not i.startswith(ARM_B_PREFIX)}
+    used = {templates.template(i).key for i in base_ids if not templates.is_tool(i)}
 
     assert set(templates.templates) <= used
     assert templates.tools == {"second_read_v1": "classifier"}
     assert "second_read_v1" in GRAPH_IDS
 
 
-def test_arm_b_s_provisional_ids_have_no_template_yet(templates: TemplateSet) -> None:
-    """Arm B is not built: its IDs are provisional and its wording is not written (T5)."""
-    for template_id in ARM_IDS.provisional:
-        with pytest.raises(TemplateError):
-            templates.template(template_id)
+def test_arm_b_s_templates_are_in_their_own_set_only(templates: TemplateSet) -> None:
+    """Decision 0021: arm B's IDs are active and their wording is in arm_b_v1.yaml, which adds
+    exactly them to the base set; the base set and the frozen set have none of them."""
+    from chestxpg.models import load_template_set
+
+    arm_b = {i for i in ARM_IDS.active if i.startswith(ARM_B_PREFIX)}
+    assert ARM_IDS.provisional == frozenset()
+    b_set = load_template_set(REPO_ROOT / "config" / "templates" / "arm_b_v1.yaml")
+    assert set(b_set.templates) - set(templates.templates) == arm_b
+    frozen = load_template_set(REPO_ROOT / "config" / "templates" / "region_v8.yaml")
+    for template_id in arm_b:
+        b_set.template(template_id)
+        for other in (templates, frozen):
+            with pytest.raises(TemplateError):
+                other.template(template_id)
 
 
 @pytest.mark.parametrize("template_id", ["report_writer_v1", "final_check:F2", "final_check:F4"])
@@ -1005,3 +1016,26 @@ def test_the_set_frozen_at_m3_has_its_pinned_hash() -> None:
     assert pin["frozen_at"] == "M3"
     assert loaded.id == pin["id"]
     assert loaded.sha256 == pin["sha256"]
+
+
+def test_arm_b_s_wording_passes_the_b8_linter() -> None:
+    """Decision 0021: arm B's own templates are linted as arm D's are."""
+    from chestxpg.models import load_template_set
+
+    b_set = load_template_set(REPO_ROOT / "config" / "templates" / "arm_b_v1.yaml")
+    active, blocked = lint_terms(VOCAB)
+    blockable = lint_blockable_terms(VOCAB)
+    problems = []
+    for key, template in b_set.templates.items():
+        if not key.startswith(ARM_B_PREFIX):
+            continue
+        for where, text in (
+            (f"{key} system", template.system or ""),
+            (f"{key} user", template.user),
+        ):
+            for line in _PLACEHOLDER.sub("", text).splitlines():
+                line = _PART.sub("Part", _LIST_MARKER.sub("", line))
+                problems += [
+                    f"{where}: {p}" for p in lint_text(line, active, blocked, set(), blockable)
+                ]
+    assert problems == []

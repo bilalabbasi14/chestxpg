@@ -1,0 +1,8 @@
+# OTHER texts that name no finding, DRAFT (task 3d round 2; researcher approval 2026-11-24;
+# decision 0010 amendment 2026-11-24).
+#
+# An OTHER item whose whole text (lower-cased, without surrounding spaces and full stops) is one
+# of these words is dropped and logged: the model used it to say "nothing" (PILOT 51-100, V8:
+# 8 of 8 pleura and 15 of 18 bones OTHER texts were such words). A run records this list in its
+# manifest; changing it changes the outputs.
+placeholder_texts: ["none", "n/a", "na", "nil", "null", "nothing", "other", "unknown", "empty", "-"]

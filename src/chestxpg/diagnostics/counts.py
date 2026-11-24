@@ -21,7 +21,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from chestxpg.enums import Assertion, FailureCode, Outcome, RegionStatus
-from chestxpg.executor.runners import replay_region_reply
+from chestxpg.executor.runners import recorded_placeholders, replay_region_reply
 from chestxpg.state.models import OTHER_CONCEPT_ID
 from chestxpg.tracing import RunLog
 from chestxpg.vocab import Vocabulary
@@ -86,11 +86,17 @@ def round_counts(run: RunLog, vocabulary: Vocabulary, *, copy_at: int) -> RoundC
 
     not_seen: Counter[str] = Counter()
     conflicts: Counter[str] = Counter()
+    placeholders = recorded_placeholders(run.manifest.config)
     for call in run.calls:
         if call.status is not Outcome.OK:
             continue
         replay = replay_region_reply(
-            vocabulary, call.template_id, call.raw_output, call.parsed_output, call.status
+            vocabulary,
+            call.template_id,
+            call.raw_output,
+            call.parsed_output,
+            call.status,
+            other_placeholders=placeholders,
         )
         if replay is None:
             continue

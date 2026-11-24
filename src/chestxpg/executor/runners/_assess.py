@@ -22,8 +22,9 @@ PRESENT = (Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE)
 class AssessRunner:
     """One region read of the node's covered regions."""
 
-    def __init__(self, ctx: NodeContext) -> None:
+    def __init__(self, ctx: NodeContext, other_placeholders: frozenset[str] = frozenset()) -> None:
         self.ctx = ctx
+        self.other_placeholders = other_placeholders
 
     def run(self, state: State) -> tuple[State, Outcome]:
         ctx = self.ctx
@@ -63,9 +64,13 @@ class AssessRunner:
         if parsed is None:
             return state, outcome  # the executor marks the region not_assessed (§5.2)
 
-        items = ItemParser(vocab, {qs.region: qs for qs in question_sets}, schema, crop_side).parse(
-            parsed
-        )
+        items = ItemParser(
+            vocab,
+            {qs.region: qs for qs in question_sets},
+            schema,
+            crop_side,
+            other_placeholders=self.other_placeholders,
+        ).parse(parsed)
         for code, detail in items.drops:
             ctx.report_failure(code, detail)
         for detail in items.coerced:

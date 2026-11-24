@@ -503,3 +503,28 @@ def test_a_negative_offset_is_refused(data: Data) -> None:
     with pytest.raises(SystemExit) as caught:
         data.main(data.args("--offset", "-1"))
     assert caught.value.code == 2
+
+
+def test_the_manifest_records_the_other_placeholder_words(data: Data) -> None:
+    from chestxpg.executor.runners import DEFAULT_OTHER_TEXT, load_other_placeholders
+
+    data.main(data.args("--arms", "D"))
+
+    (graph_dir,) = data.runs("pilot-D-")
+    recorded = load_run(graph_dir).manifest.config["other_placeholders"]
+    assert recorded == sorted(load_other_placeholders(REPO_ROOT / DEFAULT_OTHER_TEXT))
+
+
+def test_a_rerun_of_a_run_that_recorded_no_placeholder_words_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Runs before the list was recorded kept placeholder OTHER texts: a rerun now would not."""
+    earlier = _earlier(data)
+    path = earlier / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    del manifest["config"]["other_placeholders"]
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    capsys.readouterr()
+
+    assert data.main(data.args("--determinism", str(earlier))) == 2
+    assert "other_placeholders" in capsys.readouterr().err

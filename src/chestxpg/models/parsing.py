@@ -31,6 +31,21 @@ def controller_schema(admissible: Sequence[str]) -> dict[str, Any]:
     return schema
 
 
+# Arm B's controller reply also names the finding a zoom is for (decision 0021).
+class AgentControllerReply(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: str
+    finding: str
+    reason: str
+
+
+def agent_controller_schema(admissible: Sequence[str]) -> dict[str, Any]:
+    schema = AgentControllerReply.model_json_schema()
+    schema["properties"]["action"]["enum"] = list(admissible)
+    return schema
+
+
 _FENCE = re.compile(r"^```[A-Za-z]*\s*\n(.*?)\n?```\s*$", re.DOTALL)
 _DECODER = json.JSONDecoder()
 
@@ -58,3 +73,17 @@ def parse_controller(raw: str) -> tuple[str, str]:
         return "", ""
     reason = parsed.get("reason")
     return parsed["action"], reason if isinstance(reason, str) else ""
+
+
+def parse_agent_controller(raw: str) -> tuple[str, str, str]:
+    """(action, finding, reason) from arm B's reply; ("", "", "") without a string action. A
+    finding or reason that is not a string is read as ""."""
+    parsed = parse_json_object(raw)
+    if parsed is None or not isinstance(parsed.get("action"), str):
+        return "", "", ""
+    finding, reason = parsed.get("finding"), parsed.get("reason")
+    return (
+        parsed["action"],
+        finding.strip() if isinstance(finding, str) else "",
+        reason if isinstance(reason, str) else "",
+    )

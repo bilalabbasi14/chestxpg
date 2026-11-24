@@ -36,9 +36,14 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any, TypeVar
 
 from chestxpg.backends.types import (
+    AgentControllerContext,
+    AgentGuidanceContext,
+    AgentRevisionRequest,
+    AgentZoomRequest,
     ControllerContext,
     GuidanceContext,
     TextLLMRequest,
+    ToolResult,
     VLMFreeTextRequest,
     VLMRequest,
 )
@@ -46,11 +51,20 @@ from chestxpg.enums import Side
 from chestxpg.executor import PROCEED
 from chestxpg.executor.runners import NOT_SEEN
 from chestxpg.models.errors import TemplateError
-from chestxpg.models.parsing import controller_schema
+from chestxpg.models.parsing import agent_controller_schema, controller_schema
 from chestxpg.models.templates import TemplateSet
 from chestxpg.state.models import OTHER_CONCEPT_ID
 from chestxpg.validation import COVERS_SEPARATOR, INPUT_CROP_SIDES, OUTPUT_SCHEMA_PREFIX
 from chestxpg.vocab.vocabulary import Vocabulary
+
+# The fragments arm B's check results are rendered with (decision 0021; config/templates/arm_b_v1)
+NO_RESULTS = "arm_b_no_results"
+ZOOM_RESULT = "arm_b_zoom_result"
+ZOOM_NO_ANSWER = "arm_b_zoom_no_answer"
+SECOND_READ_RESULT = "arm_b_second_read_result"
+READING = "arm_b_reading"
+ABOVE, BELOW = "arm_b_above", "arm_b_below"
+ZOOM_TOOL = "zoom"
 
 # The fragments the builders render (decision 0017).
 QUALITY_NOTE = "quality_note"
@@ -189,6 +203,11 @@ class _VLMRequestFields:
         if side is None:
             raise _unavailable("crop_side", "a full-image read")
         return side.value
+
+    def finding(self) -> str:
+        if not isinstance(self.request, AgentZoomRequest):
+            raise _unavailable("finding", "not an arm-B zoom")
+        return self.request.finding_text
 
     def asked(self, region: str, concepts: list[str]) -> list[str]:
         """The region's concepts that the request asks, in the vocabulary's order."""
@@ -447,6 +466,7 @@ class _VLMRequestFields:
                 "findings_part": lambda: self.findings_part(fields),
                 "other_max_tokens": lambda: str(v.other_max_tokens()),
                 "crop_side": self.crop_side,
+                "finding": self.finding,
                 "concept_id": lambda: self.concept("concept_id"),
                 "concept_display": lambda: _display(v, self.concept("concept_display")),
                 "concept_sides": self.concept_sides,
@@ -469,9 +489,58 @@ def vlm_fields(request: VLMRequest, vocabulary: Vocabulary, templates: TemplateS
     return _VLMRequestFields(request, vocabulary, templates).fields()
 
 
-def free_text_fields(request: VLMFreeTextRequest) -> Fields:
-    """Arm A sees the image and the template only."""
-    return Fields({})
+def free_text_fields(request: VLMFreeTextRequest, templates: TemplateSet | None = None) -> Fields:
+    """Arm A, and arm B's draft, see the image and the template only; arm B's revision also
+    sees its draft and its check results."""
+    if not isinstance(request, AgentRevisionRequest):
+        return Fields({})
+    revision = request
+    return Fields(
+        {
+            "draft": lambda: revision.draft_text,
+            "tool_results": lambda: tool_results_text(revision.tool_results, _given(templates)),
+        }
+    )
+
+
+def _given(templates: TemplateSet | None) -> TemplateSet:
+    if templates is None:
+        raise _unavailable("tool_results", "no template set to render it with")
+    return templates
+
+
+def tool_results_text(results: Sequence[ToolResult], templates: TemplateSet) -> str:
+    """Arm B's check results, one block per tool run, in the set's own words."""
+    if not results:
+        return templates.fragment(NO_RESULTS)
+    lines = []
+    for result in results:
+        if result.tool == ZOOM_TOOL:
+            fields = {
+                "side": result.side.value if result.side else "",
+                "finding": result.finding or "",
+            }
+            if result.assertion is None:
+                lines.append(templates.fragment(ZOOM_NO_ANSWER, fields))
+            else:
+                answer = {**fields, "answer": result.assertion.value}
+                lines.append(templates.fragment(ZOOM_RESULT, answer))
+            continue
+        lines.append(templates.fragment(SECOND_READ_RESULT))
+        for reading in result.readings:
+            above = reading.probability >= reading.threshold
+            lines.append(
+                templates.fragment(
+                    READING,
+                    {
+                        "label": reading.label,
+                        "probability": f"{reading.probability:.2f}",
+                        "position": templates.fragment(ABOVE if above else BELOW),
+                        "threshold": f"{reading.threshold:.2f}",
+                    },
+                )
+            )
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -538,8 +607,22 @@ def guidance_fields(context: GuidanceContext, templates: TemplateSet) -> Fields:
             raise _unavailable("tool_descriptions", "the request carries the subgraph")
         return "\n".join(context.tool_descriptions)
 
+    agent = context if isinstance(context, AgentGuidanceContext) else None
+
+    def draft() -> str:
+        if agent is None:
+            raise _unavailable("draft", "not arm B")
+        return agent.draft_text
+
+    def results() -> str:
+        if agent is None:
+            raise _unavailable("tool_results", "not arm B")
+        return tool_results_text(agent.tool_results, templates)
+
     return Fields(
         {
+            "draft": draft,
+            "tool_results": results,
             "current_node": lambda: context.current_node,
             "subgraph_text": subgraph_text,
             "state_summary": lambda: _json(context.state_summary.model_dump(mode="json")),
@@ -562,12 +645,31 @@ def controller_fields(
             for action in admissible
         )
 
+    agent = context if isinstance(context, AgentControllerContext) else None
+
+    def draft() -> str:
+        if agent is None:
+            raise _unavailable("draft", "not arm B")
+        return agent.draft_text
+
+    def results() -> str:
+        if agent is None:
+            raise _unavailable("tool_results", "not arm B")
+        return tool_results_text(agent.tool_results, templates)
+
+    def schema() -> str:
+        if agent is not None:
+            return _json(agent_controller_schema(list(admissible)))
+        return _json(controller_schema(list(admissible)))
+
     return Fields(
         {
+            "draft": draft,
+            "tool_results": results,
             "state_summary": lambda: _json(context.state_summary.model_dump(mode="json")),
             "advice": lambda: context.advice or templates.fragment(NO_ADVICE),
             "admissible_actions": actions,
             "calls_available": lambda: str(context.calls_remaining),
-            "output_schema": lambda: _json(controller_schema(list(admissible))),
+            "output_schema": schema,
         }
     )

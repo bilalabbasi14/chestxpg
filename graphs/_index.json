@@ -7,6 +7,14 @@
       "status": "draft",
       "vocabulary_sha256": null,
       "vocabulary_version": "1.0.0"
+    },
+    {
+      "graph_id": "seed-v1",
+      "parent_id": "seed-v0-draft",
+      "sha256": "9a3cd07681430637e4161a2b9adc8a17b16cd79aa0bb2e8433849200364f6f82",
+      "status": "frozen",
+      "vocabulary_sha256": "f73793887165af096b3e95e046d29f365ab9fbc926658194193a6ac1ad1958df",
+      "vocabulary_version": "1.0.0"
     }
   ],
   "registry_format": 1

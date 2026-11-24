@@ -4,6 +4,8 @@ runs with `--gpu`, the evaluators extra is installed and the local checkpoints a
     CHESTXPG_CHEXBERT_CHECKPOINT  chexbert.pth (StanfordAIMI/RRG_scorers)
     CHESTXPG_CHEXBERT_BERT_DIR    a local copy of google-bert/bert-base-uncased (config, vocab)
     CHESTXPG_GREEN_MODEL          a local copy of StanfordAIMI/GREEN-RadLlama2-7b
+    CHESTXPG_RADGRAPH_CHECKPOINT  model.tar.gz of PhysioNet radgraph/1.0.0 (credentialed)
+    CHESTXPG_RADGRAPH_BERT_DIR    a local copy of PubMedBERT (the transformer it names)
 
     uv sync --extra evaluators && uv run pytest --gpu tests/integration/test_real_evaluators.py
 
@@ -23,6 +25,8 @@ from chestxpg.evaluation import (
     ReportPair,
     load_chexbert_model,
     load_green_model,
+    load_radgraph_model,
+    parse_annotation,
     parse_green_output,
 )
 from chestxpg.vocab import load_vocabulary
@@ -100,3 +104,37 @@ def test_green_counts_through_the_evaluator(green: object) -> None:
 
     assert score.measures["unparsed"] == 0
     assert isinstance(score.measures["significant_errors"], int)
+
+
+@pytest.fixture(scope="module")
+def radgraph() -> object:
+    pytest.importorskip("torch")
+    pytest.importorskip("radgraph")
+    return load_radgraph_model(
+        _path("CHESTXPG_RADGRAPH_CHECKPOINT"), bert_dir=_path("CHESTXPG_RADGRAPH_BERT_DIR")
+    )
+
+
+def _labels(annotation: object) -> dict[str, str]:
+    return {e.tokens: e.label for e in parse_annotation(annotation).entities}  # type: ignore[arg-type]
+
+
+def test_radgraph_reads_present_absent_and_uncertain_observations(radgraph: object) -> None:
+    present, absent, uncertain = radgraph.annotate(  # type: ignore[attr-defined]
+        ["There is a small right pleural effusion.", "No pneumothorax.", "Possible cardiomegaly."]
+    )
+
+    assert _labels(present)["effusion"] == "OBS-DP"
+    assert _labels(present)["pleural"] == "ANAT-DP"
+    assert _labels(absent) == {"pneumothorax": "OBS-DA"}
+    assert _labels(uncertain) == {"cardiomegaly": "OBS-U"}
+    assert any(r.type == "located_at" for r in parse_annotation(present).relations)  # type: ignore[arg-type]
+
+
+def test_radgraph_is_deterministic_and_batching_does_not_change_it(radgraph: object) -> None:
+    texts = ["The lungs are clear.", "", "Mild pulmonary edema."]
+
+    batch = radgraph.annotate(texts)  # type: ignore[attr-defined]
+
+    assert radgraph.annotate(texts) == batch  # type: ignore[attr-defined]
+    assert [radgraph.annotate([t])[0] for t in texts] == batch  # type: ignore[attr-defined]

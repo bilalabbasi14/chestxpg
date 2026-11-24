@@ -157,12 +157,15 @@ class Setup:
         (models / "bert").mkdir(parents=True)
         (models / "green").mkdir()
         (models / "radgraph").mkdir()
+        (models / "pubmedbert").mkdir()
         self.chexbert = models / "chexbert.pth"
         self.chexbert.write_bytes(b"synthetic chexbert")
         self.bert = models / "bert"
         (self.bert / "vocab.txt").write_bytes(b"synthetic vocabulary")
         self.radgraph = models / "radgraph"
         (self.radgraph / "weights.th").write_bytes(b"synthetic radgraph")
+        self.pubmedbert = models / "pubmedbert"
+        (self.pubmedbert / "vocab.txt").write_bytes(b"synthetic pubmedbert vocabulary")
         self.green = models / "green"
         (self.green / "model.safetensors").write_bytes(b"synthetic green")
         self.heads = _heads_config(models / "chexbert_heads.yaml")
@@ -184,6 +187,9 @@ class Setup:
             "--radgraph-checkpoint", str(self.radgraph),
             "--radgraph-revision", "1.0.0",
             "--radgraph-sha256", checkpoint_sha256(self.radgraph),
+            "--radgraph-bert-dir", str(self.pubmedbert),
+            "--radgraph-bert-revision", "rev-p",
+            "--radgraph-bert-sha256", checkpoint_sha256(self.pubmedbert),
             "--green-model", str(self.green),
             "--green-revision", "rev-g",
             "--green-sha256", checkpoint_sha256(self.green),
@@ -520,7 +526,7 @@ def test_an_unknown_evaluator_is_refused(setup: Setup) -> None:
     assert caught.value.code == 2
 
 
-@pytest.mark.parametrize("which", ["chexbert", "bert", "radgraph"])
+@pytest.mark.parametrize("which", ["chexbert", "bert", "radgraph", "pubmedbert"])
 def test_a_checkpoint_that_does_not_match_its_pin_is_never_loaded(
     setup: Setup, capsys: pytest.CaptureFixture[str], which: str
 ) -> None:
@@ -530,6 +536,7 @@ def test_a_checkpoint_that_does_not_match_its_pin_is_never_loaded(
         "chexbert": setup.chexbert,
         "bert": setup.bert / "vocab.txt",
         "radgraph": setup.radgraph / "weights.th",
+        "pubmedbert": setup.pubmedbert / "vocab.txt",
     }[which]
     target.write_bytes(b"changed after pinning")
 
@@ -626,14 +633,30 @@ def test_without_the_evaluators_extra_the_script_says_how_to_install_it(
     assert not out.exists()
 
 
-def test_radgraph_cannot_run_until_its_inference_is_decided(
+@pytest.mark.skipif(
+    importlib.util.find_spec("radgraph") is not None, reason="the evaluators extra is installed"
+)
+def test_without_the_extra_radgraph_says_how_to_install_it(
     setup: Setup, capsys: pytest.CaptureFixture[str]
 ) -> None:
     out = setup.tmp / "out"
 
     assert setup.main(setup.args(out, evaluators="radgraph"), stubs=False) == 2
-    assert "radgraph" in capsys.readouterr().err
+    assert "--extra evaluators" in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_radgraph_gets_its_transformer_and_records_its_pin(setup: Setup) -> None:
+    out = setup.tmp / "out"
+    assert setup.main(setup.args(out, evaluators="radgraph")) == 0
+    assert setup.calls == [("radgraph", {"bert_dir": setup.pubmedbert})]
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    (radgraph,) = summary["evaluators"]
+    (auxiliary,) = radgraph["auxiliary"]
+    assert auxiliary["source"]["repository"] == (
+        "microsoft/BiomedNLP-PubMedBERT-base-uncased-abstract-fulltext"
+    )
+    assert auxiliary["sha256"] == checkpoint_sha256(setup.pubmedbert)
 
 
 def test_green_gets_its_authors_batch_size_of_8_by_default(setup: Setup) -> None:

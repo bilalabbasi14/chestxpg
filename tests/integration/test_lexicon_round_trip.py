@@ -182,3 +182,133 @@ def test_main_refuses_a_checkpoint_that_does_not_match_its_pin(
     args[args.index("--chexbert-sha256") + 1] = "0" * 64
     assert S.main(args) == 1
     assert "SHA-256 does not match" in capsys.readouterr().err
+
+
+# ---- RadGraph (decision 0015, amendment 2026-11-24) -----------------------------------------
+
+
+def test_radgraph_expected_values_follow_the_vocabulary() -> None:
+    assert S.radgraph_expected(SPEC_VOCAB_PATH) == {
+        "present_definite": ["OBS-DP"],
+        "present_probable": ["OBS-DP", "OBS-U"],
+        "indeterminate": ["OBS-U"],
+        "absent": ["OBS-DA"],
+        "absent_sided": ["OBS-DA"],
+    }
+
+
+def _annotation(entities: list[tuple[str, str]]) -> dict[str, Any]:
+    return {
+        "text": "",
+        "entities": {
+            str(n): {"tokens": tokens, "label": label, "start_ix": n, "end_ix": n, "relations": []}
+            for n, (tokens, label) in enumerate(entities, start=1)
+        },
+    }
+
+
+def test_judge_graphs_reads_the_observations_on_the_display_words() -> None:
+    cases = [
+        S.Case("first", "PLEURAL_EFFUSION", "absent", "n/a", "n/a", "No pleural effusion.", "x"),
+        S.Case("first", "PLEURAL_EFFUSION", "absent", "n/a", "n/a", "No pleural effusion!", "x"),
+        S.Case("first", "PLEURAL_EFFUSION", "absent", "n/a", "n/a", "No pleural effusion?", "x"),
+    ]
+    annotations = [
+        _annotation([("pleural", "ANAT-DP"), ("effusion", "OBS-DA")]),  # matches
+        _annotation([("effusion", "OBS-DP"), ("lungs", "OBS-DA")]),  # wrong; lungs not counted
+        _annotation([("pleural", "ANAT-DP")]),  # no observation
+    ]
+    results = S.judge_graphs(VOCAB, cases, annotations, {"absent": ["OBS-DA"]})
+    assert [(r.labels, r.matches) for r in results] == [
+        (["OBS-DA"], True),
+        (["OBS-DP"], False),
+        ([], False),
+    ]
+
+
+class GraphSetup(Setup):
+    def __init__(self, tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        super().__init__(tmp, monkeypatch)
+        from chestxpg.evaluation.stubs import StubRadGraphModel
+
+        self.archive = tmp / "model.tar.gz"
+        self.archive.write_bytes(b"synthetic radgraph")
+        self.pubmedbert = tmp / "pubmedbert"
+        self.pubmedbert.mkdir()
+        (self.pubmedbert / "vocab.txt").write_bytes(b"synthetic")
+        label = {
+            "present_definite": "OBS-DP",
+            "present_probable": "OBS-U",
+            "indeterminate": "OBS-DP",  # wrong on purpose
+            "absent": "OBS-DA",
+            "absent_sided": "OBS-DA",
+        }
+        table = {}
+        for case in self.sentences:
+            word = (VOCAB.concept(case.concept).display or "").split()[-1]
+            table[case.sentence] = _annotation([(word, label[case.phrase])])
+        model = StubRadGraphModel(table)
+        self.loads: list[dict[str, Any]] = []
+
+        def load(path: Path, **options: Any) -> Any:
+            self.loads.append(options)
+            return model
+
+        monkeypatch.setattr(S, "RADGRAPH_LOADER", load)
+
+    def graph_args(self, *extra: str) -> list[str]:
+        return self.args(
+            "--radgraph-checkpoint", str(self.archive),
+            "--radgraph-revision", "1.0.0",
+            "--radgraph-sha256", checkpoint_sha256(self.archive),
+            "--radgraph-bert-dir", str(self.pubmedbert),
+            "--radgraph-bert-revision", "r3",
+            "--radgraph-bert-sha256", checkpoint_sha256(self.pubmedbert),
+            *extra,
+        )  # fmt: skip
+
+
+@pytest.fixture
+def graph_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> GraphSetup:
+    return GraphSetup(tmp_path, monkeypatch)
+
+
+def test_main_runs_radgraph_when_its_files_are_given(
+    graph_setup: GraphSetup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert S.main(graph_setup.graph_args("--json")) == 0
+    summary = json.loads(capsys.readouterr().out)
+    graph = summary["radgraph"]
+    assert graph_setup.loads == [{"bert_dir": graph_setup.pubmedbert}]
+    assert len(graph["results"]) == len(graph_setup.sentences)
+    assert [p["source"]["name"] for p in graph["pins"]] == ["radgraph", "radgraph-bert"]
+    for lexicon in ("first", "second"):
+        phrases = graph["by_phrase"][lexicon]
+        for phrase in ("present_definite", "present_probable", "absent", "absent_sided"):
+            assert phrases[phrase]["matching"] == phrases[phrase]["sentences"] > 0
+        assert phrases["indeterminate"]["matching"] == 0
+
+
+def test_main_prints_the_radgraph_mismatches(
+    graph_setup: GraphSetup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert S.main(graph_setup.graph_args()) == 0
+    out = capsys.readouterr().out
+    assert "RadGraph mismatches:" in out
+    assert "'Possible pulmonary edema.'" in out
+
+
+def test_main_refuses_some_radgraph_files_without_the_others(
+    graph_setup: GraphSetup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = graph_setup.args("--radgraph-checkpoint", str(graph_setup.archive))
+    assert S.main(args) == 2
+    assert "RadGraph needs --radgraph-revision" in capsys.readouterr().err
+    assert graph_setup.loads == []
+
+
+def test_without_radgraph_files_radgraph_is_not_run(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert S.main(setup.args("--json")) == 0
+    assert json.loads(capsys.readouterr().out)["radgraph"].startswith("not run")

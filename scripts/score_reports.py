@@ -71,7 +71,7 @@ from chestxpg.evaluation.run import (
 from chestxpg.vocab import VocabularyError, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.3.yaml"
+DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
 DEFAULT_CHEXBERT_CONFIG = REPO_ROOT / "config" / "chexbert.yaml"
 EVALUATORS = ("chexbert", "radgraph", "green")
 # Each evaluator's model loader; replaced by stubs in tests.

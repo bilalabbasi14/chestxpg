@@ -42,7 +42,7 @@ from chestxpg.enums import ConceptStatus
 from chestxpg.vocab import Vocabulary, VocabularyError, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.3.yaml"
+DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
 DEFAULT_TERMS = REPO_ROOT / "config" / "frequency_audit_terms.yaml"
 MANIFEST_DIR_VARIABLE = "CHESTXPG_MANIFEST_DIR"
 JPG_DIR_VARIABLE = "CHESTXPG_JPG_DIR"

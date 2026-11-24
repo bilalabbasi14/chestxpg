@@ -1,12 +1,13 @@
 # Second lexicon for the lexicon-swap sensitivity analysis (spec v0.8 §4.5, §11.6 item 10;
-# V7-11; B2.19). Wording approved by the researchers 2026-11-24 (M2b-lex2); draft [CLIN] until
-# the vocabulary freeze (M2b), when the vocabulary's lexicon.second_lexicon names this file and
-# its hash. It only re-renders logged evidence through the same renderer; no run writes with it.
+# V7-11; B2.19). Wording approved by the researchers 2026-11-24 (M2b-lex2); researcher-defined,
+# not clinically validated. Frozen with vocabulary v1.0.0 (M2b, 2026-11-24), whose
+# lexicon.second_lexicon names this file and its SHA-256: never edit it; a change is a new file.
+# It only re-renders logged evidence through the same renderer; no run writes with it.
 # Same form and placeholders as the vocabulary's lexicon. Never tuned to evaluator scores.
 # The negatives were revised 2026-11-24 after the round-trip test (on_mismatch: our own phrases,
 # before the freeze): CheXbert read "{display} is not seen." as positive or uncertain.
 lexicon:
-  status: draft
+  status: frozen
   never_tuned_to_evaluator_scores: true
   assertion_phrases:
     present_definite: "{side_adj} {display} is present{zone_phr}."

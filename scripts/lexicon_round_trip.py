@@ -56,7 +56,7 @@ from chestxpg.executor.runners import render_finding, render_negative
 from chestxpg.vocab import Vocabulary, VocabularyError, load_lexicon, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.3.yaml"
+DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
 DEFAULT_SECOND = REPO_ROOT / "config" / "lexicon_second.yaml"
 DEFAULT_CHEXBERT_CONFIG = REPO_ROOT / "config" / "chexbert.yaml"
 ABSENT_SIDED = "absent_sided"

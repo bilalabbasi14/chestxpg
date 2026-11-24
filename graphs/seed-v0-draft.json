@@ -525,5 +525,5 @@
   "parent_id": null,
   "schema_version": "1.1",
   "vocabulary_sha256": null,
-  "vocabulary_version": "0.3.0-draft"
+  "vocabulary_version": "1.0.0"
 }

@@ -1039,3 +1039,17 @@ def test_arm_b_s_wording_passes_the_b8_linter() -> None:
                     f"{where}: {p}" for p in lint_text(line, active, blocked, set(), blockable)
                 ]
     assert problems == []
+
+
+@pytest.mark.integrity
+def test_arm_b_s_frozen_set_has_its_pinned_hash() -> None:
+    """Decision 0021 amendment 2026-11-25: frozen_arm_b.yaml pins arm B's round-2 set."""
+    import yaml
+
+    from chestxpg.models import load_template_set
+
+    folder = REPO_ROOT / "config" / "templates"
+    pin = yaml.safe_load((folder / "frozen_arm_b.yaml").read_text(encoding="utf-8"))
+    loaded = load_template_set(folder / pin["set"])
+    assert pin["frozen_at"] == "M4"
+    assert (loaded.id, loaded.sha256) == (pin["id"], pin["sha256"])

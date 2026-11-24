@@ -4,6 +4,8 @@ phrase of both lexicons, rendered for every active concept, read by CheXbert.
     UV_PROJECT_ENVIRONMENT=.venv-evaluators uv run python scripts/lexicon_round_trip.py \\
         --chexbert-checkpoint <chexbert.pth> --chexbert-revision <rev> --chexbert-sha256 <sha> \\
         --chexbert-bert-dir <dir> --chexbert-bert-revision <rev> --chexbert-bert-sha256 <sha> \\
+        [--radgraph-checkpoint <model.tar.gz> --radgraph-revision <rev> --radgraph-sha256 <sha> \\
+         --radgraph-bert-dir <dir> --radgraph-bert-revision <rev> --radgraph-bert-sha256 <sha>] \\
         [--second config/lexicon_second.yaml] [--json]
 
 For each lexicon (the vocabulary's, then the second) and each active concept it renders, with
@@ -13,8 +15,10 @@ negative where the lexicon has one and the concept a side. CheXbert labels every
 concept's label must take a value the vocabulary's `lexicon.round_trip_test.expected` allows
 for the phrase. Labels the sentence sets besides it are listed.
 
-RadGraph is not run: no RadGraph inference is approved yet (decision 0015, open question 1);
-D16 allows CheXbert only. The sentences are the project's own phrases, so no MIMIC data is read;
+With the RadGraph files given (decision 0015, amendment 2026-11-24), RadGraph annotates every
+sentence too: the observation entities (OBS-*) on the words of the concept's display name must
+all carry a label the expected `radgraph_entity` names. Without them RadGraph is not run. The
+sentences are the project's own phrases, so no MIMIC data is read;
 the script prints the full table. It never changes a phrase: a mismatch is revised by the
 researchers before the freeze, or recorded as a limitation (on_mismatch).
 """
@@ -35,6 +39,8 @@ from chestxpg.enums import Assertion, Side, Zone
 from chestxpg.evaluation import (
     BERT_BASE_UNCASED_SOURCE,
     CHEXBERT_SOURCE,
+    PUBMEDBERT_SOURCE,
+    RADGRAPH_SOURCE,
     CheckpointPin,
     CheXbertHeads,
     CheXbertLabeler,
@@ -42,6 +48,8 @@ from chestxpg.evaluation import (
     LabelTables,
     LabelValue,
     load_chexbert_model,
+    load_radgraph_model,
+    parse_annotation,
     verify_checkpoint,
 )
 from chestxpg.executor.runners import render_finding, render_negative
@@ -55,9 +63,19 @@ ABSENT_SIDED = "absent_sided"
 # as the writer: these sides are written as words, these zones leave the zone phrase out
 SIDE_WORDS = (Side.RIGHT, Side.LEFT, Side.BILATERAL)
 NO_ZONE = (Zone.NA, Zone.DIFFUSE)
-NOT_RUN = "not run (no approved RadGraph inference; decision 0015)"
+NOT_RUN = "not run (no RadGraph files given)"
+_OBSERVATION = re.compile(r"OBS-(?:DP|DA|U)")
 
 CHEXBERT_LOADER: Callable[..., Any] = load_chexbert_model
+RADGRAPH_LOADER: Callable[..., Any] = load_radgraph_model
+RADGRAPH_FLAGS = (
+    "radgraph_checkpoint",
+    "radgraph_revision",
+    "radgraph_sha256",
+    "radgraph_bert_dir",
+    "radgraph_bert_revision",
+    "radgraph_bert_sha256",
+)
 
 
 class Refused(Exception):
@@ -171,6 +189,60 @@ def expected_values(vocabulary_path: Path) -> dict[str, list[str]]:
     return allowed
 
 
+@dataclass(frozen=True)
+class GraphResult:
+    lexicon: str
+    concept: str
+    phrase: str
+    sentence: str
+    labels: list[str]  # observation labels on the display's words, sorted
+    expected: list[str]
+    matches: bool
+
+
+def radgraph_expected(vocabulary_path: Path) -> dict[str, list[str]]:
+    """Per phrase, the observation labels `lexicon.round_trip_test.expected` allows
+    ("OBS-DP or OBS-U (INV)" allows both)."""
+    data = yaml.safe_load(vocabulary_path.read_text(encoding="utf-8"))
+    expected = data["lexicon"]["round_trip_test"]["expected"]
+    allowed: dict[str, list[str]] = {}
+    for phrase, entry in expected.items():
+        allowed[phrase] = sorted(set(_OBSERVATION.findall(str(entry["radgraph_entity"]))))
+        if not allowed[phrase]:
+            raise ValueError(f"round_trip_test.expected.{phrase}: names no RadGraph label")
+    return allowed
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z]+", text.lower()))
+
+
+def judge_graphs(
+    vocabulary: Vocabulary,
+    all_cases: Sequence[Case],
+    annotations: Sequence[Any],
+    expected: dict[str, list[str]],
+) -> list[GraphResult]:
+    """An observation entity counts when its tokens are words of the concept's display name;
+    a sentence matches when it has one and every such label is expected."""
+    results = []
+    for case, raw in zip(all_cases, annotations, strict=True):
+        display = _words(vocabulary.concept(case.concept).display or case.concept)
+        labels = sorted(
+            {
+                e.label
+                for e in parse_annotation(raw).entities
+                if e.label.startswith("OBS") and _words(e.tokens) and _words(e.tokens) <= display
+            }
+        )
+        allowed = expected[case.phrase]
+        results.append(
+            GraphResult(case.lexicon, case.concept, case.phrase, case.sentence, labels, allowed,
+                        bool(labels) and set(labels) <= set(allowed))
+        )  # fmt: skip
+    return results
+
+
 def judge(
     all_cases: Sequence[Case],
     labels: Sequence[dict[str, LabelValue]],
@@ -201,6 +273,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--chexbert-bert-dir", type=Path, required=True)
     parser.add_argument("--chexbert-bert-revision", required=True)
     parser.add_argument("--chexbert-bert-sha256", required=True)
+    for flag in RADGRAPH_FLAGS:
+        kind = Path if flag in ("radgraph_checkpoint", "radgraph_bert_dir") else str
+        parser.add_argument("--" + flag.replace("_", "-"), type=kind)
     parser.add_argument("--json", action="store_true", help="print the results as JSON")
     return parser
 
@@ -243,6 +318,31 @@ def _labeler(args: argparse.Namespace, vocabulary: Vocabulary) -> CheXbertLabele
     )
 
 
+def _pin(source: Any, revision: str, sha256: str) -> CheckpointPin:
+    try:
+        return CheckpointPin(source=source, revision=revision, sha256=sha256)
+    except ValidationError:
+        raise Refused(
+            "each --...-sha256 is 64 lowercase hex digits, each revision non-empty"
+        ) from None
+
+
+def _radgraph(args: argparse.Namespace) -> tuple[Any, list[dict[str, Any]]] | None:
+    """The RadGraph model and its pins, when its files are given (all six flags or none)."""
+    given = [f for f in RADGRAPH_FLAGS if getattr(args, f) is not None]
+    if not given:
+        return None
+    if len(given) != len(RADGRAPH_FLAGS):
+        missing = [f for f in RADGRAPH_FLAGS if f not in given]
+        raise Refused("RadGraph needs " + ", ".join("--" + f.replace("_", "-") for f in missing))
+    pin = _pin(RADGRAPH_SOURCE, args.radgraph_revision, args.radgraph_sha256)
+    bert_pin = _pin(PUBMEDBERT_SOURCE, args.radgraph_bert_revision, args.radgraph_bert_sha256)
+    verify_checkpoint(args.radgraph_checkpoint, pin)
+    verify_checkpoint(args.radgraph_bert_dir, bert_pin)
+    model = RADGRAPH_LOADER(args.radgraph_checkpoint, bert_dir=args.radgraph_bert_dir)
+    return model, [pin.model_dump(mode="json"), bert_pin.model_dump(mode="json")]
+
+
 def _summary(args: argparse.Namespace) -> dict[str, Any]:
     vocabulary = load_vocabulary(args.vocab)
     second = load_lexicon(args.second)
@@ -252,7 +352,33 @@ def _summary(args: argparse.Namespace) -> dict[str, Any]:
         *cases(vocabulary.with_lexicon(second), "second", sided_phrase(args.second)),
     ]
     labeler = _labeler(args, vocabulary)
+    radgraph = _radgraph(args)
     results = judge(all_cases, labeler.label([c.sentence for c in all_cases]), expected)
+    graph: dict[str, Any] | None = None
+    if radgraph is not None:
+        model, pins = radgraph
+        graph_expected = radgraph_expected(args.vocab)
+        annotations = model.annotate([c.sentence for c in all_cases])
+        graph_results = judge_graphs(vocabulary, all_cases, annotations, graph_expected)
+        graph = {
+            "model": model.description.model_dump(mode="json"),
+            "pins": pins,
+            "expected": graph_expected,
+            "by_phrase": _counts(graph_results),
+            "results": [asdict(r) for r in graph_results],
+        }
+    return {
+        "vocabulary_sha256": vocabulary.sha256,
+        "second_lexicon": args.second.name,
+        "chexbert": labeler.description.model_dump(mode="json"),
+        "radgraph": graph if graph is not None else NOT_RUN,
+        "expected": expected,
+        "by_phrase": _counts(results),
+        "results": [asdict(r) for r in results],
+    }
+
+
+def _counts(results: Sequence[Result | GraphResult]) -> dict[str, dict[str, dict[str, int]]]:
     by_phrase: dict[str, dict[str, dict[str, int]]] = {}
     for r in results:
         counts = by_phrase.setdefault(r.lexicon, {}).setdefault(
@@ -260,21 +386,40 @@ def _summary(args: argparse.Namespace) -> dict[str, Any]:
         )
         counts["sentences"] += 1
         counts["matching"] += r.matches
-    return {
-        "vocabulary_sha256": vocabulary.sha256,
-        "second_lexicon": args.second.name,
-        "chexbert": labeler.description.model_dump(mode="json"),
-        "radgraph": NOT_RUN,
-        "expected": expected,
-        "by_phrase": by_phrase,
-        "results": [asdict(r) for r in results],
-    }
+    return by_phrase
+
+
+def _graph_text(graph: dict[str, Any]) -> list[str]:
+    lines = [
+        "",
+        "RadGraph: matching per lexicon and phrase (observation labels on the display's words "
+        "all expected):",
+    ]
+    for lexicon, phrases in graph["by_phrase"].items():
+        for phrase, c in phrases.items():
+            allowed = "/".join(graph["expected"][phrase])
+            lines.append(
+                f"  {lexicon:7} {phrase:17} {c['matching']:>3} of {c['sentences']:<3} "
+                f"(expected {allowed})"
+            )
+    lines += ["", "RadGraph mismatches:"]
+    mismatches = [r for r in graph["results"] if not r["matches"]]
+    for r in mismatches:
+        labels = "/".join(r["labels"]) or "none"
+        lines.append(
+            f"  {r['lexicon']:7} {r['concept']:28} {r['phrase']:17} {labels:13} {r['sentence']!r}"
+        )
+    if not mismatches:
+        lines.append("  (none)")
+    return lines
 
 
 def _text(summary: dict[str, Any]) -> str:
+    graph = summary["radgraph"]
+    ran = isinstance(graph, dict)
     lines = [
-        f"lexicon round trip: CheXbert on {len(summary['results'])} sentences; "
-        f"RadGraph {summary['radgraph']}",
+        f"lexicon round trip: {len(summary['results'])} sentences; CheXbert; RadGraph "
+        f"{'run' if ran else graph}",
         "",
         "matching per lexicon and phrase (CheXbert value of the concept's label in the "
         "expected set):",
@@ -302,6 +447,8 @@ def _text(summary: dict[str, Any]) -> str:
         lines.append(f"  {r['lexicon']:7} {r['sentence']!r} -> {labels}")
     if not others:
         lines.append("  (none)")
+    if ran:
+        lines += _graph_text(graph)
     return "\n".join(lines)
 
 

@@ -52,7 +52,7 @@ def test_expected_values_follow_the_vocabulary() -> None:
 
 def test_the_sided_phrases_come_from_the_files() -> None:
     assert FIRST_SIDED == "No {side_adj} {display}."
-    assert SECOND_SIDED == "{side_adj} {display} is not seen."
+    assert SECOND_SIDED == "No evidence of {side_adj} {display}."
 
 
 def test_every_labelled_active_concept_gets_every_phrase() -> None:
@@ -95,7 +95,7 @@ def test_the_second_lexicon_renders_other_sentences() -> None:
         key = (case.concept, case.phrase, case.side, case.zone)
         assert case.sentence != first[key], key
     negatives = {c.sentence for c in second if c.phrase == "absent"}
-    assert "Pleural effusion is not seen." in negatives
+    assert "No evidence of pleural effusion." in negatives
 
 
 def test_judge_compares_the_concepts_label_and_lists_the_others() -> None:
@@ -172,7 +172,7 @@ def test_main_prints_the_mismatches(setup: Setup, capsys: pytest.CaptureFixture[
     out = capsys.readouterr().out
     assert "mismatches:" in out
     assert "'No pulmonary edema.'" in out
-    assert "'Pulmonary edema is not seen.'" in out
+    assert "'No evidence of pulmonary edema.'" in out
 
 
 def test_main_refuses_a_checkpoint_that_does_not_match_its_pin(

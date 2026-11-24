@@ -3,6 +3,8 @@
 # the vocabulary freeze (M2b), when the vocabulary's lexicon.second_lexicon names this file and
 # its hash. It only re-renders logged evidence through the same renderer; no run writes with it.
 # Same form and placeholders as the vocabulary's lexicon. Never tuned to evaluator scores.
+# The negatives were revised 2026-11-24 after the round-trip test (on_mismatch: our own phrases,
+# before the freeze): CheXbert read "{display} is not seen." as positive or uncertain.
 lexicon:
   status: draft
   never_tuned_to_evaluator_scores: true
@@ -10,9 +12,9 @@ lexicon:
     present_definite: "{side_adj} {display} is present{zone_phr}."
     present_probable: "Findings are consistent with {side_adj} {display}{zone_phr}."
     indeterminate: "{side_adj} {display}{zone_phr} cannot be excluded."
-    absent: "{display} is not seen."
+    absent: "No evidence of {display}."
   absent_sided:
-    phrase: "{side_adj} {display} is not seen."
+    phrase: "No evidence of {side_adj} {display}."
     writer_use: not_enabled
   zone_phrase: " involving the {zone} zone"
   device_present: "{subtype_display} is in place."

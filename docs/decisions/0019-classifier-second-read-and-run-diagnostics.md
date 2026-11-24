@@ -196,3 +196,25 @@ before M3 (researcher decision).
 - **`scripts/pilot_counts.py`** prints them after the not_seen items, and gives them in `--json`.
 
 **Tests:** `tests/integration/test_pilot_counts.py`.
+
+### Amendment 2026-11-24 (M3): thresholds chosen on PILOT
+
+Spec v0.8 §20 #39 (thresholds) is decided by researcher decision; the table rows and their
+concepts are unchanged.
+
+- **`scripts/classifier_thresholds.py`** runs the configured classifier on every PILOT study's
+  image and compares, per table label, the studies it flags (probability >= threshold) with the
+  studies whose CheXpert label for the concept is positive or uncertain. Every manifest hash is
+  checked against the key first. It prints counts and fixed names only and changes no file.
+- **The rule.** A label with at least 10 reference positives keeps 0.5 when it flags 0.5x-2x as
+  many studies as the reference; otherwise it takes the multiple of 0.05 whose flagged count is
+  nearest the reference count (ties: nearer 0.5). A rarer label is not fitted: it takes the
+  threshold most of the fitted labels share (ties: nearer 0.5; 0.5 if none). The shared step
+  was added after the first PILOT run showed 0.5, the library's operating point, flagging 55-91
+  of 150 studies for every label.
+- **Result** (`config/classifier_table.yaml`): Edema 0.6; every other label 0.75. This
+  replaces the `DRAFT(spec§20#39)` placeholder 0.5 above and in decisions 0010 and 0012.
+- Thresholds are chosen on PILOT only, never on evaluator scores, and are frozen with the seed
+  at M3.
+
+**Tests:** `tests/integration/test_classifier_thresholds.py`.

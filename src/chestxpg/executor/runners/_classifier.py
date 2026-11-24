@@ -16,7 +16,7 @@ import yaml
 from chestxpg.executor.runners._config import ClassifierLabel
 from chestxpg.vocab.vocabulary import Vocabulary
 
-# The draft table: DRAFT(spec§20#39), see the file itself.
+# The table; its thresholds were chosen on PILOT (spec v0.8 §20 #39, decided 2026-11-24).
 DEFAULT_CLASSIFIER_TABLE = Path("config") / "classifier_table.yaml"
 _ROW_KEYS = {"concept", "threshold"}
 

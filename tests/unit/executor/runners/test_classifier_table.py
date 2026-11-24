@@ -93,8 +93,8 @@ XRV_ALL_LABELS = frozenset(
 
 @pytest.mark.integrity
 def test_committed_table_maps_every_active_concept_the_weights_cover() -> None:
-    """Decision 0019: one label per covered active concept, each at the placeholder 0.5.
-    SUPPORT_DEVICE has no output in these weights."""
+    """Decision 0019: one label per covered active concept. SUPPORT_DEVICE has no output in
+    these weights. Thresholds chosen on PILOT (decision 0019 amendment 2026-11-24; §20 #39)."""
     vocabulary = load_vocabulary(SPEC_VOCAB_PATH)
     table = load_classifier_table(TABLE, vocabulary)
 
@@ -114,5 +114,7 @@ def test_committed_table_maps_every_active_concept_the_weights_cover() -> None:
     assert set(vocabulary.active_concept_ids()) - {r.concept for r in table.values()} == {
         "SUPPORT_DEVICE"
     }
-    assert {row.threshold for row in table.values()} == {0.5}
-    assert "DRAFT(spec§20#39)" in TABLE.read_text(encoding="utf-8")
+    assert {label: row.threshold for label, row in table.items()} == {
+        label: 0.6 if label == "Edema" else 0.75 for label in table
+    }
+    assert "DRAFT(spec§20#39)" not in TABLE.read_text(encoding="utf-8")

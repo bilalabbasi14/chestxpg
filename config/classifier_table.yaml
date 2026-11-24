@@ -9,37 +9,40 @@
 # Infiltration, Emphysema, Fibrosis, Pneumonia, Pleural_Thickening and Hernia map to no active
 # concept.
 #
-# DRAFT(spec§20#39): every threshold is the placeholder 0.5, the library's own operating point
-# (it rescales each output so that its threshold, set on its training data, maps to 0.5). It is
-# NOT chosen on our data: thresholds are set on PILOT before M3.
+# Thresholds (spec v0.8 §20 #39; researcher decisions 2026-11-24): chosen on the 150 PILOT
+# studies by scripts/classifier_thresholds.py, against CheXpert labels (positive or uncertain),
+# never on evaluator scores. At the library's own operating point (0.5) every label flagged 55-91
+# of 150 studies. A label with at least 10 reference positives takes the multiple of 0.05 whose
+# flagged count is nearest its reference count; a rarer label takes the threshold most of those
+# share (0.75), as it is too rare to fit.
 labels:
   Atelectasis:
     concept: ATELECTASIS
-    threshold: 0.5
+    threshold: 0.75
   Cardiomegaly:
     concept: CARDIOMEGALY
-    threshold: 0.5
+    threshold: 0.75
   Consolidation:
     concept: CONSOLIDATION
-    threshold: 0.5
+    threshold: 0.75
   Edema:
     concept: EDEMA
-    threshold: 0.5
+    threshold: 0.6
   Effusion:
     concept: PLEURAL_EFFUSION
-    threshold: 0.5
+    threshold: 0.75
   Enlarged Cardiomediastinum:
     concept: ENLARGED_CARDIOMEDIASTINUM
-    threshold: 0.5
+    threshold: 0.75
   Fracture:
     concept: FRACTURE
-    threshold: 0.5
+    threshold: 0.75
   Lung Lesion:
     concept: LUNG_LESION
-    threshold: 0.5
+    threshold: 0.75
   Lung Opacity:
     concept: LUNG_OPACITY
-    threshold: 0.5
+    threshold: 0.75
   Pneumothorax:
     concept: PNEUMOTHORAX
-    threshold: 0.5
+    threshold: 0.75

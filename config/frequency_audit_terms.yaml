@@ -1,0 +1,22 @@
+# Term lists for the vocabulary frequency audit (spec v0.8 §8 "Vocabulary frequency audit
+# (D9)"; researcher decision 2026-11-24, M2b-audit). One entry per candidate concept of the
+# vocabulary: exactly the candidate IDs, each with a non-empty list of lower-case terms.
+#
+# A Findings section mentions a candidate when one of its terms appears as whole words, and
+# the mention is negated when a vocabulary negation cue comes earlier in the same sentence.
+# Terms are each candidate's display name plus the wording its vocabulary source quotes and
+# common variants. Draft wording [CLIN]: used only to count, never in a prompt or a report.
+terms:
+  LOW_LUNG_VOLUMES: ["low lung volumes", "low lung volume", "lung volumes are low"]
+  HYPERINFLATION: ["hyperinflation", "hyperinflated", "hyperexpansion", "hyperexpanded"]
+  EMPHYSEMA: ["emphysema", "emphysematous"]
+  PULMONARY_VASCULAR_CONGESTION:
+    ["pulmonary vascular congestion", "vascular congestion", "vascular engorgement"]
+  SCARRING_FIBROSIS: ["scarring", "scar", "fibrosis", "fibrotic"]
+  MEDIASTINAL_WIDENING:
+    ["widened mediastinum", "mediastinal widening", "mediastinum widened", "mediastinum is widened"]
+  HILAR_PROMINENCE: ["hilar prominence", "prominent hila", "prominent hilum", "hila are prominent"]
+  DEGENERATIVE_SPINE_CHANGES: ["degenerative changes of the spine", "degenerative changes", "spondylosis"]
+  OSTEOPENIA: ["osteopenia", "osteopenic", "demineralization"]
+  SURGICAL_CLIPS_WIRES:
+    ["sternal wires", "sternotomy wires", "median sternotomy", "surgical clips", "surgical clip"]

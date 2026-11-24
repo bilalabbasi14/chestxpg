@@ -7,8 +7,10 @@ from chestxpg.executor.runners._classifier import (
     load_classifier_table,
 )
 from chestxpg.executor.runners._config import (
+    PROBE_TEMPERATURE,
     PROBE_TEMPLATE_PREFIX,
     STRICT_SUFFIX,
+    TARGETED_SCHEMA_ID,
     ZOOM_TEMPLATE_PREFIX,
     ClassifierLabel,
     QualityFlagUse,
@@ -24,6 +26,7 @@ from chestxpg.executor.runners._other_text import (
     load_other_placeholders,
     recorded_placeholders,
 )
+from chestxpg.executor.runners._reads import PROBE_AGREEMENT, TARGETED_SCHEMA
 from chestxpg.executor.runners._replay import (
     TARGETED_FIELDS,
     RegionReplay,
@@ -44,9 +47,13 @@ __all__ = [
     "DEFAULT_OTHER_TEXT",
     "NOT_SEEN",
     "OTHER_PLACEHOLDERS_KEY",
+    "PROBE_AGREEMENT",
+    "PROBE_TEMPERATURE",
     "PROBE_TEMPLATE_PREFIX",
     "STRICT_SUFFIX",
     "TARGETED_FIELDS",
+    "TARGETED_SCHEMA",
+    "TARGETED_SCHEMA_ID",
     "ZOOM_TEMPLATE_PREFIX",
     "CheckedTemplateWriter",
     "ClassifierLabel",

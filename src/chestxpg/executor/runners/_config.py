@@ -60,8 +60,11 @@ class QualityFlagUse(StrEnum):
 class RunnerConfig:
     """`classifier_table`: label -> concept/threshold; without it SECOND_READ has no runner
     and a graph using it is refused (decision 0007). `quality_flags`: hedge, as the spec has
-    it, unless a run chooses advisory (decision 0010 amendment 2026-11-20)."""
+    it, unless a run chooses advisory (decision 0010 amendment 2026-11-20).
+    `other_placeholders`: lower-cased words an OTHER text may not be on its own (none by
+    default; a run loads them from config; decision 0010 amendment 2026-11-24)."""
 
     classifier_table: Mapping[str, ClassifierLabel] | None = None
     probe_temperature: float = PROBE_TEMPERATURE
     quality_flags: QualityFlagUse = QualityFlagUse.HEDGE
+    other_placeholders: frozenset[str] = frozenset()

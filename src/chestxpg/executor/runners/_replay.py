@@ -54,10 +54,17 @@ def region_template(
 
 
 def replay_region_reply(
-    vocabulary: Vocabulary, template_id: str, raw: str, parsed: Any, status: Outcome
+    vocabulary: Vocabulary,
+    template_id: str,
+    raw: str,
+    parsed: Any,
+    status: Outcome,
+    *,
+    other_placeholders: frozenset[str] = frozenset(),
 ) -> RegionReplay | None:
     """An ASSESS_REGION call's reply as the runner read it; None if `template_id` is not an
-    ASSESS_REGION template of this vocabulary."""
+    ASSESS_REGION template of this vocabulary. `other_placeholders`: the run's OTHER
+    placeholder words (its manifest's `other_placeholders`; none for earlier runs)."""
     place = region_template(vocabulary, template_id)
     if place is None:
         return None
@@ -69,7 +76,13 @@ def replay_region_reply(
     if not isinstance(parsed, dict):
         return RegionReplay()
     schema = vocabulary.region_output_schema(covers, crop_side=side)
-    items = ItemParser(vocabulary, {qs.region: qs for qs in question_sets}, schema, side)
+    items = ItemParser(
+        vocabulary,
+        {qs.region: qs for qs in question_sets},
+        schema,
+        side,
+        other_placeholders=other_placeholders,
+    )
     result = items.parse(parsed)
     return RegionReplay(answers=result.answers, issues=result.issues, not_seen=result.not_seen)
 

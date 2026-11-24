@@ -20,7 +20,10 @@ What it runs:
   set is refused;
 - with QUALITY_CHECK's region flags advisory unless --quality-flags hedge: each flag is logged
   `quality_flag_not_applied` and none is applied, until a quality prompt works on PILOT data
-  (decision 0010 amendment 2026-11-20). The manifests record `quality_flags`.
+  (decision 0010 amendment 2026-11-20). The manifests record `quality_flags`;
+- with the OTHER placeholder words of config/other_text.yaml: arm D drops an OTHER item whose
+  whole text is one of them (decision 0010 amendment 2026-11-24). The manifests record
+  `other_placeholders`, and a determinism rerun must use the same words.
 
 Splits: PILOT (the default) and POOL. CONFIRM and TEST are refused: the seed graph and the
 template set are drafts, and a run never uses a non-frozen graph there (spec v0.7 §6 step 1).
@@ -69,9 +72,13 @@ from chestxpg.enums import Arm, Outcome, Split
 from chestxpg.executor import ExecutorConfig, StudyInput, execute
 from chestxpg.executor.runners import (
     DEFAULT_CLASSIFIER_TABLE,
+    DEFAULT_OTHER_TEXT,
+    OTHER_PLACEHOLDERS_KEY,
     QualityFlagUse,
     RunnerConfig,
     load_classifier_table,
+    load_other_placeholders,
+    recorded_placeholders,
     standard_runners,
 )
 from chestxpg.graph import Graph
@@ -111,6 +118,7 @@ DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.3.yaml"
 REGISTRY_DIR = REPO_ROOT / DEFAULT_REGISTRY_DIR
 TEMPLATE_MANIFEST = REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST
 CLASSIFIER_TABLE = REPO_ROOT / DEFAULT_CLASSIFIER_TABLE
+OTHER_TEXT = REPO_ROOT / DEFAULT_OTHER_TEXT
 SEED_GRAPH_ID = "seed-v0-draft"
 MANIFEST_DIR_VARIABLE = "CHESTXPG_MANIFEST_DIR"
 JPG_DIR_VARIABLE = "CHESTXPG_JPG_DIR"
@@ -326,6 +334,8 @@ def _setup(manifest: RunManifest) -> dict[str, Any]:
         "models": models,
         # a run that recorded no mode predates it and applied its flags
         QUALITY_FLAGS: config.get(QUALITY_FLAGS, QualityFlagUse.HEDGE.value),
+        # a run that recorded no words predates them and kept every placeholder OTHER text
+        OTHER_PLACEHOLDERS_KEY: sorted(recorded_placeholders(config)),
     }
 
 
@@ -344,7 +354,12 @@ def _run_graph(
 ) -> None:
     table = load_classifier_table(CLASSIFIER_TABLE, vocabulary)
     use = QualityFlagUse(manifest.config[QUALITY_FLAGS])
-    runners = standard_runners(vocabulary, RunnerConfig(classifier_table=table, quality_flags=use))
+    runner_config = RunnerConfig(
+        classifier_table=table,
+        quality_flags=use,
+        other_placeholders=recorded_placeholders(manifest.config),
+    )
+    runners = standard_runners(vocabulary, runner_config)
     with JsonlTracer(run_dir, manifest=manifest, clock=CLOCK) as tracer:
         for row, image_ref in studies:
             execute(
@@ -474,6 +489,7 @@ def _main(args: argparse.Namespace) -> int:
         **backends.manifest_config(),
         "max_calls": args.max_calls,
         QUALITY_FLAGS: args.quality_flags.value,
+        OTHER_PLACEHOLDERS_KEY: sorted(load_other_placeholders(OTHER_TEXT)),
         "data": {
             "manifest": manifest_path.name,
             "manifest_sha256": file_sha256(manifest_path),

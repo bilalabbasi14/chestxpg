@@ -1,0 +1,19 @@
+# Second lexicon for the lexicon-swap sensitivity analysis (spec v0.8 §4.5, §11.6 item 10;
+# V7-11; B2.19). Wording approved by the researchers 2026-11-24 (M2b-lex2); draft [CLIN] until
+# the vocabulary freeze (M2b), when the vocabulary's lexicon.second_lexicon names this file and
+# its hash. It only re-renders logged evidence through the same renderer; no run writes with it.
+# Same form and placeholders as the vocabulary's lexicon. Never tuned to evaluator scores.
+lexicon:
+  status: draft
+  never_tuned_to_evaluator_scores: true
+  assertion_phrases:
+    present_definite: "{side_adj} {display} is present{zone_phr}."
+    present_probable: "Findings are consistent with {side_adj} {display}{zone_phr}."
+    indeterminate: "{side_adj} {display}{zone_phr} cannot be excluded."
+    absent: "{display} is not seen."
+  absent_sided:
+    phrase: "{side_adj} {display} is not seen."
+    writer_use: not_enabled
+  zone_phrase: " involving the {zone} zone"
+  device_present: "{subtype_display} is in place."
+  other_present: "{side_adj} {other_text} is seen."

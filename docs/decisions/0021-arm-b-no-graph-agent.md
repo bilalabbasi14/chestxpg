@@ -89,3 +89,13 @@ After round 0 on PILOT 1–50 (researcher decision 2026-11-25, M4-B-cap):
   revision. A departure from spec §9.3 rule 1 as written, recorded for the v0.8.1 amendment.
 
 **Tests:** `tests/unit/arms/test_agent.py` (second read once; three tools under 11).
+
+### Amendment 2026-11-25: round 2, the guidance lists only the available tools
+
+Round 1 on PILOT 1–50: guidance suggested the second read again after it had run (its tool
+list was fixed text), giving 20 invalid choices. The tool descriptions are now one fragment
+per tool (`arm_b_tool_zoom`, `arm_b_tool_second_read`, `arm_b_tool_finish`), and
+`AgentGuidanceContext.available` lists the actions still admissible, so the guidance sees what
+the controller may choose, as arm D's guidance sees only reachable transitions.
+
+**Tests:** `tests/unit/models/test_agent_fields.py`, `tests/unit/arms/test_agent.py`.

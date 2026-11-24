@@ -4,7 +4,7 @@
 (decision 0017)."""
 
 from chestxpg.enums import FailureCode, Outcome
-from chestxpg.executor._decide import PROCEED
+from chestxpg.executor._decide import PROCEED, asserts_finding, finding_terms, suggested_action
 from chestxpg.executor._graph import reserve_at_start
 from chestxpg.executor.executor import execute
 from chestxpg.executor.interface import (
@@ -38,6 +38,9 @@ __all__ = [
     "Outcome",
     "RunnerFactory",
     "StudyInput",
+    "asserts_finding",
     "execute",
+    "finding_terms",
     "reserve_at_start",
+    "suggested_action",
 ]

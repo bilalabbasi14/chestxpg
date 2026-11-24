@@ -17,7 +17,14 @@ When allowed, its header's source says `smoke_test: true`.
 from dataclasses import dataclass
 from pathlib import Path
 
-from chestxpg.arms import SinglePassRun, is_single_pass_run, load_single_pass_run
+from chestxpg.arms import (
+    AgentRun,
+    SinglePassRun,
+    is_agent_run,
+    is_single_pass_run,
+    load_agent_run,
+    load_single_pass_run,
+)
 from chestxpg.data.errors import DataFileError
 from chestxpg.data.report_files import (
     MACHINE_GENERATED_NOTICE,
@@ -93,9 +100,10 @@ def generated_reports(
 
 
 def single_pass_reports(
-    run: SinglePassRun, *, allow_smoke: bool = False
+    run: SinglePassRun | AgentRun, *, allow_smoke: bool = False
 ) -> tuple[ReportFileHeader, dict[str, str]]:
-    """The header and the texts of an arm-A run; refused like `generated_reports`."""
+    """The header and the texts of an arm-A or arm-B run (each study's final Findings);
+    refused like `generated_reports`."""
     _refuse_smoke(run.manifest.split, run.manifest.run_id, allow_smoke)
     texts: dict[str, str] = {}
     for record in run.studies:
@@ -143,7 +151,13 @@ def export_generated(run_dir: Path, out: Path, *, allow_smoke: bool = False) -> 
     `DataFileError` for an existing output."""
     if out.exists():  # before reading anything
         raise DataFileError(f"{out.name}: already exists")
-    if is_single_pass_run(run_dir):
+    if is_agent_run(run_dir):
+        try:
+            agent = load_agent_run(run_dir)
+        except ValueError as error:
+            raise EvaluationError(f"arm B log: {error}") from None
+        header, texts = single_pass_reports(agent, allow_smoke=allow_smoke)
+    elif is_single_pass_run(run_dir):
         try:
             single_pass = load_single_pass_run(run_dir)
         except ValueError as error:

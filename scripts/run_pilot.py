@@ -62,10 +62,17 @@ from typing import Any
 import yaml
 
 from chestxpg.arms import (
+    AgentBackends,
+    AgentManifest,
+    AgentRules,
+    AgentStudy,
+    AgentTracer,
     SinglePassManifest,
     SinglePassStudy,
     SinglePassTracer,
+    load_agent_run,
     load_single_pass_run,
+    run_agent,
     run_single_pass,
 )
 from chestxpg.data import DataFileError, load_hash_key
@@ -73,7 +80,14 @@ from chestxpg.data.hashing import HASH_KEY_FILE, file_sha256, study_hash
 from chestxpg.data.outputs import MANIFEST_FILES
 from chestxpg.data.references import ManifestRow, read_manifest
 from chestxpg.enums import Arm, Outcome, Split
-from chestxpg.executor import ExecutorConfig, StudyInput, execute
+from chestxpg.executor import (
+    ExecutorConfig,
+    StudyInput,
+    asserts_finding,
+    execute,
+    finding_terms,
+    suggested_action,
+)
 from chestxpg.executor.runners import (
     DEFAULT_CLASSIFIER_TABLE,
     DEFAULT_OTHER_TEXT,
@@ -110,6 +124,7 @@ from chestxpg.tracing import (
 )
 from chestxpg.validation import (
     DEFAULT_TEMPLATE_MANIFEST,
+    INPUT_CROP_SIDES,
     load_template_ids,
     validate,
     worst_case_calls,
@@ -129,7 +144,12 @@ MANIFEST_DIR_VARIABLE = "CHESTXPG_MANIFEST_DIR"
 JPG_DIR_VARIABLE = "CHESTXPG_JPG_DIR"
 RUNNABLE_SPLITS = (Split.PILOT, Split.POOL)
 FROZEN_ONLY_SPLITS = (Split.CONFIRM, Split.TEST)
-ARMS = ("D", "A")
+ARMS = ("D", "A", "B")
+DEFAULT_ARMS = ("D", "A")  # arm B runs when named
+# Arm B, the no-graph agent (decision 0021): its own template set, and its cap, arm D's mean
+# realised calls on PILOT (8.92 on the M3 acceptance run; spec §9.3; researcher decision M4-B)
+AGENT_TEMPLATES = REPO_ROOT / "config" / "templates" / "arm_b_v1.yaml"
+AGENT_MAX_CALLS = 9
 HASH_SCHEME = "hmac-sha256"
 QUALITY_FLAGS = "quality_flags"  # manifest config key: arm D's QualityFlagUse
 # The model fields a determinism rerun must share with the earlier run.
@@ -201,7 +221,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--offset", type=_nonnegative, help="skip the first N studies (before --limit)"
     )
-    parser.add_argument("--arms", type=_arms, help="D, A or D,A (default)")
+    parser.add_argument("--arms", type=_arms, help="any of D, A and B (default: D,A)")
     parser.add_argument(
         "--templates", type=Path, help="a template set; default: the set frozen at M3"
     )
@@ -437,6 +457,50 @@ def _report_graph(run_dir: Path) -> None:
     )
 
 
+def _agent_rules(vocabulary: Vocabulary) -> AgentRules:
+    """What arm B shares with arm D (decision 0021): the crops, the classifier thresholds, the
+    advice cap and the advice checks."""
+    terms = finding_terms(vocabulary)
+    table = load_classifier_table(CLASSIFIER_TABLE, vocabulary)
+    return AgentRules(
+        max_calls=AGENT_MAX_CALLS,
+        crops={side: crop for crop, side in INPUT_CROP_SIDES.items()},
+        thresholds={label: row.threshold for label, row in table.items()},
+        advice_max_new_tokens=ExecutorConfig(run_id="arm-b").advice_max_new_tokens,
+        asserts_finding=lambda advice: asserts_finding(advice, terms),
+        suggested_action=suggested_action,
+    )
+
+
+def _report_agent(run_dir: Path) -> None:
+    run = load_agent_run(run_dir)
+    statuses = Counter(s.status for s in run.studies)
+    tools = Counter(tool for s in run.studies for tool in s.tools)
+    codes = Counter(code.value for s in run.studies for code in s.failures)
+    print(
+        f"arm B (no-graph agent): studies {len(run.studies)}, failed {statuses[Outcome.ERROR]}, "
+        f"revised {sum(s.revised for s in run.studies)}"
+    )
+    print("  tools run: " + (", ".join(f"{t} {n}" for t, n in sorted(tools.items())) or "none"))
+    print(f"  guidance calls: {sum(s.guidance_calls for s in run.studies)}")
+    suggested = [s for s in run.steps if s.suggested is not None]
+    followed = sum(s.suggested == s.chosen for s in suggested)
+    discarded = sum(s.advice_discarded for s in run.steps)
+    print(
+        f"  steps {len(run.steps)}: suggested-action line {len(suggested)}, followed "
+        f"{followed}, advice discarded {discarded}"
+    )
+    print(
+        "  failure records: " + (", ".join(f"{c} {n}" for c, n in sorted(codes.items())) or "none")
+    )
+    print(_calls_per_study([s.totals.calls for s in run.studies]))
+    print(
+        _timings(
+            "seconds per call", [c.latency_s for c in run.calls if c.status is not Outcome.ERROR]
+        )
+    )
+
+
 def _report_single_pass(run_dir: Path) -> None:
     run = load_single_pass_run(run_dir)
     statuses = Counter(s.status for s in run.studies)
@@ -477,7 +541,7 @@ def _main(args: argparse.Namespace) -> int:
         raise Refused("--determinism reruns arm D only")
     if args.determinism is not None and args.offset is not None:
         raise Refused("--offset does not go with --determinism, which reruns the earlier studies")
-    arms = ("D",) if args.determinism is not None else args.arms or ARMS
+    arms = ("D",) if args.determinism is not None else args.arms or DEFAULT_ARMS
     split = _split(args.split)
     manifest_dir = _directory(args.manifest_dir, "--manifest-dir", MANIFEST_DIR_VARIABLE)
     jpg_dir = _directory(args.jpg_dir, "--jpg-dir", JPG_DIR_VARIABLE)
@@ -587,6 +651,41 @@ def _main(args: argparse.Namespace) -> int:
                 tracer,
             )
         _report_single_pass(out / run_id)
+    if "B" in arms:
+        run_id = f"{prefix}-B-{_stamp()}"
+        agent_templates = load_template_set(AGENT_TEMPLATES)
+        agent_backends = (
+            backends.with_templates(agent_templates)
+            if hasattr(backends, "with_templates")
+            else backends
+        )
+        agent_config = {
+            **run_config,
+            **(
+                agent_backends.manifest_config()
+                if hasattr(agent_backends, "manifest_config")
+                else {}
+            ),
+            "max_calls": AGENT_MAX_CALLS,
+            FROZEN_TEMPLATES_KEY: False,
+        }
+        agent = AgentManifest(
+            run_id=run_id, arm=Arm.B, split=split, config=agent_config, code_version=code_version
+        )
+        with AgentTracer(out / run_id, agent, clock=CLOCK) as tracer:
+            run_agent(
+                [AgentStudy(study_id=row.study_hash, image_ref=ref) for row, ref in studies],
+                AgentBackends(
+                    vlm=agent_backends.vlm,
+                    free_text=agent_backends.free_text,
+                    guidance=agent_backends.guidance,
+                    controller=agent_backends.controller,
+                    classifier=agent_backends.classifier,
+                ),
+                _agent_rules(vocabulary),
+                tracer,
+            )
+        _report_agent(out / run_id)
     peak = backends.peak_gpu_memory_bytes()
     print(f"peak GPU memory: {f'{peak / 2**30:.2f} GiB' if peak else 'not available'}")
     return 0

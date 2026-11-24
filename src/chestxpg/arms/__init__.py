@@ -1,6 +1,21 @@
-"""Graph-less arms (spec v0.7 §9.1; decision 0016): arm A, the single pass, with its minimal run
-logs. Arm B (the no-graph agent, M4) comes later."""
+"""Graph-less arms (spec v0.8 §9.1): arm A, the single pass (decision 0016), and arm B, the
+no-graph agent (decision 0021), each with its own run logs."""
 
+from chestxpg.arms.agent import (
+    AGENT_FILES,
+    AgentBackends,
+    AgentCallRecord,
+    AgentManifest,
+    AgentRules,
+    AgentRun,
+    AgentStepRecord,
+    AgentStudy,
+    AgentStudyRecord,
+    AgentTracer,
+    is_agent_run,
+    load_agent_run,
+    run_agent,
+)
 from chestxpg.arms.single_pass import (
     ARM_A_TEMPLATE_ID,
     SINGLE_PASS_FILES,
@@ -16,15 +31,28 @@ from chestxpg.arms.single_pass import (
 )
 
 __all__ = [
+    "AGENT_FILES",
     "ARM_A_TEMPLATE_ID",
     "SINGLE_PASS_FILES",
+    "AgentBackends",
+    "AgentCallRecord",
+    "AgentManifest",
+    "AgentRules",
+    "AgentRun",
+    "AgentStepRecord",
+    "AgentStudy",
+    "AgentStudyRecord",
+    "AgentTracer",
     "SinglePassCallRecord",
     "SinglePassManifest",
     "SinglePassRun",
     "SinglePassStudy",
     "SinglePassStudyRecord",
     "SinglePassTracer",
+    "is_agent_run",
     "is_single_pass_run",
+    "load_agent_run",
     "load_single_pass_run",
+    "run_agent",
     "run_single_pass",
 ]

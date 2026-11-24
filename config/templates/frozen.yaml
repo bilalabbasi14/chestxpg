@@ -1,0 +1,14 @@
+# The template set frozen at M3 (spec v0.8 §9.4, §14 M3; researcher decisions 2026-11-24, M3-48;
+# decision 0020 amendment 2026-11-25). Region-read variant V8 on the draft set templates-v0.1,
+# with the OTHER names-no-finding rule (config/other_text.yaml) in the parser.
+#
+# The set's SHA-256 is over both files, the base's first (models/templates.py). It is the hash
+# the M3 acceptance run on PILOT recorded, so the files keep their bytes: their `status: draft`
+# lines are left as they were, and this pin is what freezes them. scripts/run_pilot.py uses this
+# set by default and refuses it if its hash differs. Never edit the set files: a change is a new
+# set and a new pin, decided by the researchers.
+frozen_at: M3
+date: 2026-11-25
+set: region_v8.yaml
+id: templates-v0.1-region-v8
+sha256: eb66b747f5274e14e9dfa1681890540a9637b20fbabb387e3fa353ed3226cb5c

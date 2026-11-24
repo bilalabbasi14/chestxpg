@@ -114,7 +114,7 @@ from chestxpg.vocab import Vocabulary, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DRAFT_TEMPLATES = REPO_ROOT / "config" / "templates" / "templates_v0.1.yaml"
-DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.3.yaml"
+DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
 REGISTRY_DIR = REPO_ROOT / DEFAULT_REGISTRY_DIR
 TEMPLATE_MANIFEST = REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST
 CLASSIFIER_TABLE = REPO_ROOT / DEFAULT_CLASSIFIER_TABLE

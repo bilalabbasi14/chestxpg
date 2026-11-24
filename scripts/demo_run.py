@@ -56,7 +56,7 @@ from chestxpg.viz import render
 from chestxpg.vocab import Vocabulary, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-VOCAB_PATH = REPO_ROOT / "docs" / "spec" / "vocab_v0.3.yaml"
+VOCAB_PATH = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
 GRAPH_ID = "seed-v0-draft"
 
 # DEMO-ONLY call cap: the seed's B5 worst case (decision 0012). The real cap is set from P0

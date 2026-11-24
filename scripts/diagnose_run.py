@@ -23,7 +23,7 @@ from chestxpg.validation import load_arm_template_ids, load_template_ids
 from chestxpg.vocab import load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.3.yaml"
+DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
 DEFAULT_TEMPLATES = REPO_ROOT / "graphs" / "templates.txt"
 DEFAULT_ARM_TEMPLATES = REPO_ROOT / "graphs" / "arm_templates.txt"
 

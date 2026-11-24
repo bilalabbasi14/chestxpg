@@ -68,7 +68,7 @@ def main(argv: Sequence[str] | None = None, *, serve: Callable[..., Any] | None 
             "--graphs",
             str(ROOT / "graphs"),
             "--vocab",
-            str(ROOT / "docs" / "spec" / "vocab_v0.3.yaml"),
+            str(ROOT / "docs" / "spec" / "vocab_v1.0.yaml"),
             "--templates",
             str(ROOT / "graphs" / "templates.txt"),
             "--classifier-table",

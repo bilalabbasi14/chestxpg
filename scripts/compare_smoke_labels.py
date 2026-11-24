@@ -46,7 +46,7 @@ from chestxpg.tracing import load_run
 from chestxpg.vocab import Vocabulary, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.3.yaml"
+DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
 
 NIH_NAME = re.compile(r"^\d{8}_\d{3}\.png$")
 IMAGE_INDEX = "Image Index"

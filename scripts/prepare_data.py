@@ -36,7 +36,7 @@ from chestxpg.data.outputs import METADATA_FILE
 from chestxpg.vocab import load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v0.3.yaml"
+DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
 JPG_DIR_VARIABLE = "CHESTXPG_JPG_DIR"
 REPORTS_DIR_VARIABLE = "CHESTXPG_REPORTS_DIR"
 

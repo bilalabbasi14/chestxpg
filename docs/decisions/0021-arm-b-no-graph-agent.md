@@ -99,3 +99,22 @@ per tool (`arm_b_tool_zoom`, `arm_b_tool_second_read`, `arm_b_tool_finish`), and
 the controller may choose, as arm D's guidance sees only reachable transitions.
 
 **Tests:** `tests/unit/models/test_agent_fields.py`, `tests/unit/arms/test_agent.py`.
+
+### Amendment 2026-11-25: arm B frozen (M4)
+
+Researcher decision 2026-11-25 (M4-B-freeze), after round 2 on PILOT 1–50 (realised calls 10.7
+per study against arm D's 8.92, +20%; no invalid choice; the controller followed the suggested
+action in 140 of 142 steps):
+- **Frozen:** `arm_b_v1.yaml` round 2 with cap 11, pinned by `config/templates/frozen_arm_b.yaml`
+  (the set's SHA-256 as round 2 recorded; the files keep their bytes). `scripts/run_pilot.py`
+  runs arm B with it, refuses it if the hash differs and records `templates_frozen: true`.
+- **Departure from M4's "realised calls within 10% of D on PILOT".** With 3-call steps no cap
+  gives arm B 8.92 ± 10% (cap 9 or 10: at most 8 calls; cap 11: 3, 7, 10 or 11). The fair arm B
+  uses 20% more calls than arm D, the conservative direction for H2. Realised calls are reported
+  per arm, with the spec's fallback for unmatched calls (cost–error curve; the matched-subset
+  analysis on TEST, §9.3 rule 2).
+- Rounds used: 2 of 3 (§9.4). Round 1 (cap 11, 9.1 calls) was not chosen: its fixed tool list
+  made arm B waste 20 steps asking for a tool it could no longer use.
+
+**Tests:** `tests/integration/test_template_library.py` (the pin),
+`tests/integration/test_run_pilot.py` (the refusal).

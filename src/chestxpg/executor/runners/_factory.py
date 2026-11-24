@@ -29,9 +29,12 @@ def standard_runners(vocabulary: Vocabulary, config: RunnerConfig | None = None)
     def quality(ctx: NodeContext) -> NodeRunner:
         return QualityRunner(ctx, config.quality_flags)
 
+    def assess(ctx: NodeContext) -> NodeRunner:
+        return AssessRunner(ctx, config.other_placeholders)
+
     factories: dict[NodeType, RunnerFactory] = {
         NodeType.QUALITY_CHECK: quality,
-        NodeType.ASSESS_REGION: AssessRunner,
+        NodeType.ASSESS_REGION: assess,
         NodeType.RECORD: RecordRunner,
         NodeType.ZOOM: ZoomRunner,
         NodeType.PROBE: probe,

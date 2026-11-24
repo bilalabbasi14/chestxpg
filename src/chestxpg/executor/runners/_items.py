@@ -34,6 +34,14 @@ A read keeps at most one OTHER item per region (task 3d round 2; the prompt and 
 ask for at most one): the first that passes its checks. A later one is dropped, logged
 `parse_fail` ("a second OTHER item"), with the issue `other_limit`.
 
+An OTHER item that names no finding is dropped before that limit is applied, logged
+`parse_fail` ("names no finding"), with the issue `other_not_finding` (task 3d round 2;
+researcher approval 2026-11-24): its whole text is one of the run's placeholder words
+(`RunnerConfig.other_placeholders`, from config), or every word of at least four letters in it
+is a word of its region's scope or display name in the vocabulary (the model naming the
+region's structure). Two words match if one starts with the other, or both start with the same
+`STEM` letters: "lungs" matches "lung", "mediastinum" matches "mediastinal".
+
 Each drop also gives `ParseIssue`s: a reason from a closed set and the schema field it concerns
 (decision 0019), for run diagnostics. Neither ever holds a value from the reply.
 """
@@ -56,6 +64,13 @@ NA = "n/a"  # Side.NA and Zone.NA
 SEVERITY = "severity"
 COERCIBLE = ("side", "zone")  # in the order they are logged, then severity
 NOT_SEEN = "not_seen"  # a findings reply value only, never an assertion
+# an OTHER text names no finding if its words of at least WORD_MIN letters all match words of the
+# region's scope and display name (one starts with the other, or both share their first STEM
+# letters). DRAFT(task 3d round 2): set on PILOT counts; the shortest scope words in vocabulary
+# v0.3 have four letters ("hila", "ribs"); STEM 5 would make "cardiomegaly" match "cardiac".
+WORD_MIN = 4
+STEM = 7
+_WORD = re.compile(r"[a-z]+")
 
 
 class IssueKind(StrEnum):
@@ -72,6 +87,7 @@ class IssueKind(StrEnum):
     CONCEPT_NOT_ASKED = "concept_not_asked"
     OTHER_SCHEMA = "other_schema"
     OTHER_LIMIT = "other_limit"
+    OTHER_NOT_FINDING = "other_not_finding"
 
 
 @dataclass(frozen=True)
@@ -99,8 +115,11 @@ class ItemParser:
         question_sets: dict[str, QuestionSet],
         schema: dict[str, Any],
         crop_side: Side | None,
+        *,
+        other_placeholders: frozenset[str] = frozenset(),
     ) -> None:
         self.vocabulary = vocabulary
+        self.other_placeholders = other_placeholders
         self.sets = question_sets
         self.crop_side = crop_side
         self.other_id = next(
@@ -216,6 +235,11 @@ class ItemParser:
             candidate["side"] = side
         candidate, coerced = _coerced(self.findings.get((region, self.other_id)), candidate)
         if self._valid(self.findings, region, self.other_id, candidate, result):
+            if self._names_no_finding(region, other_text):
+                detail = f"item: {self.other_id} in {region}: names no finding"
+                result.drops.append((FailureCode.PARSE_FAIL, detail))
+                result.issues.append(ParseIssue(IssueKind.OTHER_NOT_FINDING, "other_text"))
+                return
             if region in self.other_kept:
                 detail = f"item: {self.other_id} in {region}: a second OTHER item"
                 result.drops.append((FailureCode.PARSE_FAIL, detail))
@@ -234,6 +258,19 @@ class ItemParser:
                     other_text=other_text,
                 )
             )
+
+    def _names_no_finding(self, region: str, text: str) -> bool:
+        """A placeholder word of the run, or only words of the region's own scope."""
+        if text.strip().strip(".").strip().lower() in self.other_placeholders:
+            return True
+        words = [w for w in _WORD.findall(text.lower()) if len(w) >= WORD_MIN]
+        if not words:
+            return False
+        own = " ".join(
+            [*self.vocabulary.region_scope(region), self.vocabulary.region_display(region)]
+        )
+        scope = {w for w in _WORD.findall(own.lower()) if len(w) >= WORD_MIN}
+        return all(any(_same_word(w, s) for s in scope) for w in words)
 
     def _disguised(self, text: str) -> list[str]:
         """V7-9: text that starts with a negation cue (a disguised negative, R2/R5) or holds
@@ -394,3 +431,8 @@ def _concept_terms(vocabulary: Vocabulary) -> dict[str, set[str]]:
         concept = vocabulary.concept(concept_id)
         terms[concept_id] = {t.lower() for t in [concept.display, *concept.synonyms] if t}
     return terms
+
+
+def _same_word(a: str, b: str) -> bool:
+    """One word starts with the other, or both start with the same STEM letters."""
+    return a.startswith(b) or b.startswith(a) or (len(a) >= STEM and a[:STEM] == b[:STEM])

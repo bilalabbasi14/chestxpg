@@ -17,6 +17,13 @@ from chestxpg.executor.runners._config import (
 from chestxpg.executor.runners._factory import standard_runners
 from chestxpg.executor.runners._final import CheckedTemplateWriter
 from chestxpg.executor.runners._items import NOT_SEEN, IssueKind, ParseIssue
+from chestxpg.executor.runners._other_text import (
+    DEFAULT_OTHER_TEXT,
+    OTHER_PLACEHOLDERS_KEY,
+    OtherTextError,
+    load_other_placeholders,
+    recorded_placeholders,
+)
 from chestxpg.executor.runners._replay import (
     TARGETED_FIELDS,
     RegionReplay,
@@ -29,7 +36,9 @@ from chestxpg.executor.runners._writer import TemplateWriter, plan_report
 
 __all__ = [
     "DEFAULT_CLASSIFIER_TABLE",
+    "DEFAULT_OTHER_TEXT",
     "NOT_SEEN",
+    "OTHER_PLACEHOLDERS_KEY",
     "PROBE_TEMPLATE_PREFIX",
     "STRICT_SUFFIX",
     "TARGETED_FIELDS",
@@ -38,13 +47,16 @@ __all__ = [
     "ClassifierLabel",
     "ClassifierTableError",
     "IssueKind",
+    "OtherTextError",
     "ParseIssue",
     "QualityFlagUse",
     "RegionReplay",
     "RunnerConfig",
     "TemplateWriter",
     "load_classifier_table",
+    "load_other_placeholders",
     "plan_report",
+    "recorded_placeholders",
     "region_template",
     "replay_region_reply",
     "replay_targeted_reply",

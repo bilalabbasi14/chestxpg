@@ -405,3 +405,18 @@ asks about. Everything else is as in V7. `TEMPLATE_SET_NAMES` adds V8.
 **Tests:** `tests/integration/test_region_variants.py` checks that V8 renders and parses every
 region read and passes the linter, that V8 differs from V7 only in the two fragments, and that
 the airway read has no Part 2.
+
+### Amendment 2026-11-24 (task 3d round 2): V9
+
+On PILOT 101–150 the V8 airway read, which asks no question and lists only OTHER, gave an OTHER
+item in 50 of 50 reads, even with one OTHER item per region kept (decision 0010 amendment
+2026-11-24). **V9** (`region_v9.yaml`, `templates-v0.1-region-v9`, draft) is V8 with an OTHER-only
+Part 1 that asks for the decision first: a structure that looks as expected is not an
+abnormality; with none, the reply gives `"findings": []`; with one, one OTHER item whose text
+names the abnormality. The wording states what is and is not an item and makes no statement of
+how often either answer is right (template rule G1). Everything else is as in V8.
+`TEMPLATE_SET_NAMES` adds V9.
+
+**Tests:** `tests/integration/test_region_variants.py` checks that V9 renders and parses every
+region read and passes the linter, that V9 differs from V8 only in the two fragments, and that
+an airway reply with an empty findings list parses with no failure and no entry.

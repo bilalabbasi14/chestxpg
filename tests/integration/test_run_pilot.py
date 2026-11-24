@@ -594,7 +594,7 @@ def test_arm_b_runs_when_named_with_its_cap_and_logs(
     run = load_agent_run(agent_dir)
     assert run.manifest.arm is Arm.B
     assert run.manifest.config["max_calls"] == 11
-    assert run.manifest.config["templates_frozen"] is False
+    assert run.manifest.config["templates_frozen"] is True
     assert [s.study_hash for s in run.studies] == [row.study_hash for row in data.pilot]
     # the scripted controller answers "proceed", not an arm-B action: the loop ends at once
     for study in run.studies:
@@ -610,3 +610,25 @@ def test_the_default_arms_are_still_d_and_a(data: Data) -> None:
     assert data.main(data.args()) == 0
     assert data.runs("pilot-B-") == []
     assert len(data.runs("pilot-D-")) == len(data.runs("pilot-A-")) == 1
+
+
+def test_a_changed_frozen_arm_b_set_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    pin_file = REPO_ROOT / "config" / "templates" / "frozen_arm_b.yaml"
+    pin = yaml.safe_load(pin_file.read_text(encoding="utf-8"))
+    templates = tmp_path / "templates"
+    templates.mkdir()
+    for name in (pin["set"], "templates_v0.1.yaml"):
+        (templates / name).write_bytes((pin_file.parent / name).read_bytes())
+    with (templates / pin["set"]).open("a", encoding="utf-8") as handle:
+        handle.write("\n# edited after the freeze\n")
+    moved = templates / "frozen_arm_b.yaml"
+    moved.write_text(yaml.safe_dump(pin), encoding="utf-8")
+    script = _script()
+    script.REPO_ROOT = data.tmp / "repo"
+    script.BACKEND_FACTORY = data.factory
+    script.CLOCK = data.clock
+    script.AGENT_PIN = moved
+    assert script.main(data.args("--arms", "B")) == 2
+    assert "arm B's frozen template set has changed" in capsys.readouterr().err

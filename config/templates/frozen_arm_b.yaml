@@ -1,0 +1,13 @@
+# Arm B's template set, frozen after its PILOT rounds (spec v0.8 §9.4; researcher decision
+# 2026-11-25, M4-B-freeze; decision 0021 amendment 2026-11-25). Round 2 of arm_b_v1.yaml on the
+# draft set templates-v0.1, run with arm B's cap of 11.
+#
+# The SHA-256 is over both files, the base's first: the hash round 2 on PILOT 1-50 recorded, so
+# the files keep their bytes (their `status: draft` lines too) and this pin freezes them.
+# scripts/run_pilot.py runs arm B with this set and refuses it if its hash differs. Never edit
+# the set files: a change is a new set and a new pin, decided by the researchers.
+frozen_at: M4
+date: 2026-11-25
+set: arm_b_v1.yaml
+id: arm-b-v1
+sha256: e7d95816f2e11859e761a95dc61a2bc97915e24360f0db9acc6874ed238cae2c

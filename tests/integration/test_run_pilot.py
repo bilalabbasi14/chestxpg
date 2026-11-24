@@ -593,7 +593,7 @@ def test_arm_b_runs_when_named_with_its_cap_and_logs(
     (agent_dir,) = data.runs("pilot-B-")
     run = load_agent_run(agent_dir)
     assert run.manifest.arm is Arm.B
-    assert run.manifest.config["max_calls"] == 9
+    assert run.manifest.config["max_calls"] == 11
     assert run.manifest.config["templates_frozen"] is False
     assert [s.study_hash for s in run.studies] == [row.study_hash for row in data.pilot]
     # the scripted controller answers "proceed", not an arm-B action: the loop ends at once

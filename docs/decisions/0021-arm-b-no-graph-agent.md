@@ -76,3 +76,16 @@ and `agent_studies.jsonl` (draft, final Findings, revised or not, tools, totals)
 **Tests:** `tests/unit/arms/test_agent.py`, `tests/unit/models/test_agent_fields.py`,
 `tests/integration/test_run_pilot.py`, `tests/integration/test_export_agent.py`,
 `tests/integration/test_template_library.py`, `tests/unit/validation/test_templates.py`.
+
+### Amendment 2026-11-25: round 1 and the cap
+
+After round 0 on PILOT 1–50 (researcher decision 2026-11-25, M4-B-cap):
+- **Controller wording** (`arm_b_controller_v1`): the finding instruction names the zoom
+  actions. Round 0: the controller chose `zoom_right` 28 times, always with an empty finding.
+- **The second read once per study**: after it has run it is no longer an admissible action
+  (its output cannot change; round 0 ran it twice in 19 studies).
+- **The cap is 11**, not 9. With 3-call steps a cap of 9 allows at most 8 calls, 10.3% below arm
+  D's 8.92, so realised calls could not match (§9.3's purpose). 11 pays three tools and the
+  revision. A departure from spec §9.3 rule 1 as written, recorded for the v0.8.1 amendment.
+
+**Tests:** `tests/unit/arms/test_agent.py` (second read once; three tools under 11).

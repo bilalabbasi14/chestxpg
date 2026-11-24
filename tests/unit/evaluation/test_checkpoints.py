@@ -109,7 +109,7 @@ def test_the_sources_to_pin_are_recorded() -> None:
     assert CHEXBERT_SOURCE.licence == "MIT"
     # the original release only (researcher decision 2026-11-07): credentialed, local only
     assert (RADGRAPH_SOURCE.host, RADGRAPH_SOURCE.repository) == ("physionet", "radgraph/1.0.0")
-    assert RADGRAPH_SOURCE.path == "models/model_checkpoint"
+    assert RADGRAPH_SOURCE.path == "models/model_checkpoint/model.tar.gz"
     assert "Credentialed" in RADGRAPH_SOURCE.licence
     # CheXbert's tokenizer and BERT configuration, which its checkpoint does not hold
     assert BERT_BASE_UNCASED_SOURCE.repository == "google-bert/bert-base-uncased"

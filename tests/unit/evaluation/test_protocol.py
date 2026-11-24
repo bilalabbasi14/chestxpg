@@ -89,11 +89,10 @@ def test_without_the_extra_the_green_adapter_says_how_to_install_it(tmp_path: Pa
         load_green_model(tmp_path)
 
 
-def test_no_radgraph_inference_is_decided_yet(tmp_file: Path) -> None:
-    """The radgraph package could not be verified on the original checkpoint (decision 0015,
-    open question 1): the adapter loads nothing."""
-    with pytest.raises(AdapterUnavailable, match="radgraph"):
-        load_radgraph_model(tmp_file)
+@pytest.mark.skipif(_installed("torch", "radgraph"), reason="the evaluators extra is installed")
+def test_without_the_extra_the_radgraph_adapter_says_how_to_install_it(tmp_file: Path) -> None:
+    with pytest.raises(AdapterUnavailable, match="--extra evaluators"):
+        load_radgraph_model(tmp_file, bert_dir=tmp_file.parent)
 
 
 def test_stub_models_describe_themselves_as_simulated() -> None:

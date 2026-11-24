@@ -379,7 +379,7 @@ def test_each_set_is_summarised_and_the_sets_are_compared(
 @pytest.mark.parametrize(
     ("extra", "message"),
     [
-        (["--template-sets", "V0,V9"], "V9"),
+        (["--template-sets", "V0,V10"], "V10"),
         (["--template-sets", ""], "template-sets"),
         (["--template-sets", "V1", "--templates", "x.yaml"], "not both"),
     ],

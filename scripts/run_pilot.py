@@ -3,7 +3,7 @@
 
     UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/run_pilot.py \\
         --manifest-dir <dir> --jpg-dir <dir> --config <models.yaml> --out <dir> \\
-        --max-calls <int> [--split PILOT] [--limit N] [--arms D,A] [--templates <set>]
+        [--max-calls 29] [--split PILOT] [--limit N] [--arms D,A] [--templates <set>]
 
     ... --determinism <an earlier arm-D run directory> [--studies <file>] [--limit N]
     ... [--quality-flags advisory|hedge]
@@ -12,12 +12,13 @@ What it runs:
 - the studies of one split manifest from scripts/prepare_data.py (`manifest_<split>.csv`), in
   manifest order, the first --limit of them (default: all), after skipping the first --offset
   (default: none; not with --determinism);
-- arm D: the registered seed graph, on an in-memory copy with the integer call cap
-  --max-calls, which must be at least the seed's B5 worst case (28 calls); the seed's reserve
-  at START is kept;
+- arm D: the frozen seed graph `seed-v1` (spec §14 M3; decision 0012 amendment 2026-11-24),
+  with its own integer call cap (29); --max-calls, if given, must equal it. A draft seed would
+  run on an in-memory copy with the cap --max-calls, at least its B5 worst case (28 calls);
 - arm A: the single pass;
-- with the draft template set unless --templates names another; the smoke tests' placeholder
-  set is refused;
+- with the template set frozen at M3 (config/templates/frozen.yaml: V8 on templates-v0.1)
+  unless --templates names another; the frozen set is refused if its hash is not the pin's, and
+  the manifests record `templates_frozen`; the smoke tests' placeholder set is refused;
 - with QUALITY_CHECK's region flags advisory unless --quality-flags hedge: each flag is logged
   `quality_flag_not_applied` and none is applied, until a quality prompt works on PILOT data
   (decision 0010 amendment 2026-11-20). The manifests record `quality_flags`;
@@ -25,8 +26,9 @@ What it runs:
   whole text is one of them (decision 0010 amendment 2026-11-24). The manifests record
   `other_placeholders`, and a determinism rerun must use the same words.
 
-Splits: PILOT (the default) and POOL. CONFIRM and TEST are refused: the seed graph and the
-template set are drafts, and a run never uses a non-frozen graph there (spec v0.7 §6 step 1).
+Splits: PILOT (the default) and POOL. CONFIRM and TEST are refused: this is the pilot runner,
+and runs on those splits come only after pre-registration, with the researchers (spec v0.8
+R-1a; §6 step 1).
 
 Data: the manifest directory and the MIMIC-CXR-JPG directory come from the arguments or
 CHESTXPG_MANIFEST_DIR and CHESTXPG_JPG_DIR, and the study-hash key from CHESTXPG_HASH_KEY or the
@@ -57,6 +59,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from chestxpg.arms import (
     SinglePassManifest,
     SinglePassStudy,
@@ -82,7 +86,7 @@ from chestxpg.executor.runners import (
     standard_runners,
 )
 from chestxpg.graph import Graph
-from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
+from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry, GraphStatus
 from chestxpg.models import (
     BackendsConfig,
     BackendUnavailable,
@@ -113,13 +117,14 @@ from chestxpg.validation import (
 from chestxpg.vocab import Vocabulary, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DRAFT_TEMPLATES = REPO_ROOT / "config" / "templates" / "templates_v0.1.yaml"
+FROZEN_PIN = REPO_ROOT / "config" / "templates" / "frozen.yaml"
+FROZEN_TEMPLATES_KEY = "templates_frozen"
 DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
 REGISTRY_DIR = REPO_ROOT / DEFAULT_REGISTRY_DIR
 TEMPLATE_MANIFEST = REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST
 CLASSIFIER_TABLE = REPO_ROOT / DEFAULT_CLASSIFIER_TABLE
 OTHER_TEXT = REPO_ROOT / DEFAULT_OTHER_TEXT
-SEED_GRAPH_ID = "seed-v0-draft"
+SEED_GRAPH_ID = "seed-v1"
 MANIFEST_DIR_VARIABLE = "CHESTXPG_MANIFEST_DIR"
 JPG_DIR_VARIABLE = "CHESTXPG_JPG_DIR"
 RUNNABLE_SPLITS = (Split.PILOT, Split.POOL)
@@ -188,8 +193,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--max-calls",
         type=_positive,
-        required=True,
-        help="the seed's integer call cap, at least its worst case (28)",
+        help="the seed's integer call cap; a frozen seed's own (29) when not given, and it "
+        "must equal it",
     )
     parser.add_argument("--split", default="PILOT", help="PILOT (default) or POOL")
     parser.add_argument("--limit", type=_positive, help="run the first N studies only")
@@ -197,7 +202,9 @@ def _parser() -> argparse.ArgumentParser:
         "--offset", type=_nonnegative, help="skip the first N studies (before --limit)"
     )
     parser.add_argument("--arms", type=_arms, help="D, A or D,A (default)")
-    parser.add_argument("--templates", type=Path, default=DRAFT_TEMPLATES, help="a template set")
+    parser.add_argument(
+        "--templates", type=Path, help="a template set; default: the set frozen at M3"
+    )
     parser.add_argument(
         "--quality-flags",
         type=QualityFlagUse,
@@ -245,8 +252,8 @@ def _split(value: str) -> Split:
         raise Refused(f"--split: {value!r} is not a split; choose PILOT or POOL") from None
     if split in FROZEN_ONLY_SPLITS:
         raise Refused(
-            f"--split {split.value}: the seed graph and the template set are not frozen, and "
-            "a run never uses a non-frozen graph on CONFIRM or TEST (spec v0.7 §6 step 1)"
+            f"--split {split.value}: the pilot runner never runs CONFIRM or TEST; those runs "
+            "come only after pre-registration (spec v0.8 R-1a; §6 step 1)"
         )
     if split not in RUNNABLE_SPLITS:
         raise Refused(f"--split {split.value}: no manifest; choose PILOT or POOL")
@@ -299,8 +306,16 @@ def _images(jpg_dir: Path, rows: Sequence[ManifestRow], manifest: list[ManifestR
     return ImageStore.from_files(files)
 
 
-def _seed(cap: int, vocabulary: Vocabulary) -> Graph:
-    seed = GraphRegistry(REGISTRY_DIR).get(SEED_GRAPH_ID)
+def _seed(cap: int | None, vocabulary: Vocabulary) -> Graph:
+    registry = GraphRegistry(REGISTRY_DIR)
+    seed = registry.get(SEED_GRAPH_ID)
+    own = seed.budget.max_calls if isinstance(seed.budget.max_calls, int) else None
+    if registry.entry(SEED_GRAPH_ID).status is GraphStatus.FROZEN:
+        if cap is not None and cap != own:
+            raise Refused(f"--max-calls {cap}: the frozen seed {SEED_GRAPH_ID} has the cap {own}")
+        cap = own
+    if cap is None:
+        raise Refused(f"the draft seed {SEED_GRAPH_ID} has no integer cap: give --max-calls")
     capped = seed.model_copy(update={"budget": seed.budget.model_copy(update={"max_calls": cap})})
     worst = worst_case_calls(capped)
     if worst is None or cap < worst:
@@ -316,6 +331,22 @@ def _seed(cap: int, vocabulary: Vocabulary) -> Graph:
         failed = sorted({f.check.value for f in result.failed})
         raise Refused(f"the seed graph with this cap fails {', '.join(failed)}")
     return capped
+
+
+def _frozen_pin() -> tuple[Path, str]:
+    """The frozen template set's file and its pinned SHA-256 (decision 0020, M3)."""
+    pin = yaml.safe_load(FROZEN_PIN.read_text(encoding="utf-8"))
+    return FROZEN_PIN.parent / pin["set"], str(pin["sha256"])
+
+
+def _templates(given: Path | None) -> tuple[TemplateSet, bool]:
+    """The template set to run, and whether it is the frozen one (hash equal to the pin)."""
+    frozen_path, frozen_sha = _frozen_pin()
+    path = given or frozen_path
+    templates = load_template_set(path)
+    if path.resolve() == frozen_path.resolve() and templates.sha256 != frozen_sha:
+        raise Refused("the frozen template set's files have changed: the hash is not the pin's")
+    return templates, templates.sha256 == frozen_sha
 
 
 def _setup(manifest: RunManifest) -> dict[str, Any]:
@@ -481,15 +512,16 @@ def _main(args: argparse.Namespace) -> int:
     images = _images(jpg_dir, selected, rows)
     refs = [file_sha256(jpg_dir / row.image_path) for row in selected]
     config = BackendsConfig.from_file(args.config)
-    templates = load_template_set(args.templates)
+    templates, frozen = _templates(args.templates)
     backends = BACKEND_FACTORY(config, templates, images, vocabulary)
 
     run_config: dict[str, Any] = {
         BACKEND_KIND: backends.backend_kind,
         **backends.manifest_config(),
-        "max_calls": args.max_calls,
+        "max_calls": graph.budget.max_calls,
         QUALITY_FLAGS: args.quality_flags.value,
         OTHER_PLACEHOLDERS_KEY: sorted(load_other_placeholders(OTHER_TEXT)),
+        FROZEN_TEMPLATES_KEY: frozen,
         "data": {
             "manifest": manifest_path.name,
             "manifest_sha256": file_sha256(manifest_path),

@@ -5,7 +5,8 @@ decision 0015).
         --reference <file> --out <dir> [--evaluators chexbert,radgraph,green] \\
         --chexbert-checkpoint <chexbert.pth> --chexbert-revision <rev> --chexbert-sha256 <hex> \\
         --chexbert-bert-dir <dir> --chexbert-bert-revision <rev> --chexbert-bert-sha256 <hex> \\
-        --radgraph-checkpoint <dir> --radgraph-revision <rev> --radgraph-sha256 <hex> \\
+        --radgraph-checkpoint <model.tar.gz> --radgraph-revision <rev> --radgraph-sha256 <hex> \\
+        --radgraph-bert-dir <dir> --radgraph-bert-revision <rev> --radgraph-bert-sha256 <hex> \\
         --green-model <dir> --green-revision <rev> --green-sha256 <hex>
 
 The inputs are report files: one per arm from scripts/export_reports.py (each names its arm in
@@ -13,7 +14,8 @@ its header) and one from scripts/export_references.py. Every arm must hold the r
 studies. Each selected evaluator's files are checked against their revision and SHA-256 before
 its model loads; a directory is hashed over its files. CheXbert also needs a local copy of
 bert-base-uncased (its tokenizer and configuration) and reads its heads from
-config/chexbert.yaml.
+config/chexbert.yaml. RadGraph needs the PhysioNet release's model.tar.gz and a local copy of
+PubMedBERT, the transformer its configuration names.
 
 Outputs (`scores.jsonl`, per study, arm and evaluator; `summary.json`, counts per arm, GREEN's
 unparsed rate per arm and complete-case count, pins and hashes) go to a directory outside the
@@ -39,6 +41,7 @@ from chestxpg.evaluation import (
     CHEXBERT_SOURCE,
     GREEN_AUTHORS_BATCH_SIZE,
     GREEN_SOURCE,
+    PUBMEDBERT_SOURCE,
     RADGRAPH_SOURCE,
     AdapterUnavailable,
     CheckpointPin,
@@ -88,6 +91,8 @@ PINNED: dict[str, tuple[tuple[str, str, str, str, CheckpointSource], ...]] = {
     "radgraph": (
         ("checkpoint", "--radgraph-checkpoint", "--radgraph-revision", "--radgraph-sha256",
          RADGRAPH_SOURCE),
+        ("bert", "--radgraph-bert-dir", "--radgraph-bert-revision", "--radgraph-bert-sha256",
+         PUBMEDBERT_SOURCE),
     ),
     "green": (
         ("checkpoint", "--green-model", "--green-revision", "--green-sha256", GREEN_SOURCE),
@@ -198,7 +203,9 @@ def _evaluators(
             )
             evaluators.append(CheXbertEvaluator(labeler))
         elif name == "radgraph":
-            evaluators.append(RadGraphEvaluator(LOADERS[name](path), checkpoint=pin))
+            bert_dir, bert_pin = files["bert"]
+            model = LOADERS[name](path, bert_dir=bert_dir)
+            evaluators.append(RadGraphEvaluator(model, checkpoint=pin, auxiliary=(bert_pin,)))
         else:
             model = LOADERS[name](path, batch_size=args.green_batch_size)
             evaluators.append(GreenEvaluator(model, categories, checkpoint=pin))

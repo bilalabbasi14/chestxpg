@@ -24,6 +24,10 @@ evaluators = [
     "torch==2.5.1",
     "transformers==4.40.0",
     "green-score @ git+https://github.com/Stanford-AIMI/GREEN@29567040fba813e1d62503954ec234e056807d05",
+    # RadGraph's model code (decision 0015, amendment 2026-11-24), run on the original PhysioNet
+    # release; it imports requests without declaring it.
+    "radgraph==0.1.18",
+    "requests>=2.31",
 ]
 # The real VLM and text-LLM backends (decision 0016): `uv sync --extra models`, in its own
 # environment. Imported only inside the model loaders; CI never installs them. Qwen2.5-VL and
@@ -97,7 +101,7 @@ plugins = ["pydantic.mypy"]
 module = [
     "torch", "torch.*", "transformers", "transformers.*", "green_score", "green_score.*",
     "accelerate", "accelerate.*", "PIL", "PIL.*", "numpy", "numpy.*",
-    "torchxrayvision", "torchxrayvision.*",
+    "torchxrayvision", "torchxrayvision.*", "radgraph", "radgraph.*",
 ]
 ignore_missing_imports = true
 follow_imports = "skip"

@@ -408,9 +408,9 @@ def test_the_named_sets_are_v0_to_v5() -> None:
     folder = REPO_ROOT / "config" / "templates"
 
     assert TEMPLATE_SET_NAMES["V0"] == "templates_v0.1.yaml"  # the draft set itself
-    assert list(TEMPLATE_SET_NAMES) == ["V0", "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8"]
+    assert list(TEMPLATE_SET_NAMES) == ["V0", "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9"]
     assert TEMPLATE_SET_NAMES["V4"] == "region_v4.yaml"
     for name in TEMPLATE_SET_NAMES:
         assert load_template_set(named_template_set(name, folder)).status == "draft"
-    with pytest.raises(TemplateError, match="V9"):
-        named_template_set("V9", folder)
+    with pytest.raises(TemplateError, match="V10"):
+        named_template_set("V10", folder)

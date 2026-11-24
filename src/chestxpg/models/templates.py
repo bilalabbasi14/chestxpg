@@ -67,7 +67,8 @@ OPTIONS = "options"
 # V5 is V3 with a per-concept checklist and reworded guidance and controller (task 3d), and V6
 # is V5 with one item shape per concept and an OTHER-only Part 1 (task 3d iteration 2), and V7
 # is V6 with OTHER at most once per region (task 3d iteration 3), and V8 is V7 with an
-# OTHER-only Part 1 that does not name Part 2 (task 3d round 2, vocabulary v0.3).
+# OTHER-only Part 1 that does not name Part 2 (task 3d round 2, vocabulary v0.3), and V9 is
+# V8 with an OTHER-only Part 1 that asks for the decision first and names the empty list.
 TEMPLATE_SET_NAMES: dict[str, str] = {
     "V0": "templates_v0.1.yaml",
     "V1": "region_v1.yaml",
@@ -78,6 +79,7 @@ TEMPLATE_SET_NAMES: dict[str, str] = {
     "V6": "region_v6.yaml",
     "V7": "region_v7.yaml",
     "V8": "region_v8.yaml",
+    "V9": "region_v9.yaml",
 }
 _FRAGMENT_REF = re.compile(r"\{@([A-Za-z_][A-Za-z0-9_]*)\}")
 _BLANK_RUN = re.compile(r"\n{3,}")

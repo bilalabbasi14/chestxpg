@@ -392,3 +392,36 @@ refused (`DataFileError`). The header's source names `offset` when one is given,
 `first`; without either the bytes are as before. Every row's hash is still checked.
 
 **Tests:** `tests/unit/data/test_references.py`, `tests/integration/test_export_references.py`.
+
+### Amendment 2026-11-24: RadGraph inference (open question 1, option a)
+
+Researcher decision 2026-11-24: check option (a) on the lab machine; if it passes, build the
+adapter. It passed.
+
+- **The check.** PhysioNet radgraph/1.0.0 `models/model_checkpoint/model.tar.gz` holds
+  `config.json`, `weights.th` and `vocabulary/`, the layout the `radgraph` package 0.1.18 loads.
+  In a scratch environment (torch 2.5.1, transformers 4.40.0, as this extra) the strict state-dict
+  load passed, offline, with a local copy of the transformer `config.json` names (PubMedBERT,
+  `microsoft/BiomedNLP-PubMedBERT-base-uncased-abstract-fulltext`, now BiomedBERT on the hub).
+  Outputs on synthetic sentences parse with `parse_annotation`.
+- **One departure from the package.** Its `RadGraph.forward` tags each report
+  `"dataset": "radgraph"`, so the model looks for the label namespaces `radgraph__...`; the
+  original checkpoint's are `None__...` (trained without a dataset key), and inference fails.
+  The adapter therefore builds the original `inference.py` input itself (`doc_key`,
+  `sentences`, the same punctuation split, no dataset key) and runs the package's reader and
+  model on it. The package's postprocessing gives RadGraph's JSON form.
+- **`_radgraph_package.py`** extracts the archive to a temporary directory, points the
+  extracted `config.json`'s two `model_name` fields at the local transformer, loads, and removes
+  the directory. `load_radgraph_model(checkpoint, *, bert_dir)` replaces the stopping stub.
+- **Pins.** `RADGRAPH_SOURCE.path` is now the archive file (the folder also holds a loose
+  vocabulary copy that is not used). New `PUBMEDBERT_SOURCE` (MIT); `scripts/score_reports.py`
+  takes `--radgraph-bert-dir`, `--radgraph-bert-revision`, `--radgraph-bert-sha256`, recorded
+  as RadGraph's auxiliary pin.
+- **Dependencies.** The `evaluators` extra adds `radgraph==0.1.18` and `requests` (imported by
+  the package, not declared). The lock only adds packages; no existing version changes.
+- **Determinism.** On the GPU, repeated calls and one-text calls give the same annotations as a
+  batch (`tests/integration/test_real_evaluators.py`, `--gpu`).
+
+**Tests:** `tests/unit/evaluation/test_radgraph_package.py`, `test_protocol.py`,
+`test_checkpoints.py`, `tests/integration/test_score_reports.py`, `test_scoring_e2e.py`,
+`test_real_evaluators.py`.

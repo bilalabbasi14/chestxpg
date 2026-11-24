@@ -6,9 +6,11 @@
 # Arm A: the single pass, free-text findings from the full image
 arm_a_findings_v1
 
-# Arm B: the no-graph agent (not built; IDs from the template design v0.1, its wording
-# is written before any results, spec §20 #27)
-arm_b_draft_v1 provisional
-arm_b_guidance_v1 provisional
-arm_b_controller_v1 provisional
-arm_b_revise_v1 provisional
+# Arm B: the no-graph agent (decision 0021; config/templates/arm_b_v1.yaml, written before any
+# arm-B result, spec §20 #27): the draft, generic advice, the controller, the zoom with its own
+# finding text, and the revision
+arm_b_draft_v1
+arm_b_guidance_v1
+arm_b_controller_v1
+arm_b_zoom_v1
+arm_b_revise_v1

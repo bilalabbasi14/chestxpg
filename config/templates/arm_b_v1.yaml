@@ -1,0 +1,129 @@
+# Arm B, the no-graph agent: template set v1, DRAFT (spec v0.8 §9.1, §20 #27; template design
+# §12; researcher decision 2026-11-25, M4-B; decision 0021).
+#
+# Written before any arm-B result (§20 #27). It extends the draft base set for the shared
+# fragments (the reader role, the assertion values) and adds arm B's own templates, so the set
+# frozen for arm D at M3 (config/templates/frozen.yaml) is unchanged. Arm B's wording follows
+# arm D's for the equivalent operations:
+# - arm_b_draft_v1: arm A's single-pass text, unchanged;
+# - arm_b_guidance_v1: guidance_v1 with the tool descriptions in place of the procedure map and
+#   the draft and the check results in place of the state summary and the last steps;
+# - arm_b_controller_v1: controller_v1 with the draft and the check results, and a reply that
+#   also names the finding a zoom is for;
+# - arm_b_zoom_v1: the zoom question with arm B's own finding text (no vocabulary concept);
+# - arm_b_revise_v1: the template design's draft, with the full image.
+# Tuned on PILOT only, judged on process counts, at most three rounds (§9.4); never on
+# evaluator scores. The tool descriptions list exactly the tools arm D can use, at one model
+# call each.
+id: arm-b-v1
+status: draft
+extends: templates_v0.1.yaml
+
+fragments:
+  # the tools, as arm B's guidance sees them (§20 #27)
+  arm_b_tools: |-
+    - zoom_right / zoom_left: look again at one side of the chest on a cropped image,
+      answering one question about one finding you name. Costs one model call.
+    - second_read: an independent image classifier's probability for each of a fixed set of
+      chest radiograph findings. Costs one model call.
+    - finish: stop and write the final report.
+
+  # the check results, one line per tool run ({side}: right or left)
+  arm_b_no_results: None yet.
+  arm_b_zoom_result: "- zoom_{side}, {finding}: {answer}"
+  arm_b_zoom_no_answer: "- zoom_{side}, {finding}: no usable answer"
+  arm_b_second_read_result: "- second_read:"
+  arm_b_reading: "  {label}: probability {probability}, {position} its threshold {threshold}"
+  arm_b_above: at or above
+  arm_b_below: below
+
+templates:
+  # the draft: arm A's single pass, unchanged (template design §12)
+  arm_b_draft_v1:
+    system: You are an experienced radiologist.
+    user: |-
+      Write the Findings section of the radiology report for this frontal chest
+      radiograph. Describe what you see, including relevant normal findings, in
+      plain prose as it would appear in a report. Use the patient's right and left.
+      Do not write an impression, recommendations, comparisons with prior studies,
+      or patient history. Write the Findings text only.
+
+  # generic advice: guidance_v1 with the tool descriptions instead of the procedure map
+  arm_b_guidance_v1:
+    system: |-
+      You advise a step-by-step chest radiograph review procedure. You do not see
+      the image. You give procedural advice only: which check, if any, is worth
+      running next, and what to watch out for. Never state or speculate on the
+      presence or absence of any finding.
+    user: |-
+      Current step: {current_node}
+
+      Available tools:
+      {@arm_b_tools}
+
+      Current draft Findings:
+      {draft}
+
+      Results of checks so far:
+      {tool_results}
+
+      Write brief advice (at most three sentences) on what to do next, using the
+      available tools. Then end with one line exactly in this form:
+      Suggested action: <a tool name from the list, or none>
+
+  # choose a tool or finish: controller_v1 with the draft and the check results
+  arm_b_controller_v1:
+    system: |-
+      You choose the next step of a chest radiograph review procedure. You do not
+      see the image. Choose exactly one action from the list. Reply with JSON only.
+    user: |-
+      Current draft Findings:
+      {draft}
+
+      Results of checks so far:
+      {tool_results}
+
+      Advice for this step:
+      {advice}
+
+      Available actions:
+      {admissible_actions}
+
+      Model calls available for optional checks: {calls_available}
+
+      Reply with JSON matching this schema, with one action ID from the list, the
+      finding to check if the action is a zoom (otherwise an empty string), and a
+      one-sentence reason:
+      {output_schema}
+
+  # a zoom: the zoom question with arm B's own finding text
+  arm_b_zoom_v1:
+    system: |-
+      {@role_reader}
+    user: |-
+      This image shows only the patient's {crop_side} hemithorax, cropped from a
+      frontal radiograph.
+
+      Question: Is there {finding} in this image?
+
+      Give:
+      - assertion: absent, present_definite, present_probable or indeterminate
+      - side: "{crop_side}" if present, otherwise omit
+
+      {@assertions}
+
+      Reply with JSON matching this schema:
+      {output_schema}
+
+  # the revision, on the full image (template design §12)
+  arm_b_revise_v1:
+    system: You are an experienced radiologist revising a draft report.
+    user: |-
+      Draft Findings:
+      {draft}
+
+      Results of additional checks:
+      {tool_results}
+
+      Rewrite the Findings section, taking the check results into account. Keep
+      the style of the draft: plain prose, patient's right and left, Findings only.

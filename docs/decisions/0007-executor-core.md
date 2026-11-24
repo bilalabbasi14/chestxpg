@@ -429,3 +429,10 @@ gives proceed one fixed description.
 - **Text-LLM roles:** the verifier's and the final check's reviews only.
 
 **Tests:** `tests/unit/executor/test_budget_failures.py`, `test_loop.py`, `test_contract.py`.
+
+### Amendment 2026-11-25: arm B's guidance (Q6 d)
+
+Arm B passes generic tool descriptions instead of the subgraph through its own context type
+(`AgentGuidanceContext`, decision 0021); its tool descriptions are a fragment of its template
+set. `suggested_action`, `asserts_finding` and `finding_terms` are exported by
+`chestxpg.executor` so arm B applies arm D's advice rules.

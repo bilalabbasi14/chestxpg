@@ -233,3 +233,23 @@ def test_the_zoom_schema_and_answers() -> None:
 def test_only_arm_b_writes_an_agent_manifest() -> None:
     with pytest.raises(ValueError, match="arm B"):
         AgentManifest(run_id="r", arm=Arm.D, split=Split.PILOT)
+
+
+def test_the_second_read_is_offered_once_per_study(tmp_path: Path) -> None:
+    """Round 1 (decision 0021): its output cannot change, so it is not offered again."""
+    setup = Setup(tmp_path, [("second_read", ""), ("second_read", "")])
+    record = setup.run(cap=11)
+    first, second = (admissible for _, admissible in setup.controller.calls[:2])
+    assert "second_read" in first and "second_read" not in second
+    assert record.tools == ["second_read"]
+    assert record.failures == [FailureCode.INVALID_CHOICE]
+
+
+def test_a_cap_of_11_pays_three_tools_and_the_revision(tmp_path: Path) -> None:
+    setup = Setup(
+        tmp_path, [("zoom_left", "effusion"), ("second_read", ""), ("zoom_right", "a nodule")]
+    )
+    record = setup.run(cap=11)
+    assert record.tools == ["zoom_left", "second_read", "zoom_right"]
+    assert record.totals.calls == 1 + 3 * 3 + 1 == 11
+    assert record.revised

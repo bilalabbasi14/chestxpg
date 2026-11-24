@@ -12,6 +12,8 @@
 #   also names the finding a zoom is for;
 # - arm_b_zoom_v1: the zoom question with arm B's own finding text (no vocabulary concept);
 # - arm_b_revise_v1: the template design's draft, with the full image.
+# Round 1 (2026-11-25; PILOT 1-50 round 0: the controller chose zoom_right 28 times, always with
+# an empty finding): the controller's finding instruction names the zoom actions.
 # Tuned on PILOT only, judged on process counts, at most three rounds (§9.4); never on
 # evaluator scores. The tool descriptions list exactly the tools arm D can use, at one model
 # call each.
@@ -91,9 +93,9 @@ templates:
 
       Model calls available for optional checks: {calls_available}
 
-      Reply with JSON matching this schema, with one action ID from the list, the
-      finding to check if the action is a zoom (otherwise an empty string), and a
-      one-sentence reason:
+      Reply with JSON matching this schema, with one action ID from the list; as the
+      finding, for zoom_left or zoom_right, name the finding to look for, in a few
+      words; for any other action, an empty string; and a one-sentence reason:
       {output_schema}
 
   # a zoom: the zoom question with arm B's own finding text

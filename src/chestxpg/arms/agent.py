@@ -5,10 +5,11 @@ invariants, evidence record, verifier or vocabulary; free text throughout. Per s
 
 1. **Draft**: the VLM writes Findings from the full image (arm A's text; rerun once after a
    failure, as arm A).
-2. **Decision steps**, while the calls left can pay one more step and the revision: generic
+2. **Decision steps**, while the calls left can pay one more step, a tool and the revision: generic
    advice from the tool descriptions (the guidance LLM, length-capped as in arm D), then the
    controller chooses `zoom_left`, `zoom_right`, `second_read` or `finish`, naming the finding
-   for a zoom. Advice that asserts a finding is discarded, by arm D's own rule. An inadmissible
+   for a zoom; the second read is offered once per study, as its output cannot change. Advice
+   that asserts a finding is discarded, by arm D's own rule. An inadmissible
    choice, or a zoom without a finding, is `invalid_choice` and ends the loop, as arm D falls
    back to proceed. A failed guidance call gives empty advice; a failed controller call ends
    the loop.
@@ -404,6 +405,8 @@ class _Study:
         discarded = bool(advice) and self.rules.asserts_finding(advice)
         if discarded:
             failures.append(FailureCode.ADVICE_DISCARDED)
+        # the second read once per study: its output cannot change (round 1, decision 0021)
+        actions = [a for a in ACTIONS if not (a == SECOND_READ and SECOND_READ in self.tools)]
         c_ctx = AgentControllerContext(
             call_id=self.call_id(number, "controller"),
             template_id=CONTROLLER_TEMPLATE,
@@ -418,7 +421,7 @@ class _Study:
         reply: list[AgentControllerResponse] = []
 
         def choose() -> tuple[str, CallMeta]:
-            response = self.backends.controller.choose(c_ctx, list(ACTIONS))
+            response = self.backends.controller.choose(c_ctx, list(actions))
             chosen = (
                 response
                 if isinstance(response, AgentControllerResponse)
@@ -435,7 +438,7 @@ class _Study:
         chosen = action
         if c_status is Outcome.ERROR:
             chosen = FINISH
-        elif action not in ACTIONS or (action in ZOOM_SIDES and not finding):
+        elif action not in actions or (action in ZOOM_SIDES and not finding):
             failures.append(FailureCode.INVALID_CHOICE)
             chosen = FINISH
         result = None

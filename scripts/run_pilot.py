@@ -146,10 +146,12 @@ RUNNABLE_SPLITS = (Split.PILOT, Split.POOL)
 FROZEN_ONLY_SPLITS = (Split.CONFIRM, Split.TEST)
 ARMS = ("D", "A", "B")
 DEFAULT_ARMS = ("D", "A")  # arm B runs when named
-# Arm B, the no-graph agent (decision 0021): its own template set, and its cap, arm D's mean
-# realised calls on PILOT (8.92 on the M3 acceptance run; spec §9.3; researcher decision M4-B)
+# Arm B, the no-graph agent (decision 0021): its own template set, and its cap. Spec §9.3 sets
+# it to arm D's mean realised calls on PILOT (8.92) so that realised calls match; with arm B's
+# 3-call steps a cap of 9 allows at most 8 calls, so the cap is 11 (three tools), researcher
+# decision 2026-11-25 (M4-B-cap; a departure from §9.3 rule 1 as written, recorded for v0.8.1)
 AGENT_TEMPLATES = REPO_ROOT / "config" / "templates" / "arm_b_v1.yaml"
-AGENT_MAX_CALLS = 9
+AGENT_MAX_CALLS = 11
 HASH_SCHEME = "hmac-sha256"
 QUALITY_FLAGS = "quality_flags"  # manifest config key: arm D's QualityFlagUse
 # The model fields a determinism rerun must share with the earlier run.

@@ -21,7 +21,7 @@ from chestxpg.enums import (
     Side,
     Zone,
 )
-from chestxpg.vocab._file import FileApplicable, FileConcept, FileVocabulary
+from chestxpg.vocab._file import FileApplicable, FileConcept, FileLexicon, FileVocabulary
 from chestxpg.vocab.errors import VocabularyError, VocabularyProblem
 
 # Vocabulary `enums` keys mirrored by code enums (decision 0001).
@@ -307,11 +307,14 @@ def _placeholders(phrase: str) -> set[str]:
 
 
 def _check_lexicon(vocab: FileVocabulary) -> Iterable[VocabularyProblem]:
-    """A lexicon, when present, has one phrase per assertion and only known placeholders;
-    the zone and OTHER phrases contain {zone} and {other_text}."""
-    lexicon = vocab.lexicon
-    if lexicon is None:
-        return
+    """A lexicon, when present, passes `lexicon_problems`."""
+    if vocab.lexicon is not None:
+        yield from lexicon_problems(vocab.lexicon)
+
+
+def lexicon_problems(lexicon: FileLexicon) -> Iterable[VocabularyProblem]:
+    """One phrase per assertion and only known placeholders; the zone and OTHER phrases
+    contain {zone} and {other_text}. Also used for a lexicon file of its own."""
     expected = [a.value for a in Assertion]
     if sorted(lexicon.assertion_phrases) != sorted(expected):
         yield _problem(
@@ -326,6 +329,10 @@ def _check_lexicon(vocab: FileVocabulary) -> Iterable[VocabularyProblem]:
     phrases.append(("other_present", lexicon.other_present, OTHER_PLACEHOLDERS, {"other_text"}))
     if lexicon.device_present is not None:
         phrases.append(("device_present", lexicon.device_present, DEVICE_PLACEHOLDERS, set()))
+    if lexicon.absent_sided is not None:
+        phrases.append(
+            ("absent_sided.phrase", lexicon.absent_sided.phrase, ASSERTION_PLACEHOLDERS, set())
+        )
     for name, phrase, allowed, required in phrases:
         found = _placeholders(phrase)
         if found - allowed or required - found:

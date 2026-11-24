@@ -32,7 +32,12 @@ from chestxpg.executor.runners._replay import (
     replay_targeted_reply,
     reply_issue,
 )
-from chestxpg.executor.runners._writer import TemplateWriter, plan_report
+from chestxpg.executor.runners._writer import (
+    TemplateWriter,
+    plan_report,
+    render_finding,
+    render_negative,
+)
 
 __all__ = [
     "DEFAULT_CLASSIFIER_TABLE",
@@ -58,6 +63,8 @@ __all__ = [
     "plan_report",
     "recorded_placeholders",
     "region_template",
+    "render_finding",
+    "render_negative",
     "replay_region_reply",
     "replay_targeted_reply",
     "reply_issue",

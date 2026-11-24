@@ -65,6 +65,13 @@ SECOND_READ_RESULT = "arm_b_second_read_result"
 READING = "arm_b_reading"
 ABOVE, BELOW = "arm_b_above", "arm_b_below"
 ZOOM_TOOL = "zoom"
+# one fragment per tool for arm B's guidance (round 2): the zoom fragment covers both sides
+TOOL_FRAGMENTS = {
+    "zoom_left": "arm_b_tool_zoom",
+    "zoom_right": "arm_b_tool_zoom",
+    "second_read": "arm_b_tool_second_read",
+    "finish": "arm_b_tool_finish",
+}
 
 # The fragments the builders render (decision 0017).
 QUALITY_NOTE = "quality_note"
@@ -603,6 +610,9 @@ def guidance_fields(context: GuidanceContext, templates: TemplateSet) -> Fields:
         return "\n\n".join(blocks)
 
     def tool_descriptions() -> str:
+        if agent is not None:
+            names = dict.fromkeys(TOOL_FRAGMENTS[a] for a in agent.available if a in TOOL_FRAGMENTS)
+            return "\n".join(templates.fragment(name) for name in names)
         if context.tool_descriptions is None:
             raise _unavailable("tool_descriptions", "the request carries the subgraph")
         return "\n".join(context.tool_descriptions)

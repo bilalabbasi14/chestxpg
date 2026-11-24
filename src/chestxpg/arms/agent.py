@@ -381,6 +381,9 @@ class _Study:
 
     def step(self, number: int, draft: str) -> AgentStepRecord:
         failures: list[FailureCode] = []
+        # the second read once per study: its output cannot change (round 1, decision 0021); the
+        # guidance lists only the actions still available (round 2)
+        actions = [a for a in ACTIONS if not (a == SECOND_READ and SECOND_READ in self.tools)]
         advice_decoding = DECODING.model_copy(
             update={"max_new_tokens": self.rules.advice_max_new_tokens}
         )
@@ -392,6 +395,7 @@ class _Study:
             tool_descriptions=None,
             draft_text=draft,
             tool_results=list(self.results),
+            available=actions,
             decoding=advice_decoding,
         )
         self.guidance_calls += 1
@@ -405,8 +409,6 @@ class _Study:
         discarded = bool(advice) and self.rules.asserts_finding(advice)
         if discarded:
             failures.append(FailureCode.ADVICE_DISCARDED)
-        # the second read once per study: its output cannot change (round 1, decision 0021)
-        actions = [a for a in ACTIONS if not (a == SECOND_READ and SECOND_READ in self.tools)]
         c_ctx = AgentControllerContext(
             call_id=self.call_id(number, "controller"),
             template_id=CONTROLLER_TEMPLATE,

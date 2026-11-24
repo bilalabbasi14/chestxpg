@@ -69,16 +69,28 @@ def _render(template_id: str, fields: Any) -> str:
     return SET.render(template_id, fields).user
 
 
-def test_guidance_sees_the_tools_the_draft_and_the_results() -> None:
-    context = AgentGuidanceContext(
+def _guidance(available: list[str]) -> AgentGuidanceContext:
+    return AgentGuidanceContext(
         call_id="g", template_id="arm_b_guidance_v1", current_node="step 1",
         state_summary=SUMMARY, draft_text="The lungs are clear.", tool_results=RESULTS[:1],
-        decoding=ZERO,
+        available=available, decoding=ZERO,
     )  # fmt: skip
-    text = _render("arm_b_guidance_v1", guidance_fields(context, SET))
-    assert "zoom_right / zoom_left" in text and "Costs one model call." in text
+
+
+def test_guidance_sees_the_tools_the_draft_and_the_results() -> None:
+    text = _render("arm_b_guidance_v1", guidance_fields(_guidance(ACTIONS), SET))
+    assert text.count("zoom_right / zoom_left") == 1  # one line for both sides
+    assert "- second_read:" in text and "- finish:" in text
     assert "The lungs are clear." in text
     assert "- zoom_left, pleural effusion: absent" in text
+
+
+def test_guidance_lists_only_the_tools_still_available() -> None:
+    """Round 2 (decision 0021): after the second read has run it is not listed."""
+    available = ["zoom_left", "zoom_right", "finish"]
+    fields = guidance_fields(_guidance(available), SET)
+    assert "second_read" not in fields["tool_descriptions"]
+    assert fields["tool_descriptions"].splitlines()[0].startswith("- zoom_right / zoom_left")
 
 
 def test_the_controller_schema_names_the_finding_for_arm_b_only() -> None:

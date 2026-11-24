@@ -14,6 +14,9 @@
 # - arm_b_revise_v1: the template design's draft, with the full image.
 # Round 1 (2026-11-25; PILOT 1-50 round 0: the controller chose zoom_right 28 times, always with
 # an empty finding): the controller's finding instruction names the zoom actions.
+# Round 2 (2026-11-25; round 1: guidance suggested the second read again after it had run, 20
+# invalid choices): the guidance lists only the tools still available, as arm D's guidance sees
+# only reachable transitions.
 # Tuned on PILOT only, judged on process counts, at most three rounds (§9.4); never on
 # evaluator scores. The tool descriptions list exactly the tools arm D can use, at one model
 # call each.
@@ -22,13 +25,15 @@ status: draft
 extends: templates_v0.1.yaml
 
 fragments:
-  # the tools, as arm B's guidance sees them (§20 #27)
-  arm_b_tools: |-
+  # the tools, as arm B's guidance sees them (§20 #27); round 2: only the tools still available
+  # are listed, one fragment each, in this order
+  arm_b_tool_zoom: |-
     - zoom_right / zoom_left: look again at one side of the chest on a cropped image,
       answering one question about one finding you name. Costs one model call.
+  arm_b_tool_second_read: |-
     - second_read: an independent image classifier's probability for each of a fixed set of
       chest radiograph findings. Costs one model call.
-    - finish: stop and write the final report.
+  arm_b_tool_finish: "- finish: stop and write the final report."
 
   # the check results, one line per tool run ({side}: right or left)
   arm_b_no_results: None yet.
@@ -61,7 +66,7 @@ templates:
       Current step: {current_node}
 
       Available tools:
-      {@arm_b_tools}
+      {tool_descriptions}
 
       Current draft Findings:
       {draft}

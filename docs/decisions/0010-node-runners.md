@@ -804,3 +804,25 @@ Researcher decision 2026-11-24:
 
 **Tests:** `tests/unit/executor/runners/test_assess.py` checks that only the first OTHER item of
 a region is kept and that a dropped OTHER item does not use up the region's one.
+
+### Amendment 2026-11-24 (task 3d round 2): an OTHER item that names no finding is dropped
+
+On PILOT, with V8 and vocabulary v0.3, the airway read gave one OTHER item per study whose text
+was a single word of the region's own scope, and most pleura and bones OTHER texts were words
+like "none". Neither is a finding. Researcher approval 2026-11-24: the item parser now drops an
+OTHER item that names no finding, before the one-OTHER-per-region limit, logged `parse_fail`
+("item: OTHER in <region>: names no finding") with the issue `other_not_finding` (decision 0019):
+
+- **placeholder:** its whole text, lower-cased and without surrounding full stops, is one of the
+  run's placeholder words. The words live in `config/other_text.yaml` (draft), reach the runner as
+  `RunnerConfig.other_placeholders` (none by default), and `run_pilot.py` records them in the
+  manifest as `other_placeholders`; a determinism rerun must use the same words, and the
+  diagnostics replay a run with the words its manifest records (none for earlier runs);
+- **scope only:** every word of at least four letters in it matches a word of the region's scope
+  or display name in the vocabulary: one starts with the other, or both share their first seven
+  letters (`WORD_MIN`, `STEM`, draft). Five letters would make "cardiomegaly" match "cardiac".
+
+Replayed on the V8 runs (counts only): the airway read keeps 1 OTHER item in 50 reads (was 50),
+pleura 0 (was 8), bones 3 (was 18); the lung reads' OTHER items, which name an opacity, are kept.
+**Tests:** `tests/unit/executor/runners/test_assess.py`, `test_other_text.py` (loader; the rule on
+the real vocabulary, integrity), `tests/integration/test_run_pilot.py` (manifest, rerun).

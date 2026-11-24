@@ -357,3 +357,26 @@ Spec v0.8 §4.5 (D14 round trip) and §11.6 item 10 (lexicon swap; V7-11).
   nodule or mass is present." reads uncertain.
 
 **Tests:** `tests/unit/vocab/test_lexicon.py`, `tests/integration/test_lexicon_round_trip.py`.
+
+### Amendment 2026-11-24 (M2b): vocabulary 1.0.0 frozen
+
+Researcher decision 2026-11-24 (with a recorded exception to the read-only rule for
+`docs/spec/`): `docs/spec/vocab_v1.0.yaml` is added and becomes the real vocabulary; v0.3 and
+the earlier versions stay unchanged and listed in `SHA256SUMS`.
+
+- **Content unchanged from v0.3.** Enums, hard rules, regions, concepts, question sets, lexicon
+  phrases and evaluator mappings are v0.3's; what the code reads (concepts, question sets,
+  lexicon, negation cues) is identical, so runs behave as with v0.3. Only status fields change
+  (header C14-C17): version 1.0.0 and `frozen: true`; every `review: pending_clinical` becomes
+  `review: researcher_defined` (no clinical sign-off; a stated limitation); `lexicon.status:
+  frozen` with `round_trip_test.result` (counts for both lexicons and both evaluators, and the
+  limitations); `lexicon.second_lexicon` names `config/lexicon_second.yaml` and its SHA-256
+  (that file is frozen too); every open item has a resolution.
+- **Defaults follow.** Every script default, the web API setting and the test vocabulary point
+  at v1.0. The seed graph `seed-v0-draft` is re-registered with `vocabulary_version` 1.0.0 (its
+  only change); it becomes `seed-v1` with the frozen vocabulary hash at M3. The webapp fixtures
+  are regenerated.
+
+**Tests:** `tests/integration/test_vocab_v1_0.py` (frozen metadata, content equal to v0.3,
+reviews, round-trip record, second-lexicon hash, resolutions); `test_vocab_v0_3.py` now reads
+the v0.3 file itself.

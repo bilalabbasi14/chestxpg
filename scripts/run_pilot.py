@@ -150,7 +150,8 @@ DEFAULT_ARMS = ("D", "A")  # arm B runs when named
 # it to arm D's mean realised calls on PILOT (8.92) so that realised calls match; with arm B's
 # 3-call steps a cap of 9 allows at most 8 calls, so the cap is 11 (three tools), researcher
 # decision 2026-11-25 (M4-B-cap; a departure from §9.3 rule 1 as written, recorded for v0.8.1)
-AGENT_TEMPLATES = REPO_ROOT / "config" / "templates" / "arm_b_v1.yaml"
+# its template set is pinned once frozen (M4; config/templates/frozen_arm_b.yaml)
+AGENT_PIN = REPO_ROOT / "config" / "templates" / "frozen_arm_b.yaml"
 AGENT_MAX_CALLS = 11
 HASH_SCHEME = "hmac-sha256"
 QUALITY_FLAGS = "quality_flags"  # manifest config key: arm D's QualityFlagUse
@@ -355,10 +356,21 @@ def _seed(cap: int | None, vocabulary: Vocabulary) -> Graph:
     return capped
 
 
-def _frozen_pin() -> tuple[Path, str]:
-    """The frozen template set's file and its pinned SHA-256 (decision 0020, M3)."""
-    pin = yaml.safe_load(FROZEN_PIN.read_text(encoding="utf-8"))
-    return FROZEN_PIN.parent / pin["set"], str(pin["sha256"])
+def _frozen_pin(path: Path | None = None) -> tuple[Path, str]:
+    """A frozen template set's file and its pinned SHA-256: arm D's (decision 0020, M3) by
+    default, arm B's with `AGENT_PIN` (decision 0021, M4)."""
+    pin_file = path or FROZEN_PIN
+    pin = yaml.safe_load(pin_file.read_text(encoding="utf-8"))
+    return pin_file.parent / pin["set"], str(pin["sha256"])
+
+
+def _agent_templates() -> TemplateSet:
+    """Arm B's frozen set, refused if its files have changed."""
+    path, sha = _frozen_pin(AGENT_PIN)
+    templates = load_template_set(path)
+    if templates.sha256 != sha:
+        raise Refused("arm B's frozen template set has changed: the hash is not the pin's")
+    return templates
 
 
 def _templates(given: Path | None) -> tuple[TemplateSet, bool]:
@@ -655,7 +667,7 @@ def _main(args: argparse.Namespace) -> int:
         _report_single_pass(out / run_id)
     if "B" in arms:
         run_id = f"{prefix}-B-{_stamp()}"
-        agent_templates = load_template_set(AGENT_TEMPLATES)
+        agent_templates = _agent_templates()
         agent_backends = (
             backends.with_templates(agent_templates)
             if hasattr(backends, "with_templates")
@@ -669,7 +681,7 @@ def _main(args: argparse.Namespace) -> int:
                 else {}
             ),
             "max_calls": AGENT_MAX_CALLS,
-            FROZEN_TEMPLATES_KEY: False,
+            FROZEN_TEMPLATES_KEY: True,
         }
         agent = AgentManifest(
             run_id=run_id, arm=Arm.B, split=split, config=agent_config, code_version=code_version

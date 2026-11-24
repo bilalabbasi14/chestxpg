@@ -420,3 +420,11 @@ how often either answer is right (template rule G1). Everything else is as in V8
 **Tests:** `tests/integration/test_region_variants.py` checks that V9 renders and parses every
 region read and passes the linter, that V9 differs from V8 only in the two fragments, and that
 an airway reply with an empty findings list parses with no failure and no entry.
+
+### Amendment 2026-11-24 (task 3d round 2): V9 dropped, V8 kept
+
+On PILOT 101–150, V9 left the airway read unchanged (an OTHER item in 49 of 50 reads), and the
+heart and pleura reads failed whole on the yes/no list's type (not assessed in 46 and 42 of 50
+studies; V8: 0 and 1). The lung reads matched V8. **V9 is dropped**, and kept in the repository
+as a record, as V4 is. V8 stays the round 2 set for the check on the reserved POOL studies
+(researcher decision 2026-11-24).

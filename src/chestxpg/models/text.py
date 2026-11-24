@@ -9,6 +9,8 @@ vocabulary's display names (decision 0017).
 from collections.abc import Mapping, Sequence
 
 from chestxpg.backends.types import (
+    AgentControllerContext,
+    AgentControllerResponse,
     ControllerContext,
     ControllerResponse,
     GuidanceContext,
@@ -25,7 +27,7 @@ from chestxpg.models.fields import (
     guidance_fields,
     text_fields,
 )
-from chestxpg.models.parsing import parse_controller, parse_json_object
+from chestxpg.models.parsing import parse_agent_controller, parse_controller, parse_json_object
 from chestxpg.models.templates import TemplateSet
 from chestxpg.vocab.vocabulary import Vocabulary
 
@@ -104,6 +106,11 @@ class ModelController:
             NO_IMAGES,
             context.decoding,
         )
+        if isinstance(context, AgentControllerContext):
+            action, finding, reason = parse_agent_controller(generation.text)
+            return AgentControllerResponse(
+                action=action, finding=finding, reason=reason, meta=meta, raw_output=generation.text
+            )
         action, reason = parse_controller(generation.text)
         return ControllerResponse(
             action=action, reason=reason, meta=meta, raw_output=generation.text

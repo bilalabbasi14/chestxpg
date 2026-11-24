@@ -62,7 +62,7 @@ class ModelVLM:
             self.engine,
             self.templates,
             request.template_id,
-            free_text_fields(request),
+            free_text_fields(request, self.templates),
             [image],
             request.decoding,
         )

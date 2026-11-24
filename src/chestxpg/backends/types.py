@@ -183,3 +183,60 @@ class TextLLMResponse(_BackendModel):
     raw_output: str
     parsed: dict[str, Any] | None
     meta: CallMeta
+
+
+# --- Arm B, the no-graph agent (spec v0.8 §9.1; decision 0021) -------------------------------
+# Subclasses of the graph arms' request types: arm B's calls carry the draft and the tool results,
+# while arms D/F keep their request types, and so their logged input hashes, unchanged.
+
+
+class ClassifierReading(_BackendModel):
+    """One classifier label as arm B's second read reports it: its probability and the threshold
+    chosen on PILOT for it (spec §20 #39)."""
+
+    label: str
+    probability: float = Field(ge=0, le=1)
+    threshold: float = Field(ge=0, le=1)
+
+
+class ToolResult(_BackendModel):
+    """One tool arm B ran: a zoom on one side for one finding it named (its answer, or None if the
+    reply gave none), or the second read's readings. Rendered into prompts by the template set."""
+
+    tool: str  # "zoom" or "second_read"
+    side: Side | None = None
+    finding: str | None = None
+    assertion: Assertion | None = None
+    readings: list[ClassifierReading] = Field(default_factory=list)
+
+
+class AgentZoomRequest(VLMRequest):
+    """A zoom for arm B: the finding is its own free text, not a vocabulary concept."""
+
+    finding_text: str
+
+
+class AgentGuidanceContext(GuidanceContext):
+    """Arm B's guidance: the current draft and the tool results instead of a state summary."""
+
+    draft_text: str
+    tool_results: list[ToolResult] = Field(default_factory=list)
+
+
+class AgentControllerContext(ControllerContext):
+    """Arm B's controller: the draft, the tool results, and a reply that also names the finding
+    a zoom is for."""
+
+    draft_text: str
+    tool_results: list[ToolResult] = Field(default_factory=list)
+
+
+class AgentControllerResponse(ControllerResponse):
+    finding: str = ""  # the finding a zoom is for; "" when the reply names none
+
+
+class AgentRevisionRequest(VLMFreeTextRequest):
+    """Arm B's revision: the full image, the draft and the tool results."""
+
+    draft_text: str
+    tool_results: list[ToolResult] = Field(default_factory=list)

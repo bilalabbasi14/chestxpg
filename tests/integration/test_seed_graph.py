@@ -160,10 +160,10 @@ def test_seed_edge_text_passes_b8_and_b9() -> None:
     assert {C.B8, C.B9}.isdisjoint({x.check for x in result.failed})
 
 
-def test_seed_is_built_against_vocabulary_v0_3() -> None:
+def test_seed_is_built_against_vocabulary_v1_0() -> None:
     graph = seed()
 
-    assert graph.vocabulary_version == VOCAB.version == "0.3.0-draft"
+    assert graph.vocabulary_version == VOCAB.version == "1.0.0"
 
 
 def test_seed_reserve_at_start_is_14() -> None:

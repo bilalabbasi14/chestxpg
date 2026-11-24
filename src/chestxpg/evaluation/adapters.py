@@ -7,7 +7,8 @@ offline: nothing is ever downloaded. Without the extra a loader raises `AdapterU
 saying how to install it. Callers check each path against its pin first
 (`checkpoints.verify_checkpoint`), so a wrong file is refused before any load.
 
-RadGraph has no adapter yet: no RadGraph inference is approved (decision 0015, open question 1).
+RadGraph runs through the `radgraph` package's model code on the original PhysioNet release,
+with the original inference input (decision 0015, amendment 2026-11-24).
 """
 
 import importlib.util
@@ -63,8 +64,10 @@ def load_green_model(model_dir: Path, *, batch_size: int = GREEN_AUTHORS_BATCH_S
     return GreenPackageModel(model_dir, batch_size=batch_size)
 
 
-def load_radgraph_model(checkpoint: Path) -> RadGraphModel:
-    raise AdapterUnavailable(
-        "radgraph: no RadGraph inference is approved yet: the radgraph package could not be "
-        "verified on the original RadGraph 1.0.0 checkpoint (decision 0015, open question 1)"
-    )
+def load_radgraph_model(checkpoint: Path, *, bert_dir: Path) -> RadGraphModel:
+    """RadGraph from the PhysioNet release's `model.tar.gz` and a local copy of PubMedBERT,
+    the transformer its configuration names."""
+    _require("radgraph", "torch", "transformers", "radgraph")
+    from chestxpg.evaluation._radgraph_package import RadGraphPackageModel
+
+    return RadGraphPackageModel(checkpoint, bert_dir)

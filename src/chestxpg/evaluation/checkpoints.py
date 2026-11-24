@@ -54,13 +54,22 @@ BERT_BASE_UNCASED_SOURCE = CheckpointSource(
     licence="Apache-2.0",
 )
 # The original release only, local only (S03 §4.4; spec §12.1, §13 item 3; researcher decision
-# 2026-11-07).
+# 2026-11-07). The archive holds config.json, weights.th and vocabulary/ (decision 0015,
+# amendment 2026-11-24); the folder's loose vocabulary copy is not used.
 RADGRAPH_SOURCE = CheckpointSource(
     name="radgraph",
     host="physionet",
     repository="radgraph/1.0.0",
-    path="models/model_checkpoint",
+    path="models/model_checkpoint/model.tar.gz",
     licence="PhysioNet Credentialed Health Data License 1.5.0",
+)
+# The transformer RadGraph's config.json names (renamed BiomedBERT on the hub since).
+PUBMEDBERT_SOURCE = CheckpointSource(
+    name="radgraph-bert",
+    host="huggingface",
+    repository="microsoft/BiomedNLP-PubMedBERT-base-uncased-abstract-fulltext",
+    path=None,
+    licence="MIT",
 )
 GREEN_SOURCE = CheckpointSource(
     name="green",

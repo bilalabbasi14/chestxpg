@@ -532,3 +532,53 @@ def test_seed_worst_case_is_28_calls_and_its_reserve_14() -> None:
     assert clean.ok, failures(clean)
     over = validate(with_cap(graph, 27), VOCAB, TEMPLATES, classifier_concepts=CLASSIFIER)
     assert failures(over) == [("B5", "worst-case path needs 28 calls; cap is 27")]
+
+
+# ---- seed-v1: the seed frozen at M3 (decision 0012 amendment 2026-11-24) ---------------------
+
+FROZEN_ID = "seed-v1"
+
+
+def frozen() -> Graph:
+    graph: Graph = builder().build_frozen()
+    return graph
+
+
+def test_seed_v1_is_the_draft_with_its_identity_cap_and_vocabulary_hash() -> None:
+    draft, final = seed(), frozen()
+    assert final.graph_id == FROZEN_ID
+    assert final.parent_id == GRAPH_ID
+    assert final.vocabulary_sha256 == VOCAB.sha256
+    assert final.vocabulary_version == VOCAB.version == "1.0.0"
+    assert final.budget.max_calls == 29
+    assert final.budget.reserved_for_guaranteed == draft.budget.reserved_for_guaranteed == 14
+    same = {"graph_id", "parent_id", "vocabulary_sha256", "budget"}
+    for field in type(final).model_fields:
+        if field not in same:
+            assert getattr(final, field) == getattr(draft, field), field
+
+
+def test_seed_v1_passes_every_check_with_the_vocabulary_hash_required() -> None:
+    result = validate(
+        frozen(), VOCAB, TEMPLATES, require_vocabulary_hash=True, classifier_concepts=CLASSIFIER
+    )
+    assert result.ok, result.failed
+    assert not result.skipped
+
+
+def test_seed_v1_is_registered_frozen_as_the_drafts_child() -> None:
+    registry = GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR)
+    entry = registry.entry(FROZEN_ID)
+    assert entry.status is GraphStatus.FROZEN
+    assert entry.parent_id == GRAPH_ID
+    assert registry.verify(FROZEN_ID)
+    assert registry.lineage(FROZEN_ID) == [FROZEN_ID, GRAPH_ID]
+    assert canonical_json(registry.get(FROZEN_ID)) == canonical_json(frozen())
+    assert registry.entry(GRAPH_ID).status is GraphStatus.DRAFT
+
+
+def test_freezing_seed_v1_again_is_a_no_op(tmp_path: Any) -> None:
+    first = builder().register_frozen(tmp_path)
+    again = builder().register_frozen(tmp_path)
+    assert first == again
+    assert first.status is GraphStatus.FROZEN

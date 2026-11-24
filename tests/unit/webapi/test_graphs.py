@@ -54,8 +54,8 @@ def test_graph_list_is_the_registry_index(seed_client: Any) -> None:
     index = json.loads((SEED_GRAPHS_DIR / "_index.json").read_text(encoding="utf-8"))
 
     assert graphs == index["graphs"]
-    assert [g["graph_id"] for g in graphs] == ["seed-v0-draft"]
-    assert graphs[0]["status"] == "draft"
+    assert [g["graph_id"] for g in graphs] == ["seed-v0-draft", "seed-v1"]
+    assert [g["status"] for g in graphs] == ["draft", "frozen"]
 
 
 def test_fixture_registry_lists_every_registered_graph(fixture_client: Any) -> None:

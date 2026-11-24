@@ -221,6 +221,7 @@ class AgentGuidanceContext(GuidanceContext):
 
     draft_text: str
     tool_results: list[ToolResult] = Field(default_factory=list)
+    available: list[str] = Field(default_factory=list)  # the actions still admissible
 
 
 class AgentControllerContext(ControllerContext):

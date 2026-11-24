@@ -241,6 +241,8 @@ def test_the_second_read_is_offered_once_per_study(tmp_path: Path) -> None:
     record = setup.run(cap=11)
     first, second = (admissible for _, admissible in setup.controller.calls[:2])
     assert "second_read" in first and "second_read" not in second
+    advised = [c.available for c in setup.guidance.contexts[:2]]
+    assert advised == [first, second]  # the guidance sees what the controller may choose
     assert record.tools == ["second_read"]
     assert record.failures == [FailureCode.INVALID_CHOICE]
 

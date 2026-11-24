@@ -23,6 +23,7 @@ from chestxpg.executor.runners import (
     TARGETED_FIELDS,
     ZOOM_TEMPLATE_PREFIX,
     ParseIssue,
+    recorded_placeholders,
     replay_region_reply,
     replay_targeted_reply,
     reply_issue,
@@ -288,11 +289,13 @@ def _calls(run: RunLog, names: _Names) -> list[CallRow]:
 
 
 def _issues_of(
-    call: CallRecord, vocabulary: Vocabulary
+    call: CallRecord, vocabulary: Vocabulary, placeholders: frozenset[str]
 ) -> tuple[ParseIssue | None, list[ParseIssue]]:
     """(why the call failed, the issues of its dropped items)."""
     raw, parsed, status = call.raw_output, call.parsed_output, call.status
-    region = replay_region_reply(vocabulary, call.template_id, raw, parsed, status)
+    region = replay_region_reply(
+        vocabulary, call.template_id, raw, parsed, status, other_placeholders=placeholders
+    )
     if region is not None:
         return region.call_issue, region.issues
     if call.template_id.startswith((ZOOM_TEMPLATE_PREFIX, PROBE_TEMPLATE_PREFIX)):
@@ -301,6 +304,7 @@ def _issues_of(
 
 
 def _parse_failures(run: RunLog, vocabulary: Vocabulary, names: _Names) -> list[FailureRow]:
+    placeholders = recorded_placeholders(run.manifest.config)
     counts: Counter[tuple[str, str, str, str, str | None]] = Counter()
     for call in run.calls:
         if names.template(call.template_id) == UNLISTED_TEMPLATE:
@@ -308,7 +312,7 @@ def _parse_failures(run: RunLog, vocabulary: Vocabulary, names: _Names) -> list[
             issue = reply_issue(call.raw_output, call.parsed_output, call.status)
             items: list[ParseIssue] = []
         else:
-            issue, items = _issues_of(call, vocabulary)
+            issue, items = _issues_of(call, vocabulary, placeholders)
         node, template = names.node(call.node_id), names.template(call.template_id)
         if issue is not None:
             counts[(CALL, node, template, issue.kind.value, names.field(issue.field))] += 1
@@ -327,7 +331,12 @@ def _enums(run: RunLog, vocabulary: Vocabulary, names: _Names) -> list[EnumRow]:
             continue
         node = names.node(call.node_id)
         region = replay_region_reply(
-            vocabulary, call.template_id, call.raw_output, call.parsed_output, call.status
+            vocabulary,
+            call.template_id,
+            call.raw_output,
+            call.parsed_output,
+            call.status,
+            other_placeholders=recorded_placeholders(run.manifest.config),
         )
         if region is not None:
             for answer in region.answers:

@@ -877,3 +877,68 @@ def test_a_dropped_other_item_does_not_use_up_the_region_s_one(
     ran = _assess(vocab, graph, [reply(items)])
 
     assert [e.other_text for e in ran.state.evidence if e.concept == "OTHER"] == ["linear band"]
+
+
+# ---------------------------------------------------------------------------
+# an OTHER item that names no finding (task 3d round 2): its text is only a placeholder word of
+# the run's list, or only words of its region's own scope and display name; dropped, logged
+# ---------------------------------------------------------------------------
+
+NO_FINDING = "item: OTHER in lung_right: names no finding"
+
+
+def _assess_with(vocab: Vocabulary, graph: Graph, items: list, placeholders: set[str]) -> Ran:
+    node = node_of(graph, "assess_lung_right")
+    assert isinstance(node, AssessRegionNode)
+    vlm = ScriptedVLM({node.prompt_template: [reply(items)]})
+    config = RunnerConfig(other_placeholders=frozenset(placeholders))
+    return run_node(vocab, graph, node, state_with(), make_backends(vlm=vlm), config=config)
+
+
+@pytest.mark.parametrize("text", ["right lung", "Lung.", "the right lungs"])
+def test_an_other_item_naming_only_its_region_is_dropped(
+    vocab: Vocabulary, graph: Graph, text: str
+) -> None:
+    ran = _assess_with(vocab, graph, [_other("lung_right", text)], set())
+
+    assert not [e for e in ran.state.evidence if e.concept == "OTHER"]
+    assert ran.failures == [("parse_fail", NO_FINDING)]
+    assert ran.outcome is Outcome.OK
+
+
+@pytest.mark.parametrize("text", ["none", "N/A", "None."])
+def test_an_other_item_that_is_a_placeholder_word_is_dropped(
+    vocab: Vocabulary, graph: Graph, text: str
+) -> None:
+    ran = _assess_with(vocab, graph, [_other("lung_right", text)], {"none", "n/a"})
+
+    assert not [e for e in ran.state.evidence if e.concept == "OTHER"]
+    assert ran.failures == [("parse_fail", NO_FINDING)]
+
+
+def test_without_a_placeholder_list_a_placeholder_word_is_kept(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    ran = _assess_with(vocab, graph, [_other("lung_right", "none")], set())
+
+    assert [e.other_text for e in ran.state.evidence if e.concept == "OTHER"] == ["none"]
+
+
+@pytest.mark.parametrize("text", ["right lung band", "rounded band", "band"])
+def test_an_other_item_naming_something_besides_its_region_is_kept(
+    vocab: Vocabulary, graph: Graph, text: str
+) -> None:
+    ran = _assess_with(vocab, graph, [_other("lung_right", text)], {"none"})
+
+    assert [e.other_text for e in ran.state.evidence if e.concept == "OTHER"] == [text]
+    assert ran.failures == []
+
+
+def test_an_other_item_naming_no_finding_does_not_use_up_the_region_s_one(
+    vocab: Vocabulary, graph: Graph
+) -> None:
+    items = [_other("lung_right", "right lung"), _other("lung_right", "linear band")]
+    ran = _assess_with(vocab, graph, items, set())
+
+    assert [e.other_text for e in ran.state.evidence if e.concept == "OTHER"] == ["linear band"]
+    assert ran.failures == [("parse_fail", NO_FINDING)]

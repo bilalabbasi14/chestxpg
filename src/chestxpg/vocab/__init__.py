@@ -7,6 +7,7 @@ from chestxpg.vocab.vocabulary import (
     MergedQuestionSet,
     QuestionSet,
     Vocabulary,
+    load_lexicon,
     load_vocabulary,
 )
 
@@ -18,5 +19,6 @@ __all__ = [
     "Vocabulary",
     "VocabularyError",
     "VocabularyProblem",
+    "load_lexicon",
     "load_vocabulary",
 ]

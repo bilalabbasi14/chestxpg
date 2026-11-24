@@ -72,6 +72,13 @@ class FileEvaluatorMapping(_FileModel):
     inverse_map: dict[str, list[str]] | None = None
 
 
+class FileAbsentSided(_FileModel):
+    """The sided negative phrase (vocabulary v0.2 C3): its placeholders are checked, but the
+    vocabulary does not expose it, so the writer cannot use it (R3w; open item V13)."""
+
+    phrase: str
+
+
 class FileLexicon(_FileModel):
     """The report writer's lexicon (D14). Checked in `_checks` when present."""
 
@@ -79,6 +86,7 @@ class FileLexicon(_FileModel):
     zone_phrase: str
     device_present: str | None = None
     other_present: str
+    absent_sided: FileAbsentSided | None = None
 
 
 class FileVocabulary(_FileModel):

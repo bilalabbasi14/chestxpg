@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from chestxpg.enums import Assertion, ConceptKind, ConceptStatus, Side
 from chestxpg.vocab import _checks, _generate
-from chestxpg.vocab._file import FileConcept
+from chestxpg.vocab._file import FileConcept, FileLexicon
 from chestxpg.vocab._yaml import DuplicateKeyError, load_unique
 from chestxpg.vocab.errors import VocabularyError, VocabularyProblem
 
@@ -74,6 +74,7 @@ class Vocabulary:
         self._source_bytes = source_bytes  # file bytes the hash is computed over
         self._file = _checks.parse(data)
         self._concepts = {c.id: _to_concept(c) for c in self._file.concepts}
+        self._lexicon: Lexicon | None = None  # set by `with_lexicon`
 
     @property
     def version(self) -> str | None:
@@ -184,17 +185,22 @@ class Vocabulary:
     def lexicon(self) -> Lexicon:
         """The writer lexicon. Raises `VocabularyError` (`lexicon_missing`) if the file has
         none; when present it was validated on load."""
+        if self._lexicon is not None:
+            return self._lexicon.model_copy(deep=True)
         lexicon = self._file.lexicon
         if lexicon is None:
             raise VocabularyError(
                 [VocabularyProblem("lexicon_missing", "the vocabulary file has no lexicon")]
             )
-        return Lexicon(
-            assertion_phrases={Assertion(k): v for k, v in lexicon.assertion_phrases.items()},
-            zone_phrase=lexicon.zone_phrase,
-            device_present=lexicon.device_present,
-            other_present=lexicon.other_present,
-        )
+        return _to_lexicon(lexicon)
+
+    def with_lexicon(self, lexicon: Lexicon) -> "Vocabulary":
+        """The same vocabulary writing with `lexicon` instead of its own (the lexicon-swap
+        analysis, spec §11.6 item 10; V7-11). Everything else, the hash too, is unchanged:
+        record the lexicon's own hash where it is used."""
+        swapped = copy.copy(self)
+        swapped._lexicon = lexicon.model_copy(deep=True)
+        return swapped
 
     def limitation_sentence(self, region: str) -> str:
         """The region's fixed limitation sentence (D4). Raises `KeyError` for an unknown
@@ -250,6 +256,41 @@ def _to_concept(c: FileConcept) -> Concept:
         pertinent_negative=c.pertinent_negative.value if c.pertinent_negative else False,
         chexpert_label=c.chexpert_label,
     )
+
+
+def _to_lexicon(lexicon: FileLexicon) -> Lexicon:
+    return Lexicon(
+        assertion_phrases={Assertion(k): v for k, v in lexicon.assertion_phrases.items()},
+        zone_phrase=lexicon.zone_phrase,
+        device_present=lexicon.device_present,
+        other_present=lexicon.other_present,
+    )
+
+
+def load_lexicon(path: Path) -> Lexicon:
+    """A lexicon file of its own: the single key `lexicon`, in the vocabulary file's lexicon
+    form, with the same checks (spec §4.5, D14; the second lexicon, V7-11). Raises
+    `VocabularyError` (`yaml_invalid`, `lexicon_invalid`)."""
+    try:
+        data = load_unique(path.read_bytes())
+    except DuplicateKeyError as e:
+        raise VocabularyError([VocabularyProblem("duplicate_key", str(e))]) from None
+    except yaml.YAMLError as e:
+        raise VocabularyError([VocabularyProblem("yaml_invalid", str(e))]) from None
+    if not isinstance(data, Mapping) or set(data) != {"lexicon"}:
+        raise VocabularyError(
+            [VocabularyProblem("lexicon_invalid", "a lexicon file holds the single key 'lexicon'")]
+        )
+    try:
+        lexicon = FileLexicon.model_validate(data["lexicon"])
+    except ValidationError as e:
+        raise VocabularyError(
+            [VocabularyProblem("lexicon_invalid", f"lexicon: {e.error_count()} field errors")]
+        ) from None
+    problems = list(_checks.lexicon_problems(lexicon))
+    if problems:
+        raise VocabularyError(problems)
+    return _to_lexicon(lexicon)
 
 
 def load_vocabulary(path: Path) -> Vocabulary:

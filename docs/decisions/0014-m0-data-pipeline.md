@@ -212,3 +212,21 @@ under the access control of §13 item 4. The CheXpert-file source stays the defa
 weights yet (decision 0015, open question 1). `prepare_data.py` takes no CheXbert option yet.
 The vocabulary's `strata` list and this record's derivation of the 12 labels agree on v0.2,
 which an integrity test checks.
+
+### Amendment 2026-11-25: seeded samples from POOL
+
+Spec v0.8 §8.4 draws DEV_r and VAL_r from POOL per run; P2 needs a VAL-sized POOL sample. The
+spec leaves the draw itself open; this is it (`src/chestxpg/data/draws.py`, `draw_sample`;
+`scripts/draw_pool.py`):
+- one study per patient, a seeded choice among the patient's studies (rank by SHA-256 of
+  (seed, "draw-<name>-study", study ID)); patients ordered by SHA-256 of (seed,
+  "draw-<name>", subject ID); the first `size` taken. Unstratified.
+- `exclude` leaves out the patients of earlier draws, so draws never share a patient.
+- Too few eligible patients is an error; a size is never reduced. Existing outputs are never
+  replaced.
+- Outputs next to the split manifests: `manifest_<name>.csv` (the split manifests' columns,
+  positions renumbered, read by the strict reader), `images_<name>.txt` (for downloading) and
+  `draw_<name>.json` (seed, purpose, size, source and excluded manifests with their hashes).
+  The script prints counts and file names only.
+
+**Tests:** `tests/integration/test_draw_pool.py`.

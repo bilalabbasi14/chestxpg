@@ -7,6 +7,7 @@
 
     ... --determinism <an earlier arm-D run directory> [--studies <file>] [--limit N]
     ... [--quality-flags advisory|hedge]
+    ... --split POOL --sample p2 [--null-edit N] [--guided-of <an arm-D run of the sample>]
 
 What it runs:
 - the studies of one split manifest from scripts/prepare_data.py (`manifest_<split>.csv`), in
@@ -25,6 +26,13 @@ What it runs:
 - with the OTHER placeholder words of config/other_text.yaml: arm D drops an OTHER item whose
   whole text is one of them (decision 0010 amendment 2026-11-24). The manifests record
   `other_placeholders`, and a determinism rerun must use the same words.
+
+P2 (gate noise; researcher decision 2026-11-25, P2-design): --sample <name> runs the POOL draw
+`manifest_<name>.csv` instead of the whole POOL; --null-edit N runs the seed with null edit N of
+config/p2/null_edits.yaml (one edge's guidance and pitfalls reworded, in memory, validated, as
+graph `<seed>-null<N>`); --guided-of <run> runs only the studies whose arm-D run made a guidance
+call. The edited text is read only by guidance calls, so the other studies' outputs are the
+earlier run's, unchanged (determinism, decision 0018).
 
 Splits: PILOT (the default) and POOL. CONFIRM and TEST are refused: this is the pilot runner,
 and runs on those splits come only after pre-registration, with the researchers (spec v0.8
@@ -133,6 +141,7 @@ from chestxpg.vocab import Vocabulary, load_vocabulary
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FROZEN_PIN = REPO_ROOT / "config" / "templates" / "frozen.yaml"
+NULL_EDITS = REPO_ROOT / "config" / "p2" / "null_edits.yaml"  # P2-design
 FROZEN_TEMPLATES_KEY = "templates_frozen"
 DEFAULT_VOCABULARY = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
 REGISTRY_DIR = REPO_ROOT / DEFAULT_REGISTRY_DIR
@@ -225,6 +234,11 @@ def _parser() -> argparse.ArgumentParser:
         "--offset", type=_nonnegative, help="skip the first N studies (before --limit)"
     )
     parser.add_argument("--arms", type=_arms, help="any of D, A and B (default: D,A)")
+    parser.add_argument("--sample", help="a POOL draw's name: run manifest_<name>.csv")
+    parser.add_argument("--null-edit", type=_positive, help="P2: run with null edit N")
+    parser.add_argument(
+        "--guided-of", type=Path, help="P2: only the studies this arm-D run called guidance in"
+    )
     parser.add_argument(
         "--templates", type=Path, help="a template set; default: the set frozen at M3"
     )
@@ -290,9 +304,16 @@ def _directory(given: Path | None, flag: str, variable: str) -> Path:
     return Path(value)
 
 
-def _manifest(manifest_dir: Path, split: Split, hash_key: bytes) -> tuple[Path, list[ManifestRow]]:
-    """The split's manifest and its rows, every study hash checked against the key."""
-    path = manifest_dir / MANIFEST_FILES[split.value.lower()]
+def _manifest(
+    manifest_dir: Path, split: Split, hash_key: bytes, sample: str | None = None
+) -> tuple[Path, list[ManifestRow]]:
+    """The split's manifest (or a POOL draw's) and its rows, every hash checked against the key."""
+    if sample is not None:
+        if split is not Split.POOL or not sample.isidentifier():
+            raise Refused("--sample names a POOL draw: give --split POOL and a plain name")
+        path = manifest_dir / f"manifest_{sample}.csv"
+    else:
+        path = manifest_dir / MANIFEST_FILES[split.value.lower()]
     rows = read_manifest(path)
     for line, row in enumerate(rows, start=2):
         if study_hash(row.study_id, hash_key) != row.study_hash:
@@ -354,6 +375,55 @@ def _seed(cap: int | None, vocabulary: Vocabulary) -> Graph:
         failed = sorted({f.check.value for f in result.failed})
         raise Refused(f"the seed graph with this cap fails {', '.join(failed)}")
     return capped
+
+
+def _guided_studies(run_dir: Path) -> set[str]:
+    """The studies in which an arm-D run made at least one guidance call."""
+    try:
+        run = load_run(run_dir)
+    except RunLogError:
+        raise Refused("--guided-of: not a run log of this script") from None
+    if run.manifest.arm is not Arm.D:
+        raise Refused("--guided-of: not an arm-D run")
+    return {d.study_hash for d in run.decisions if d.guidance_input_hash is not None}
+
+
+def _null_edit(graph: Graph, number: int, vocabulary: Vocabulary) -> Graph:
+    """The seed with null edit `number` (1-based) of `NULL_EDITS`: one edge's guidance and
+    pitfalls replaced, a new ID, validated (B8 lints the new text)."""
+    data = yaml.safe_load(NULL_EDITS.read_text(encoding="utf-8"))
+    edits = data["edits"]
+    if not 1 <= number <= len(edits):
+        raise Refused(f"--null-edit {number}: the file has {len(edits)} edits")
+    where = data["edge"]
+    edges = list(graph.edges)
+    hits = [
+        i for i, e in enumerate(edges) if (e.source, e.target) == (where["source"], where["target"])
+    ]
+    if len(hits) != 1:
+        raise Refused("--null-edit: the edited edge is not in the seed exactly once")
+    change = edits[number - 1]
+    edges[hits[0]] = edges[hits[0]].model_copy(
+        update={"guidance": change["guidance"], "pitfalls": change["pitfalls"]}
+    )
+    edited = graph.model_copy(
+        update={
+            "graph_id": f"{graph.graph_id}-null{number}",
+            "parent_id": graph.graph_id,
+            "edges": tuple(edges),
+        }
+    )
+    table = load_classifier_table(CLASSIFIER_TABLE, vocabulary)
+    result = validate(
+        edited,
+        vocabulary,
+        load_template_ids(TEMPLATE_MANIFEST),
+        classifier_concepts={row.concept for row in table.values()},
+    )
+    if not result.ok:
+        failed = sorted({f.check.value for f in result.failed})
+        raise Refused(f"--null-edit {number}: the edited graph fails {', '.join(failed)}")
+    return edited
 
 
 def _frozen_pin(path: Path | None = None) -> tuple[Path, str]:
@@ -560,7 +630,9 @@ def _main(args: argparse.Namespace) -> int:
     manifest_dir = _directory(args.manifest_dir, "--manifest-dir", MANIFEST_DIR_VARIABLE)
     jpg_dir = _directory(args.jpg_dir, "--jpg-dir", JPG_DIR_VARIABLE)
     hash_key = load_hash_key(os.environ, REPO_ROOT / HASH_KEY_FILE)
-    manifest_path, rows = _manifest(manifest_dir, split, hash_key)
+    manifest_path, rows = _manifest(manifest_dir, split, hash_key, args.sample)
+    if (args.null_edit is not None or args.guided_of is not None) and arms != ("D",):
+        raise Refused("--null-edit and --guided-of run arm D only: give --arms D")
 
     earlier: RunLog | None = None
     if args.determinism is not None:
@@ -584,9 +656,16 @@ def _main(args: argparse.Namespace) -> int:
                 f"--offset {start} is past the {len(rows)} studies of {manifest_path.name}"
             )
         selected = rows[start : None if args.limit is None else start + args.limit]
+    if args.guided_of is not None:
+        guided = _guided_studies(args.guided_of)
+        selected = [row for row in selected if row.study_hash in guided]
+        if not selected:
+            raise Refused("--guided-of: no selected study made a guidance call")
 
     vocabulary = load_vocabulary(DEFAULT_VOCABULARY)
     graph = _seed(args.max_calls, vocabulary)
+    if args.null_edit is not None:
+        graph = _null_edit(graph, args.null_edit, vocabulary)
     images = _images(jpg_dir, selected, rows)
     refs = [file_sha256(jpg_dir / row.image_path) for row in selected]
     config = BackendsConfig.from_file(args.config)
@@ -597,6 +676,13 @@ def _main(args: argparse.Namespace) -> int:
         BACKEND_KIND: backends.backend_kind,
         **backends.manifest_config(),
         "max_calls": graph.budget.max_calls,
+        "sample": args.sample,
+        "null_edit": (
+            {"number": args.null_edit, "file_sha256": file_sha256(NULL_EDITS)}
+            if args.null_edit is not None
+            else None
+        ),
+        "guided_of": load_run(args.guided_of).manifest.run_id if args.guided_of else None,
         QUALITY_FLAGS: args.quality_flags.value,
         OTHER_PLACEHOLDERS_KEY: sorted(load_other_placeholders(OTHER_TEXT)),
         FROZEN_TEMPLATES_KEY: frozen,

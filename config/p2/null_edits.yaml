@@ -1,0 +1,29 @@
+# P2 null edits (spec v0.8 §7.5, §14 M6; researcher decision 2026-11-25, P2-design): rewordings
+# of the one edge text the guidance reads in practice (decide_heart -> second_read_heart; on
+# PILOT 1-100 guidance ran only at decide_heart), same meaning, written before any P2 result.
+# Each edit replaces that edge's guidance and pitfalls and nothing else; the gate should accept
+# none of them. Reviewed by the researchers before the run.
+edge:
+  source: decide_heart
+  target: second_read_heart
+edits:
+  - guidance: Check the heart again for cardiomegaly with the classifier second read.
+    pitfalls: Change an entry only if the classifier agrees with another source.
+  - guidance: Use the classifier second read to look again at the heart for cardiomegaly.
+    pitfalls: Leave entries unchanged unless the classifier and another source agree.
+  - guidance: Look at the heart again for cardiomegaly by running the classifier second read.
+    pitfalls: Do not alter an entry unless another source agrees with the classifier.
+  - guidance: Run the classifier second read to recheck the heart for cardiomegaly.
+    pitfalls: An entry changes only when the classifier agrees with another source.
+  - guidance: Recheck the heart for cardiomegaly with the classifier second read.
+    pitfalls: Keep each entry as it is unless the classifier agrees with another source.
+  - guidance: For cardiomegaly, re-examine the heart with the classifier second read.
+    pitfalls: Do not revise an entry unless another source supports the classifier.
+  - guidance: Review the heart for cardiomegaly once more using the classifier second read.
+    pitfalls: Only change an entry when another source supports the classifier.
+  - guidance: The classifier second read re-examines the heart for cardiomegaly.
+    pitfalls: Entries stay unchanged unless the classifier agrees with another source.
+  - guidance: Re-examine the heart for cardiomegaly with a second read by the classifier.
+    pitfalls: Do not change any entry unless the classifier agrees with a second source.
+  - guidance: Take a second look at the heart for cardiomegaly using the classifier second read.
+    pitfalls: Do not modify an entry unless the classifier agrees with another source.

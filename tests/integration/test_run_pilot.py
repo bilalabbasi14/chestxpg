@@ -632,3 +632,92 @@ def test_a_changed_frozen_arm_b_set_is_refused(
     script.AGENT_PIN = moved
     assert script.main(data.args("--arms", "B")) == 2
     assert "arm B's frozen template set has changed" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# P2 options (researcher decision 2026-11-25, P2-design)
+# ---------------------------------------------------------------------------
+
+
+def _sample(data: Data, name: str = "p2") -> list[Any]:
+    """A POOL draw in the manifest format: here simply a copy of the fixture's POOL manifest."""
+    source = data.manifests / "manifest_pool.csv"
+    (data.manifests / f"manifest_{name}.csv").write_bytes(source.read_bytes())
+    return read_manifest(source)
+
+
+def test_a_pool_sample_runs_its_own_manifest(data: Data) -> None:
+    rows = _sample(data)
+    assert data.main(data.args("--split", "POOL", "--sample", "p2", "--arms", "D")) == 0
+    (run_dir,) = data.runs("pool-D-")
+    run = load_run(run_dir)
+    assert [s.study_hash for s in run.studies] == [r.study_hash for r in rows]
+    assert run.manifest.config["sample"] == "p2"
+    assert run.manifest.config["data"]["manifest"] == "manifest_p2.csv"
+
+
+def test_a_sample_needs_the_pool_split(data: Data, capsys: pytest.CaptureFixture[str]) -> None:
+    _sample(data)
+    assert "give --split POOL" in _refused(data, capsys, data.args("--sample", "p2"))
+
+
+def test_a_null_edit_runs_the_reworded_seed_as_its_own_graph(data: Data) -> None:
+    import yaml
+
+    assert data.main(data.args("--arms", "D", "--null-edit", "3")) == 0
+    (run_dir,) = data.runs("pilot-D-")
+    manifest = load_run(run_dir).manifest
+    assert manifest.graph_id == "seed-v1-null3"
+    assert manifest.graph_sha256 != graph_sha256(SEED)
+    assert manifest.config["null_edit"]["number"] == 3
+    edits = yaml.safe_load(
+        (REPO_ROOT / "config" / "p2" / "null_edits.yaml").read_text(encoding="utf-8")
+    )
+    assert len(edits["edits"]) == 10
+
+
+def test_a_null_edit_out_of_range_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert "has 10 edits" in _refused(data, capsys, data.args("--arms", "D", "--null-edit", "11"))
+
+
+def test_every_null_edit_passes_the_validator_and_changes_only_its_edge() -> None:
+    script = _script()
+    from chestxpg.vocab import load_vocabulary
+
+    vocabulary = load_vocabulary(REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml")
+    for number in range(1, 11):
+        edited = script._null_edit(SEED, number, vocabulary)  # raises if a check fails
+        changed = [
+            (a.source, a.target) for a, b in zip(SEED.edges, edited.edges, strict=True) if a != b
+        ]
+        assert changed == [("decide_heart", "second_read_heart")]
+
+
+def test_guided_of_runs_only_the_studies_that_called_guidance(data: Data) -> None:
+    earlier = _earlier(data)
+    decisions = earlier / "decisions.jsonl"
+    lines = [json.loads(line) for line in decisions.read_text(encoding="utf-8").splitlines()]
+    first = data.pilot[0].study_hash
+    for line in lines:
+        if line["study_hash"] == first:
+            line["guidance_input_hash"] = "0" * 64
+            break
+    decisions.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+
+    assert data.main(data.args("--arms", "D", "--null-edit", "1", "--guided-of", str(earlier))) == 0
+    runs = sorted(data.runs("pilot-D-"))
+    run = load_run(runs[-1])
+    assert [s.study_hash for s in run.studies] == [first]
+    assert run.manifest.config["guided_of"] == load_run(earlier).manifest.run_id
+
+
+def test_guided_of_without_guidance_calls_is_refused(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    earlier = _earlier(data)
+    capsys.readouterr()
+    assert data.main(data.args("--arms", "D", "--guided-of", str(earlier))) == 2
+    assert "no selected study made a guidance call" in capsys.readouterr().err
+    assert data.runs("pilot-D-") == [earlier]

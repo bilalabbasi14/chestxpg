@@ -219,3 +219,40 @@ def test_refuses_a_manifest_whose_hashes_do_not_match_the_key(
     assert S.main(setup.args()) == 2
     assert "does not match the key" in capsys.readouterr().err
     assert setup.vlm.requests == []
+
+
+# ---- the control on true positives (P1-control) ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("answers", "category"),
+    [
+        ([P, P, P, P, A], "confirmed"),
+        ([A, A, A, A, P], "rejected"),
+        ([P, P, P, A, A], "split"),
+        ([P, P, P, U, A], "split"),
+        ([P, P, P, N, N], "indeterminate"),
+    ],
+)
+def test_the_control_categories(answers: list[Any], category: str) -> None:
+    assert S.classify_control(answers).value == category
+
+
+def test_true_positives_are_assertions_with_a_positive_label_only() -> None:
+    asserted = {"s1": frozenset({"PLEURAL_EFFUSION", "EDEMA", "CARDIOMEGALY"})}
+    labels = {"s1": {"Pleural Effusion": 1.0, "Edema": -1.0, "Cardiomegaly": 0.0}}
+    found = S.find_true_positives(asserted, labels, VOCAB)
+    assert [(e.concept, e.kind) for e in found] == [("PLEURAL_EFFUSION", "true_positive")]
+
+
+def test_the_control_probes_true_positives_and_applies_the_rule(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert S.main(setup.args("--control", "--json")) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["control"] is True
+    assert len(setup.vlm.requests) == 5 * summary["true_positives"]
+    # every probe says absent: nothing is confirmed, so the probe does not discriminate
+    assert summary["categories"]["confirmed"] == 0
+    assert summary["discriminates"] is False
+    assert summary["control_threshold"] == 0.5

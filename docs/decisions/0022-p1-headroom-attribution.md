@@ -41,3 +41,13 @@ built"; B2.12 leaves the PROBE's per-study seed open. Researcher decision 2026-1
   rule when a PROBE enters a graph.
 
 **Tests:** `tests/integration/test_headroom_probes.py`.
+
+### Amendment 2026-11-25: the true-positive control
+
+Researcher decision 2026-11-25 (P1-control), fixed before its result: `--control` runs the same
+probes on arm D's true positives (asserted, CheXpert label positive; uncertain labels left
+out). Confirmed: present in at least 4 of 5; rejected: absent in at least 4 of 5; indeterminate
+with 2 or more unusable answers; split otherwise. The confirmation rate is reported with its
+Wilson interval; below 0.50 the probe does not discriminate and P1 is not accepted as it stands.
+Why: a probe biased towards "absent" would make false findings look procedural and misses look
+perceptual, the pattern P1 showed.

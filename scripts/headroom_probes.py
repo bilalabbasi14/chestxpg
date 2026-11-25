@@ -3,7 +3,7 @@ decision 2026-11-25, P1-design).
 
     UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/headroom_probes.py \\
         --run <arm-D run> [--run <arm-D run> ...] --config <models.yaml> --out <dir> \\
-        [--manifest-dir <dir>] [--jpg-dir <dir>] [--json]
+        [--manifest-dir <dir>] [--jpg-dir <dir>] [--control] [--json]
 
 **Errors.** For every study of the runs and every active concept with a CheXpert label: arm D
 asserts the concept when its final evidence holds it present or indeterminate (the gate's
@@ -21,6 +21,12 @@ an indeterminate answer is neither; an unparsable one is unusable.
 reference itself is uncertain, or the answers split; procedural when at least 4 of 5 are right;
 perception when at least 4 of 5 are wrong. The headroom is the procedural share of **all**
 errors, with its Wilson 95% interval, against the threshold 0.30 (spec §20 #15).
+
+**Control** (`--control`; researcher decision 2026-11-25, P1-control): the same probes on arm
+D's true positives (asserted, CheXpert label positive; uncertain labels left out). Confirmed:
+present in at least 4 of 5; rejected: absent in at least 4 of 5; indeterminate with 2 or more
+unusable answers; split otherwise. If fewer than half are confirmed, the probe does not
+discriminate and P1 is not accepted as it stands.
 
 The probe calls are logged to --out (outside the repository: model replies on credentialed
 images). The script prints counts, shares and fixed names only: never study IDs, hashes,
@@ -84,6 +90,7 @@ REFERENCE_VALUES = (POSITIVE, UNCERTAIN_LABEL)
 K = 5  # probes per error (§10.5)
 UNUSABLE_LIMIT = 2  # this many unusable answers or more: indeterminate
 THRESHOLD = 0.30  # spec §20 #15, researcher decision 2026-11-25 (P1-design)
+CONTROL_THRESHOLD = 0.50  # the control's confirmation rate (P1-control)
 PRESENT = frozenset({Assertion.PRESENT_DEFINITE, Assertion.PRESENT_PROBABLE})
 PROBES_FILE = "headroom_probes.jsonl"
 
@@ -148,6 +155,41 @@ def seed(study: str, concept: str, probe: int) -> int:
     return int.from_bytes(digest[:4], "big")
 
 
+class ControlCategory(StrEnum):
+    CONFIRMED = "confirmed"
+    REJECTED = "rejected"
+    SPLIT = "split"
+    INDETERMINATE = "indeterminate"
+
+
+def classify_control(answers: Sequence[Assertion | None]) -> ControlCategory:
+    """A true positive's k answers: does the probe confirm what arm D and the reference say?"""
+    if sum(a is None for a in answers) >= UNUSABLE_LIMIT:
+        return ControlCategory.INDETERMINATE
+    needed = math.ceil(PROBE_AGREEMENT * len(answers))
+    polarities = [polarity(a) for a in answers]
+    if polarities.count("present") >= needed:
+        return ControlCategory.CONFIRMED
+    if polarities.count("absent") >= needed:
+        return ControlCategory.REJECTED
+    return ControlCategory.SPLIT
+
+
+def find_true_positives(
+    asserted: dict[str, frozenset[str]],
+    labels: dict[str, dict[str, float | None]],
+    vocabulary: Vocabulary,
+) -> list[Error]:
+    """Arm D's assertions that the reference labels positive (kind "true_positive")."""
+    found = []
+    for study in sorted(asserted):
+        for concept in vocabulary.active_concept_ids():
+            label = vocabulary.concept(concept).chexpert_label
+            if label and concept in asserted[study] and labels[study].get(label) == POSITIVE:
+                found.append(Error(study, concept, "true_positive", POSITIVE))
+    return found
+
+
 def find_errors(
     asserted: dict[str, frozenset[str]],
     labels: dict[str, dict[str, float | None]],
@@ -177,6 +219,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", type=Path, required=True, help="where the probe log goes")
     parser.add_argument("--manifest-dir", type=Path, help=f"default: ${MANIFEST_DIR_VARIABLE}")
     parser.add_argument("--jpg-dir", type=Path, help=f"default: ${JPG_DIR_VARIABLE}")
+    parser.add_argument(
+        "--control", action="store_true", help="probe arm D's true positives instead"
+    )
     parser.add_argument("--json", action="store_true", help="print the counts as JSON")
     return parser
 
@@ -269,7 +314,7 @@ def _summary(args: argparse.Namespace) -> dict[str, Any]:
     if any(by_hash[s].study_id not in chexpert for s in asserted):
         raise DataFileError(f"a study of the runs has no row in {layout.CHEXPERT_FILE}")
     labels = {s: chexpert[by_hash[s].study_id] for s in asserted}
-    errors = find_errors(asserted, labels, vocabulary)
+    errors = (find_true_positives if args.control else find_errors)(asserted, labels, vocabulary)
 
     files = {s: jpg_dir / by_hash[s].image_path for s in {e.study_hash for e in errors}}
     if any(not f.is_file() for f in files.values()):
@@ -285,12 +330,13 @@ def _summary(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     out.mkdir(parents=True, exist_ok=True)
-    categories: list[tuple[Error, Category]] = []
+    answered: list[tuple[Error, list[Assertion | None]]] = []
     with (out / PROBES_FILE).open("w", encoding="utf-8") as log:
         for error in errors:
-            answers = _probe(backends, error, refs[error.study_hash], log)
-            categories.append((error, classify(error, answers)))
-    return _counts(categories, len(asserted))
+            answered.append((error, _probe(backends, error, refs[error.study_hash], log)))
+    if args.control:
+        return _control_counts([(e, classify_control(a)) for e, a in answered], len(asserted))
+    return _counts([(e, classify(e, a)) for e, a in answered], len(asserted))
 
 
 def _probe(backends: Any, error: Error, image_ref: str, log: Any) -> list[Assertion | None]:
@@ -370,7 +416,55 @@ def _counts(categories: list[tuple[Error, Category]], studies: int) -> dict[str,
     }
 
 
+def _control_counts(
+    categories: list[tuple[Error, ControlCategory]], studies: int
+) -> dict[str, Any]:
+    total = len(categories)
+    overall = Counter(c.value for _, c in categories)
+    confirmed = overall[ControlCategory.CONFIRMED.value]
+    low, high = wilson(confirmed, total)
+    rate = confirmed / total if total else 0.0
+    by_concept: dict[str, Counter[str]] = {}
+    for error, category in categories:
+        by_concept.setdefault(error.concept, Counter())[category.value] += 1
+    return {
+        "control": True,
+        "studies": studies,
+        "true_positives": total,
+        "probes_per_error": K,
+        "categories": {c.value: overall[c.value] for c in ControlCategory},
+        "confirmation_rate": rate,
+        "wilson_95": [low, high],
+        "control_threshold": CONTROL_THRESHOLD,
+        "discriminates": rate >= CONTROL_THRESHOLD,
+        "by_concept": {
+            k: {c.value: v[c.value] for c in ControlCategory} for k, v in sorted(by_concept.items())
+        },
+    }
+
+
+def _control_text(summary: dict[str, Any]) -> str:
+    low, high = summary["wilson_95"]
+    names = [c.value for c in ControlCategory]
+    verdict = "at or above" if summary["discriminates"] else "below"
+    lines = [
+        f"P1 control: {summary['studies']} studies, {summary['true_positives']} true positives, "
+        f"{summary['probes_per_error']} probes each",
+        "",
+        "categories: " + ", ".join(f"{n} {summary['categories'][n]}" for n in names),
+        f"confirmation rate {summary['confirmation_rate']:.3f} (Wilson 95% {low:.3f}-{high:.3f}); "
+        f"{verdict} the {summary['control_threshold']:.2f} rule",
+        "",
+        f"{'by':24} " + " ".join(f"{n:>13}" for n in names),
+    ]
+    for key, counts in summary["by_concept"].items():
+        lines.append(f"{key:24} " + " ".join(f"{counts[n]:>13}" for n in names))
+    return "\n".join(lines)
+
+
 def _text(summary: dict[str, Any]) -> str:
+    if summary.get("control"):
+        return _control_text(summary)
     low, high = summary["wilson_95"]
     names = [c.value for c in Category]
     lines = [

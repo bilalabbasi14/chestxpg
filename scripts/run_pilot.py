@@ -88,6 +88,7 @@ from chestxpg.data.hashing import HASH_KEY_FILE, file_sha256, study_hash
 from chestxpg.data.outputs import MANIFEST_FILES
 from chestxpg.data.references import ManifestRow, read_manifest
 from chestxpg.enums import Arm, Outcome, Split
+from chestxpg.evolution import guard_graph
 from chestxpg.executor import (
     ExecutorConfig,
     StudyInput,
@@ -107,7 +108,7 @@ from chestxpg.executor.runners import (
     recorded_placeholders,
     standard_runners,
 )
-from chestxpg.graph import Graph
+from chestxpg.graph import Graph, GraphFileError, load_graph
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry, GraphStatus
 from chestxpg.models import (
     BackendsConfig,
@@ -238,6 +239,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--null-edit", type=_positive, help="P2: run with null edit N")
     parser.add_argument(
         "--guided-of", type=Path, help="P2: only the studies this arm-D run called guidance in"
+    )
+    parser.add_argument(
+        "--candidate", type=Path, help="the refiner dry run: run this child of the seed (PILOT)"
     )
     parser.add_argument(
         "--templates", type=Path, help="a template set; default: the set frozen at M3"
@@ -424,6 +428,31 @@ def _null_edit(graph: Graph, number: int, vocabulary: Vocabulary) -> Graph:
         failed = sorted({f.check.value for f in result.failed})
         raise Refused(f"--null-edit {number}: the edited graph fails {', '.join(failed)}")
     return edited
+
+
+def _candidate(seed: Graph, path: Path, vocabulary: Vocabulary) -> Graph:
+    """A refiner dry-run candidate (decision 0024): a child of the seed that passes the
+    never-editable guard and the validator."""
+    try:
+        candidate = load_graph(path)
+    except GraphFileError as error:
+        raise Refused(f"--candidate: the graph file does not load ({error.code})") from None
+    if candidate.parent_id != seed.graph_id:
+        raise Refused(f"--candidate: not a child of {seed.graph_id}")
+    guarded = guard_graph(seed, candidate)
+    if guarded:
+        raise Refused("--candidate: " + ", ".join(f"{g.code} ({g.message})" for g in guarded))
+    table = load_classifier_table(CLASSIFIER_TABLE, vocabulary)
+    result = validate(
+        candidate,
+        vocabulary,
+        load_template_ids(TEMPLATE_MANIFEST),
+        classifier_concepts={row.concept for row in table.values()},
+    )
+    if not result.ok:
+        failed = sorted({f.check.value for f in result.failed})
+        raise Refused(f"--candidate: the graph fails {', '.join(failed)}")
+    return candidate
 
 
 def _frozen_pin(path: Path | None = None) -> tuple[Path, str]:
@@ -633,6 +662,13 @@ def _main(args: argparse.Namespace) -> int:
     manifest_path, rows = _manifest(manifest_dir, split, hash_key, args.sample)
     if (args.null_edit is not None or args.guided_of is not None) and arms != ("D",):
         raise Refused("--null-edit and --guided-of run arm D only: give --arms D")
+    if args.candidate is not None:
+        if arms != ("D",):
+            raise Refused("--candidate runs arm D only: give --arms D")
+        if split is not Split.PILOT:
+            raise Refused("--candidate runs on PILOT only (the refiner dry run, decision 0024)")
+        if args.null_edit is not None:
+            raise Refused("--candidate: not with --null-edit")
 
     earlier: RunLog | None = None
     if args.determinism is not None:
@@ -666,6 +702,8 @@ def _main(args: argparse.Namespace) -> int:
     graph = _seed(args.max_calls, vocabulary)
     if args.null_edit is not None:
         graph = _null_edit(graph, args.null_edit, vocabulary)
+    if args.candidate is not None:
+        graph = _candidate(graph, args.candidate, vocabulary)
     images = _images(jpg_dir, selected, rows)
     refs = [file_sha256(jpg_dir / row.image_path) for row in selected]
     config = BackendsConfig.from_file(args.config)
@@ -683,6 +721,11 @@ def _main(args: argparse.Namespace) -> int:
             else None
         ),
         "guided_of": load_run(args.guided_of).manifest.run_id if args.guided_of else None,
+        "candidate": (
+            {"graph_id": graph.graph_id, "file_sha256": file_sha256(args.candidate)}
+            if args.candidate is not None
+            else None
+        ),
         QUALITY_FLAGS: args.quality_flags.value,
         OTHER_PLACEHOLDERS_KEY: sorted(load_other_placeholders(OTHER_TEXT)),
         FROZEN_TEMPLATES_KEY: frozen,

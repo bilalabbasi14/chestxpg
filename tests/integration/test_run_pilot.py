@@ -721,3 +721,54 @@ def test_guided_of_without_guidance_calls_is_refused(
     assert data.main(data.args("--arms", "D", "--guided-of", str(earlier))) == 2
     assert "no selected study made a guidance call" in capsys.readouterr().err
     assert data.runs("pilot-D-") == [earlier]
+
+
+def _candidate(data: Data, **changes: Any) -> Path:
+    """A dry-run candidate: seed-v1 with a new ID, parented on it; `changes` override graph
+    fields."""
+    graph = json.loads(SEED.model_dump_json(exclude_none=True))
+    graph |= {"graph_id": "seed-v1-cand1", "parent_id": "seed-v1"} | changes
+    path = data.tmp / "candidates" / "cand1.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(graph), encoding="utf-8")
+    return path
+
+
+def test_a_candidate_graph_runs_on_pilot_as_its_own_graph(data: Data) -> None:
+    path = _candidate(data)
+    assert data.main(data.args("--arms", "D", "--candidate", str(path))) == 0
+    (run_dir,) = data.runs("pilot-D-")
+    manifest = load_run(run_dir).manifest
+    assert manifest.graph_id == "seed-v1-cand1"
+    assert manifest.config["candidate"] == {
+        "graph_id": "seed-v1-cand1",
+        "file_sha256": file_sha256(path),
+    }
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"parent_id": "other"}, "not a child of seed-v1"),
+        ({"budget": {"max_calls": 99, "reserved_for_guaranteed": 14}}, "fixed_field"),
+        ({"coverage_list": ["heart"]}, "fixed_field"),
+    ],
+)
+def test_a_candidate_must_be_a_guarded_child_of_the_seed(
+    data: Data, capsys: pytest.CaptureFixture[str], changes: dict[str, Any], message: str
+) -> None:
+    path = _candidate(data, **changes)
+    assert message in _refused(data, capsys, data.args("--arms", "D", "--candidate", str(path)))
+
+
+def test_a_candidate_runs_on_pilot_only_and_arm_d_only(
+    data: Data, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _candidate(data)
+    assert "PILOT only" in _refused(
+        data, capsys, data.args("--arms", "D", "--split", "POOL", "--candidate", str(path))
+    )
+    assert "give --arms D" in _refused(data, capsys, data.args("--candidate", str(path)))
+    assert "not with --null-edit" in _refused(
+        data, capsys, data.args("--arms", "D", "--null-edit", "1", "--candidate", str(path))
+    )

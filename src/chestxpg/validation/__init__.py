@@ -18,14 +18,18 @@ from chestxpg.validation._lint import lint_text
 from chestxpg.validation._rules import (
     ASSESS_TEMPLATE_PREFIX,
     COVERS_SEPARATOR,
+    CROP_NAMES,
     CROP_TEMPLATE_SUFFIX,
     INPUT_CROP_SIDES,
     NEXT,
     OPTION,
     OPTIONAL_TYPES,
     OUTPUT_SCHEMA_PREFIX,
+    PROBE_K,
     RELATIONS,
     TRIGGERS,
+    VARIANT_CODES,
+    VERIFY_VARIANT,
 )
 from chestxpg.validation.freeze import GraphValidationError, validate_and_freeze
 from chestxpg.validation.result import CheckFailure, CheckId, SkippedCheck, ValidationResult
@@ -42,6 +46,7 @@ from chestxpg.validation.validator import validate, validate_file
 __all__ = [
     "ASSESS_TEMPLATE_PREFIX",
     "COVERS_SEPARATOR",
+    "CROP_NAMES",
     "CROP_TEMPLATE_SUFFIX",
     "DEFAULT_ARM_TEMPLATE_MANIFEST",
     "DEFAULT_TEMPLATE_MANIFEST",
@@ -51,8 +56,11 @@ __all__ = [
     "OPTIONAL_TYPES",
     "OUTPUT_SCHEMA_PREFIX",
     "PLACEHOLDER_CAP_MESSAGE",
+    "PROBE_K",
     "RELATIONS",
     "TRIGGERS",
+    "VARIANT_CODES",
+    "VERIFY_VARIANT",
     "ArmTemplateIds",
     "CheckFailure",
     "CheckId",

@@ -10,6 +10,8 @@ from chestxpg.backends.types import (
     ControllerResponse,
     GuidanceContext,
     GuidanceResponse,
+    RefinerRequest,
+    RefinerResponse,
     TextLLMRequest,
     TextLLMResponse,
     VLMFreeTextRequest,
@@ -56,3 +58,9 @@ class TextLLM(Protocol):
     """Report writer, verifier LLM call and final-check LLM call (same local text LLM)."""
 
     def generate(self, request: TextLLMRequest) -> TextLLMResponse: ...
+
+
+class Refiner(Protocol):
+    """Evolution's refiner (spec v0.8 §7.3): one operation set per call, as JSON."""
+
+    def propose(self, request: RefinerRequest) -> RefinerResponse: ...

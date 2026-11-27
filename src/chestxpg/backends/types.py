@@ -241,3 +241,29 @@ class AgentRevisionRequest(VLMFreeTextRequest):
 
     draft_text: str
     tool_results: list[ToolResult] = Field(default_factory=list)
+
+
+# --- The refiner (evolution, spec v0.8 §7.1-7.3; decision 0024) -------------------------------
+
+
+class RefinerRequest(_BackendModel):
+    """Text-free input (§7.2): the current graph, the executable library, the aggregated
+    statistics and the rejection memory, all as JSON-ready data; never report or reference
+    text, study IDs or images. `retry_code` names why the previous reply in this round failed
+    (its output is not shown again)."""
+
+    call_id: str
+    template_id: str
+    graph: dict[str, Any]
+    library: dict[str, Any]
+    statistics: dict[str, Any]
+    rejections: list[dict[str, Any]] = Field(default_factory=list)
+    output_schema: dict[str, Any]
+    retry_code: str | None = None
+    decoding: DecodingParams
+
+
+class RefinerResponse(_BackendModel):
+    raw_output: str
+    parsed: dict[str, Any] | None  # the first JSON object in the reply
+    meta: CallMeta

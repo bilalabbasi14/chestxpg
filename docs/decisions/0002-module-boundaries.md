@@ -129,3 +129,14 @@ additive; the `VLM` protocol is unchanged.
 imports it: `executor, tracing, validation, vocab ← diagnostics`. `models` now also imports
 `executor.runners` (`ClassifierLabel`, to check the classifier table); it already imported
 `executor`. `validation` exports `ASSESS_TEMPLATE_PREFIX` and `CROP_TEMPLATE_SUFFIX` (additive).
+
+### 2026-11-28 — The `evolution` module (decision 0024)
+`src/chestxpg/evolution/` owns operation sets and their applier, the never-editable guard, the
+executable library, the aggregator and the refiner round. It imports `graph`, `validation`,
+`vocab`, `state`, `tracing` (run logs, `measure_log`), `backends` (the `Refiner` protocol) and
+`evaluation.labels` (the gate rule's and label evaluator's names, to read score rows); nothing
+in `src` imports it, only scripts: `graph, validation, vocab, state, tracing, backends,
+evaluation ← evolution`. `models` gains `models/refiner.py` (the `Refiner` protocol on an
+engine), which imports neither `evolution` nor `evaluation`. `backends` gains
+`RefinerRequest`, `RefinerResponse`, the `Refiner` protocol and `ScriptedRefiner` (additive).
+`validation` exports `CROP_NAMES`, `PROBE_K`, `VARIANT_CODES` and `VERIFY_VARIANT` (additive).

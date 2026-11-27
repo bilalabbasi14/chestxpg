@@ -8,6 +8,9 @@
 # study IDs, images (§7.2).
 # Tuned on PILOT dry runs only, judged on counts of valid sets (decision M7-pass), at most two
 # wording rounds; frozen before pre-registration.
+# Round 1 (2026-11-28; round 0: 12 of 12 rounds failed, all 36 replies cut off at the 1,024-token
+# output cap while listing many operations): rule 8 asks for a small set and short text; a reply
+# cut off at the cap is told so on its retry.
 id: refiner-v1
 status: draft
 
@@ -16,6 +19,10 @@ fragments:
   refiner_retry: |-
     Your previous reply could not be used ({reason}). Reply again with one JSON object
     matching the schema, and nothing else.
+  # round 1: a reply cut off at the output limit is told so
+  refiner_retry_too_long: |-
+    Your previous reply was too long and was cut off before the JSON ended. Reply again
+    with fewer operations and shorter text, as one JSON object and nothing else.
 
 templates:
   refiner_v1:
@@ -81,6 +88,9 @@ templates:
          that the statistics show do not help.
       7. Do not propose a set that was rejected. An empty list of operations means no
          change.
+      8. Keep the set small: at most three operations, the ones most likely to reduce the
+         largest error counts. Keep each guidance and pitfalls text to one short sentence,
+         and the rationale to one sentence.
 
       {retry_note}
 

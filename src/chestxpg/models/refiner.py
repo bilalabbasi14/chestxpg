@@ -16,6 +16,8 @@ from chestxpg.models.templates import TemplateSet
 
 NO_REJECTIONS = "refiner_no_rejections"
 RETRY = "refiner_retry"
+RETRY_TOO_LONG = "refiner_retry_too_long"  # the previous reply was cut off at the output cap
+TOO_LONG = "too_long"
 NO_IMAGES: tuple[()] = ()
 
 
@@ -32,6 +34,8 @@ def refiner_fields(request: RefinerRequest, templates: TemplateSet) -> Fields:
     def retry_note() -> str:
         if request.retry_code is None:
             return ""
+        if request.retry_code == TOO_LONG:
+            return templates.fragment(RETRY_TOO_LONG)
         return templates.fragment(RETRY, {"reason": request.retry_code})
 
     return Fields(

@@ -1,10 +1,10 @@
 """One refiner round's proposal (spec v0.8 §7.1, §7.3; decision 0024).
 
-The refiner is asked once; a reply with no JSON object or one that is not a valid operation
-set is asked again with the failure's code and the schema error's location (never its own
-output), at most `retries` times.
-After that the round has **no edit** (`refiner_failed`); it still counts toward K. Guard,
-structural and lint failures are not retried here: they go to the rejection memory.
+The refiner is asked once. A reply with no JSON object (`too_long` when it reached the output
+cap, else `no_json`), or one that is not a valid operation set, is asked again with the
+failure's code and the schema error's location (never its own output), at most `retries`
+times. After that the round has **no edit** (`refiner_failed`); it still counts toward K.
+Guard, structural and lint failures are not retried here: they go to the rejection memory.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -22,6 +22,7 @@ from chestxpg.evolution.operations import (
 
 RETRIES = 2  # decision 45-refiner (2026-11-28)
 NO_JSON = "no_json"
+TOO_LONG = "too_long"  # cut off at the output cap: no complete JSON object
 REFINER_FAILED = "refiner_failed"
 MESSAGE_CHARS = 200  # the schema error shown with a retry (where in the reply, what was wrong)
 
@@ -73,7 +74,9 @@ def propose(
             )
         )
         if response.parsed is None:
-            retry_code = NO_JSON
+            cap = response.meta.decoding.max_new_tokens
+            cut_off = cap is not None and response.meta.tokens_out >= cap
+            retry_code = TOO_LONG if cut_off else NO_JSON
         else:
             try:
                 parsed = parse_operation_set(response.parsed)

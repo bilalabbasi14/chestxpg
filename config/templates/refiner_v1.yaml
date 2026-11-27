@@ -11,6 +11,9 @@
 # Round 1 (2026-11-28; round 0: 12 of 12 rounds failed, all 36 replies cut off at the 1,024-token
 # output cap while listing many operations): rule 8 asks for a small set and short text; a reply
 # cut off at the cap is told so on its retry.
+# Round 2 (2026-11-28; round 1: 12 of 12 sets parsed and validated, but all identical and all
+# restating the current values of four pleura zoom edges, so the graph never changed): rule 9,
+# every operation must change the graph.
 id: refiner-v1
 status: draft
 
@@ -91,6 +94,8 @@ templates:
       8. Keep the set small: at most three operations, the ones most likely to reduce the
          largest error counts. Keep each guidance and pitfalls text to one short sentence,
          and the rationale to one sentence.
+      9. Every operation must change the graph. An update must give new values, not the
+         current ones; a set that leaves the graph as it is will be rejected.
 
       {retry_note}
 

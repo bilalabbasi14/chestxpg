@@ -24,6 +24,7 @@ from chestxpg.evolution.operations import (
     UpdateEdge,
     UpdateNode,
     apply_operations,
+    changes_nothing,
     operation_set_schema,
     parse_operation_set,
 )
@@ -43,6 +44,7 @@ __all__ = [
     "UpdateEdge",
     "UpdateNode",
     "apply_operations",
+    "changes_nothing",
     "guard_graph",
     "guard_operations",
     "operation_set_schema",

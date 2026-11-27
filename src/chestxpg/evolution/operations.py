@@ -216,3 +216,15 @@ def apply_operations(graph: Graph, operations: OperationSet, *, graph_id: str) -
         "edges": list(edges.values()),
     }
     return Graph.model_validate(data)
+
+
+def changes_nothing(parent: Graph, child: Graph) -> bool:
+    """True when the child's nodes and edges equal the parent's (in any order): a set that
+    restates current values, which the gate could only tie (§7.5 criterion 4)."""
+
+    def key(graph: Graph) -> tuple[list[str], list[str]]:
+        dump = [n.model_dump_json(exclude_none=True) for n in graph.nodes]
+        edges = [e.model_dump_json() for e in graph.edges]
+        return sorted(dump), sorted(edges)
+
+    return key(parent) == key(child)

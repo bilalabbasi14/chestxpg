@@ -8,8 +8,9 @@
 gate-evaluator scores. Each round the refiner proposes one operation set for seed-v1 (the
 incumbent stays seed-v1: nothing is gated), which goes through the steps of the loop:
 parse (with up to two retries), the never-editable guard, the applier, the guard on the
-applied graph and the validator (B1-B9, B8 the linter). A set that fails goes to the rejection
-memory with its reason; a valid set goes there too, marked "not gated (dry run)", so later
+applied graph, a check that the graph changed at all (`no_change` otherwise) and the
+validator (B1-B9, B8 the linter). A set that fails goes to the rejection memory with its
+reason; a valid set goes there too, marked "not gated (dry run)", so later
 rounds see it and propose something else. The memory shows the last three.
 
 Written to `--out` (outside the repository): `rounds.jsonl` (per round the operations, the
@@ -31,6 +32,7 @@ from chestxpg.enums import Split
 from chestxpg.evolution import (
     OperationError,
     apply_operations,
+    changes_nothing,
     guard_graph,
     guard_operations,
 )
@@ -64,6 +66,7 @@ MEMORY = 3  # the rejection memory shown (decision 45-refiner)
 PASS_SHARE = 0.5  # decision M7-pass
 NOT_GATED = "not gated (dry run)"
 VALID = "valid"
+NO_CHANGE = "no_change"  # the set restates current values: the graph is unchanged
 
 ENGINE_LOADER: Callable[[ModelConfig], Engine] = load_engine
 
@@ -111,6 +114,8 @@ def check_candidate(
     guarded = guard_graph(seed, candidate)
     if guarded:
         return f"guard:{guarded[0].code}", None
+    if changes_nothing(seed, candidate):
+        return NO_CHANGE, None
     result = validate(candidate, vocabulary, template_ids, classifier_concepts=classifier_concepts)
     if not result.ok:
         return "invalid:" + ",".join(sorted({f.check.value for f in result.failed})), None

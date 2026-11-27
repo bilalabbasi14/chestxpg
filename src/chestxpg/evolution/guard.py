@@ -18,9 +18,12 @@ from dataclasses import dataclass
 
 from chestxpg.evolution.operations import (
     ASSESS_DERIVED,
+    AddEdge,
     AddNode,
+    DeleteEdge,
     DeleteNode,
     OperationSet,
+    UpdateEdge,
     UpdateNode,
 )
 from chestxpg.graph.models import Graph, NodeType
@@ -106,4 +109,48 @@ def guard_graph(parent: Graph, candidate: Graph) -> list[GuardFailure]:
     ]
     if assess[1] - assess[0]:
         out.append(GuardFailure("fixed_field", "ASSESS_REGION operation or max_calls"))
+    return out
+
+
+@dataclass(frozen=True)
+class Restriction:
+    """The §7.3 V72-5 fallback: a cap on set size and the operations allowed."""
+
+    max_operations: int
+    node_types: frozenset[NodeType]  # nodes that may be added, deleted or updated
+
+
+# Fixed before the dry run (decision V72-5-preset, 2026-11-28): at most three operations; edge
+# operations (an added or deleted optional node needs its edges); adding or deleting ZOOM and
+# PROBE nodes; updating ZOOM, PROBE and VERIFY_EVIDENCE nodes.
+RESTRICTED = Restriction(
+    max_operations=3,
+    node_types=frozenset({NodeType.ZOOM, NodeType.PROBE, NodeType.VERIFY_EVIDENCE}),
+)
+_ADDABLE = frozenset({NodeType.ZOOM, NodeType.PROBE})
+
+
+def restriction_failures(
+    parent: Graph, operations: OperationSet, restriction: Restriction
+) -> list[GuardFailure]:
+    """Operations outside the restriction (unknown node IDs are left to the applier)."""
+    out: list[GuardFailure] = []
+    ops = operations.operations
+    if len(ops) > restriction.max_operations:
+        out.append(
+            GuardFailure("too_many_operations", f"{len(ops)} > {restriction.max_operations}")
+        )
+    types = {n.id: n.type for n in parent.nodes}
+    addable = _ADDABLE & restriction.node_types
+    for op in ops:
+        if isinstance(op, UpdateEdge | AddEdge | DeleteEdge):
+            continue
+        if isinstance(op, AddNode):
+            allowed = _type(op.node.get("type")) in addable
+        elif isinstance(op, DeleteNode):
+            allowed = op.id not in types or types[op.id] in addable
+        else:
+            allowed = op.id not in types or types[op.id] in restriction.node_types
+        if not allowed:
+            out.append(GuardFailure("operation_not_allowed", op.op))
     return out

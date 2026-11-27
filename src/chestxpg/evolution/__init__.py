@@ -8,9 +8,12 @@ Imports `graph`, `validation`, `vocab`, `state`, `tracing` and `backends`; nothi
 from chestxpg.evolution.guard import (
     EDITABLE,
     FIXED_TYPES,
+    RESTRICTED,
     GuardFailure,
+    Restriction,
     guard_graph,
     guard_operations,
+    restriction_failures,
 )
 from chestxpg.evolution.operations import (
     AddEdge,
@@ -32,6 +35,7 @@ from chestxpg.evolution.operations import (
 __all__ = [
     "EDITABLE",
     "FIXED_TYPES",
+    "RESTRICTED",
     "AddEdge",
     "AddNode",
     "DeleteEdge",
@@ -41,6 +45,7 @@ __all__ = [
     "Operation",
     "OperationError",
     "OperationSet",
+    "Restriction",
     "UpdateEdge",
     "UpdateNode",
     "apply_operations",
@@ -49,4 +54,5 @@ __all__ = [
     "guard_operations",
     "operation_set_schema",
     "parse_operation_set",
+    "restriction_failures",
 ]

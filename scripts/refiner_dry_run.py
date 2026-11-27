@@ -30,11 +30,13 @@ from typing import Any
 from chestxpg.backends.types import DecodingParams
 from chestxpg.enums import Split
 from chestxpg.evolution import (
+    RESTRICTED,
     OperationError,
     apply_operations,
     changes_nothing,
     guard_graph,
     guard_operations,
+    restriction_failures,
 )
 from chestxpg.evolution.aggregate import AggregateError, aggregate, read_gate_errors
 from chestxpg.evolution.library import executable_library
@@ -83,6 +85,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", type=Path, required=True, help="a new output directory")
     parser.add_argument("--rounds", type=int, default=ROUNDS, help="refiner rounds")
     parser.add_argument("--templates", type=Path, default=DEFAULT_TEMPLATES)
+    parser.add_argument(
+        "--restricted", action="store_true", help="apply the V72-5 restriction (decision 0024)"
+    )
     parser.add_argument("--json", action="store_true", help="print the summary as JSON")
     return parser
 
@@ -100,10 +105,15 @@ def check_candidate(
     vocabulary: Any,
     template_ids: frozenset[str],
     classifier_concepts: set[str],
+    restricted: bool = False,
 ) -> tuple[str, Graph | None]:
     """The round's outcome: `valid` and the candidate, or the first failing step's code."""
     if proposal.operations is None:
         return "refiner_failed", None
+    if restricted:
+        outside = restriction_failures(seed, proposal.operations, RESTRICTED)
+        if outside:
+            return f"restriction:{outside[0].code}", None
     guarded = guard_operations(seed, proposal.operations)
     if guarded:
         return f"guard:{guarded[0].code}", None
@@ -180,7 +190,7 @@ def _run(args: argparse.Namespace) -> dict[str, Any]:
             outcome, candidate = check_candidate(
                 seed, proposal, graph_id,
                 vocabulary=vocabulary, template_ids=template_ids,
-                classifier_concepts=classifier_concepts,
+                classifier_concepts=classifier_concepts, restricted=args.restricted,
             )  # fmt: skip
             outcomes.append(outcome)
             attempts.append(len(proposal.attempts))
@@ -229,6 +239,7 @@ def _run(args: argparse.Namespace) -> dict[str, Any]:
         "attempts_per_round": dict(Counter(attempts)),
         "operation_kinds": dict(kinds),
         "templates_sha256": templates.sha256,
+        "restricted": args.restricted,
         "statistics_studies": statistics.studies,
     }
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")

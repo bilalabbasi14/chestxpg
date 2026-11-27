@@ -87,3 +87,24 @@ updating ZOOM, PROBE and VERIFY_EVIDENCE nodes; a different refiner model only i
 - The M7 linter's out-of-vocabulary finding terms (§7.4, V7-8) are still to build; until then
   B8 is the linter.
 - The evolution loop (gate, per-round log, rejection memory over gated sets) builds on these.
+
+## Amendment 2026-11-28 — Dry-run rounds, the refiner model, and the outcome
+- **Round 1** (round 0: every reply was cut off at the 1,024-token cap while listing many
+  operations): the prompt asks for at most three operations and one-sentence texts; a reply
+  cut off at the cap is retried with the reason `too_long` and its own note.
+- **A set that changes nothing** (its applied graph equals the parent, `changes_nothing`)
+  counts as `no_change`, not valid, and goes to the rejection memory: the gate could only tie
+  it (§7.5 criterion 4). Round 1 had produced twelve such sets.
+- **Round 2** (the last): the prompt says every operation must change the graph.
+- **The V72-5 restriction** in code (`RESTRICTED`, `restriction_failures`; `--restricted`), as
+  fixed before the dry run.
+- **The refiner model** (§20 #5): after MedGemma-4B failed both wording rounds and the
+  restriction, Qwen2.5-7B-Instruct (revision a09a35458c702b33eeacc393d103063234e8bc28,
+  Apache-2.0, bfloat16, the same 1,024-token cap), as the refiner only, with the last wording
+  and no new wording round; unrestricted, then restricted.
+- **Outcome:** no configuration met the M7 criterion (at least half of the rounds give a set
+  that passes every check); none gave a single set that changes the graph and passes every
+  check. MedGemma-4B did not hold the output format; Qwen2.5-7B held it but either proposed
+  merges outside the template manifest (B7) or restated current values. Evolution is not run
+  (spec v0.8 §15, §20 #53: A-0); RQ1 is reported not testable for this reason. The code stays
+  as the record of how this was established.

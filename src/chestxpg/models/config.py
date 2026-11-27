@@ -174,6 +174,10 @@ class BackendsConfig(BaseModel):
     roles: dict[TextRole, str]
     # The second-read classifier; None: no classifier, so SECOND_READ adds no support.
     classifier: ClassifierConfig | None = None
+    # Evolution's refiner (spec v0.8 §7.3, §20 #5; decision 0024): a model name as in `roles`
+    # ("vlm" or a text model). Optional, so the arms' configurations and manifests are
+    # unchanged; only evolution runs need it.
+    refiner: str | None = None
 
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any]) -> "BackendsConfig":
@@ -196,6 +200,8 @@ class BackendsConfig(BaseModel):
         unknown = sorted({name for name in config.roles.values() if name not in known})
         if unknown:
             raise ModelConfigError(f"roles: unknown models {unknown}")
+        if config.refiner is not None and config.refiner not in known:
+            raise ModelConfigError(f"refiner: unknown model {config.refiner!r}")
         return config
 
     @classmethod
@@ -213,6 +219,12 @@ class BackendsConfig(BaseModel):
     def model_name(self, role: TextRole) -> str:
         return self.roles[role]
 
+    def refiner_model(self) -> ModelConfig:
+        """The refiner's model. Raises `ModelConfigError` when none is configured."""
+        if self.refiner is None:
+            raise ModelConfigError("refiner: no model is configured for the refiner")
+        return self.vlm if self.refiner == VLM_ROLE_MODEL else self.text_models[self.refiner]
+
     def model_for(self, role: TextRole) -> ModelConfig:
         name = self.roles[role]
         return self.vlm if name == VLM_ROLE_MODEL else self.text_models[name]
@@ -222,6 +234,8 @@ class BackendsConfig(BaseModel):
         out: dict[str, Any] = {VLM_ROLE_MODEL: self.vlm.describe()}
         for role in TextRole:
             out[role.value] = {"model": self.roles[role], **self.model_for(role).describe()}
+        if self.refiner is not None:
+            out["refiner"] = {"model": self.refiner, **self.refiner_model().describe()}
         return out
 
 

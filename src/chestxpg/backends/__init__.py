@@ -6,6 +6,7 @@ from chestxpg.backends.protocols import (
     Controller,
     FreeTextVLM,
     GuidanceLLM,
+    Refiner,
     TextLLM,
 )
 from chestxpg.backends.stubs import (
@@ -31,6 +32,8 @@ from chestxpg.backends.types import (
     EntrySummary,
     GuidanceContext,
     GuidanceResponse,
+    RefinerRequest,
+    RefinerResponse,
     StateSummary,
     TextLLMRequest,
     TextLLMResponse,
@@ -63,6 +66,9 @@ __all__ = [
     "GuidanceContext",
     "GuidanceLLM",
     "GuidanceResponse",
+    "Refiner",
+    "RefinerRequest",
+    "RefinerResponse",
     "StateSummary",
     "StubClassifier",
     "StubController",

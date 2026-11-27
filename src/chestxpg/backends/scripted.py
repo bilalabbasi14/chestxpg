@@ -28,6 +28,8 @@ from chestxpg.backends.types import (
     DecodingParams,
     GuidanceContext,
     GuidanceResponse,
+    RefinerRequest,
+    RefinerResponse,
     TextLLMRequest,
     TextLLMResponse,
     TextLLMRole,
@@ -125,6 +127,20 @@ class ScriptedTextLLM:
 
     def calls(self, role: TextLLMRole) -> list[TextLLMRequest]:
         return [r for r in self.requests if r.role is role]
+
+
+class ScriptedRefiner:
+    """Scripted refiner replies (dict, marker, Exception or callable), in order."""
+
+    def __init__(self, script: Sequence[Item] | None = None) -> None:
+        self.script = list(script or [{"operations": [], "rationale": ""}])
+        self.requests: list[RefinerRequest] = []
+
+    def propose(self, request: RefinerRequest) -> RefinerResponse:
+        used = len(self.requests)
+        self.requests.append(request)
+        raw, parsed = _resolve(_next(self.script, used), request)
+        return RefinerResponse(raw_output=raw, parsed=parsed, meta=meta())
 
 
 class ScriptedClassifier:

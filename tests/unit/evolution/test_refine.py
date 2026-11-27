@@ -71,3 +71,27 @@ def test_library_comes_from_templates_vocabulary_and_classifier() -> None:
     assert set(library["fixed_node_types"]) == {"START", "END", "GENERATE_REPORT", "FINAL_CHECK"}
     active = set(VOCAB.active_concept_ids())
     assert set(types["ZOOM"]["concept"]) <= active
+
+
+def test_a_reply_cut_off_at_the_cap_is_retried_as_too_long() -> None:
+    from chestxpg.backends.scripted import meta
+    from chestxpg.backends.types import RefinerResponse
+    from chestxpg.evolution.refine import TOO_LONG
+
+    capped = meta(tokens_out=8).model_copy(
+        update={"decoding": DecodingParams(temperature=0, max_new_tokens=8)}
+    )
+
+    class CutOff(ScriptedRefiner):
+        def propose(self, request: Any) -> RefinerResponse:
+            self.requests.append(request)
+            return RefinerResponse(raw_output='{"operations": [', parsed=None, meta=capped)
+
+    refiner = CutOff()
+    ids = (f"c{n}" for n in itertools.count(1))
+    proposal = propose(
+        refiner, template_id="refiner_v1", graph={}, library={}, statistics={}, rejections=[],
+        decoding=DecodingParams(temperature=0), new_call_id=lambda: next(ids),
+    )  # fmt: skip
+    assert [a.failure for a in proposal.attempts] == [TOO_LONG] * 3
+    assert [r.retry_code for r in refiner.requests] == [None, TOO_LONG, TOO_LONG]

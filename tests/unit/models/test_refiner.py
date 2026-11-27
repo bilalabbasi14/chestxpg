@@ -85,3 +85,12 @@ def test_refiner_model_is_optional_and_named_like_a_role() -> None:
     assert configured.manifest()["refiner"]["model"] == "vlm"
     with pytest.raises(ModelConfigError):
         BackendsConfig.from_mapping(_config(refiner="unknown"))
+
+
+def test_too_long_retry_has_its_own_note() -> None:
+    engine = FakeEngine(model(), ["{}"])
+    refiner = ModelRefiner(engine, load_template_set(REFINER_SET))
+    refiner.propose(request(retry_code="too_long"))
+    prompt = engine.calls[0]["prompt"]
+    assert "was too long and was cut off" in prompt
+    assert "could not be used" not in prompt

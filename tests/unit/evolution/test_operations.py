@@ -206,3 +206,17 @@ def test_parent_is_unchanged() -> None:
         graph_id="cand",
     )  # fmt: skip
     assert before == parent()
+
+
+def test_a_set_restating_current_values_changes_nothing() -> None:
+    from chestxpg.evolution import changes_nothing
+
+    same = parent()
+    loop_edge = edge(same, "decide_pleura", "probe_pleura")
+    restated = apply(
+        {"op": "update_edge", "source": "decide_pleura", "target": "probe_pleura",
+         "relation": "OPTION", "fields": {"guidance": loop_edge.guidance}},
+    )  # fmt: skip
+    assert changes_nothing(same, restated)
+    changed = apply({"op": "delete_node", "id": "probe_pleura"})
+    assert not changes_nothing(same, changed)

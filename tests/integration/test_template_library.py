@@ -1053,3 +1053,24 @@ def test_arm_b_s_frozen_set_has_its_pinned_hash() -> None:
     loaded = load_template_set(folder / pin["set"])
     assert pin["frozen_at"] == "M4"
     assert (loaded.id, loaded.sha256) == (pin["id"], pin["sha256"])
+
+
+def test_the_refiner_s_wording_passes_the_b8_linter() -> None:
+    """Decision 0024: the refiner's template is linted as the arms' are."""
+    from chestxpg.models import load_template_set
+
+    refiner = load_template_set(REPO_ROOT / "config" / "templates" / "refiner_v1.yaml")
+    active, blocked = lint_terms(VOCAB)
+    blockable = lint_blockable_terms(VOCAB)
+    problems = []
+    for key, template in refiner.templates.items():
+        for where, text in (
+            (f"{key} system", template.system or ""),
+            (f"{key} user", template.user),
+        ):
+            for line in _PLACEHOLDER.sub("", text).splitlines():
+                line = _PART.sub("Part", _LIST_MARKER.sub("", line))
+                problems += [
+                    f"{where}: {p}" for p in lint_text(line, active, blocked, set(), blockable)
+                ]
+    assert problems == []

@@ -100,3 +100,26 @@ def test_applied_allowed_set_passes_the_graph_guard() -> None:
     )
     child = apply_operations(parent(), parsed, graph_id="cand")
     assert guard_graph(parent(), child) == []
+
+
+def test_the_v72_5_restriction() -> None:
+    from chestxpg.evolution import RESTRICTED, restriction_failures
+
+    def failures(*operations: dict[str, Any]) -> list[str]:
+        parsed = parse_operation_set({"operations": list(operations), "rationale": ""})
+        return [f.code for f in restriction_failures(parent(), parsed, RESTRICTED)]
+
+    edge = {"op": "update_edge", "source": "decide_pleura", "target": "probe_pleura",
+            "relation": "OPTION", "fields": {"pitfalls": "x"}}  # fmt: skip
+    zoom = {"op": "add_node", "node": {"id": "zz", "type": "ZOOM", "crop": "crop:left",
+                                       "concept": "AIR_LEAK"}}  # fmt: skip
+    assert failures(edge, zoom, {"op": "delete_node", "id": "probe_pleura"}) == []
+    assert failures(edge, edge, edge, edge) == ["too_many_operations"]
+    assert failures({"op": "delete_node", "id": "quality"}) == ["operation_not_allowed"]
+    assert failures({"op": "update_node", "id": "assess_heart", "fields": {"input": "x"}}) == [
+        "operation_not_allowed"
+    ]
+    assert failures({"op": "add_edge", "edge": {"source": "decide_heart", "target": "zz",
+                                                "relation": "OPTION"}}) == []  # fmt: skip
+    assert failures({"op": "delete_edge", "source": "decide_pleura", "target": "probe_pleura",
+                     "relation": "OPTION"}) == []  # fmt: skip

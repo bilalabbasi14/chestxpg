@@ -3,7 +3,8 @@ decision 2026-11-25, P1-design).
 
     UV_PROJECT_ENVIRONMENT=.venv-models uv run python scripts/headroom_probes.py \\
         --run <arm-D run> [--run <arm-D run> ...] --config <models.yaml> --out <dir> \\
-        [--manifest-dir <dir>] [--jpg-dir <dir>] [--control] [--json]
+        [--manifest-dir <dir>] [--jpg-dir <dir>] [--control] [--json] \\
+        [--split PILOT|TEST] [--sample N] [--sample-seed 20261130]
 
 **Errors.** For every study of the runs and every active concept with a CheXpert label: arm D
 asserts the concept when its final evidence holds it present or indeterminate (the gate's
@@ -30,7 +31,14 @@ discriminate and P1 is not accepted as it stands.
 
 The probe calls are logged to --out (outside the repository: model replies on credentialed
 images). The script prints counts, shares and fixed names only: never study IDs, hashes,
-replies or paths. PILOT only.
+replies or paths.
+
+**TEST** (pre-registration A-0 v1.0 §9 item 7; decision 0022 amendment 2026-11-30):
+`--split TEST` runs the same procedure on arm D's TEST run (and its continuations), after the
+TEST run and before or after scoring: it reads only the CheXpert label file, never evaluator
+scores. `--sample N` probes a seeded random sample of N errors (each error ranked by the SHA-256
+of the seed, study hash, concept and kind; the N lowest, in their original order); the summary
+records how many errors there were. Nothing here tunes anything.
 """
 
 import argparse
@@ -84,7 +92,8 @@ FROZEN_PIN = REPO_ROOT / "config" / "templates" / "frozen.yaml"
 CLASSIFIER_TABLE = REPO_ROOT / "config" / "classifier_table.yaml"
 MANIFEST_DIR_VARIABLE = "CHESTXPG_MANIFEST_DIR"
 JPG_DIR_VARIABLE = "CHESTXPG_JPG_DIR"
-SPLIT = "pilot"
+SPLITS = (Split.PILOT, Split.TEST)
+DEFAULT_SAMPLE_SEED = 20261130  # pre-registration A-0 v1.0 §13
 POSITIVE, UNCERTAIN_LABEL = 1.0, -1.0  # CheXpert label values (positive, uncertain)
 REFERENCE_VALUES = (POSITIVE, UNCERTAIN_LABEL)
 K = 5  # probes per error (§10.5)
@@ -223,7 +232,24 @@ def _parser() -> argparse.ArgumentParser:
         "--control", action="store_true", help="probe arm D's true positives instead"
     )
     parser.add_argument("--json", action="store_true", help="print the counts as JSON")
+    parser.add_argument("--split", default="PILOT", help="PILOT (default) or TEST")
+    parser.add_argument("--sample", type=int, help="probe a seeded random sample of N errors")
+    parser.add_argument("--sample-seed", type=int, default=DEFAULT_SAMPLE_SEED)
     return parser
+
+
+def sample_errors(errors: Sequence["Error"], size: int, sample_seed: int) -> list["Error"]:
+    """The `size` errors with the lowest SHA-256 of (seed, study, concept, kind), in their
+    original order; all of them when there are no more than `size`."""
+    if size >= len(errors):
+        return list(errors)
+
+    def rank(error: "Error") -> str:
+        key = f"{sample_seed}|{error.study_hash}|{error.concept}|{error.kind}"
+        return hashlib.sha256(key.encode()).hexdigest()
+
+    chosen = set(sorted(range(len(errors)), key=lambda i: rank(errors[i]))[:size])
+    return [e for i, e in enumerate(errors) if i in chosen]
 
 
 def _model_backends(
@@ -284,7 +310,15 @@ def _summary(args: argparse.Namespace) -> dict[str, Any]:
     hash_key = load_hash_key(os.environ, REPO_ROOT / HASH_KEY_FILE)
     vocabulary = load_vocabulary(DEFAULT_VOCABULARY)
 
-    manifest = manifest_dir / MANIFEST_FILES[SPLIT]
+    try:
+        split = Split(args.split.upper())
+    except ValueError:
+        raise Refused("--split: PILOT or TEST") from None
+    if split not in SPLITS:
+        raise Refused("--split: PILOT or TEST")
+    if args.sample is not None and args.sample < 1:
+        raise Refused("--sample: at least 1")
+    manifest = manifest_dir / MANIFEST_FILES[split.value.lower()]
     rows = read_manifest(manifest)
     for line, row in enumerate(rows, start=2):
         if study_hash(row.study_id, hash_key) != row.study_hash:
@@ -297,8 +331,8 @@ def _summary(args: argparse.Namespace) -> dict[str, Any]:
             run = load_run(run_dir)
         except RunLogError:
             raise Refused("--run: not the logs of a graph run") from None
-        if run.manifest.arm is not Arm.D or run.manifest.split is not Split.PILOT:
-            raise Refused("--run: an arm-D run on PILOT")
+        if run.manifest.arm is not Arm.D or run.manifest.split is not split:
+            raise Refused(f"--run: an arm-D run on {split.value}")
         # copy_at only affects the list-copying count, not used here
         for study, counts in round_counts(run, vocabulary, copy_at=3).studies.items():
             if study in asserted:
@@ -314,7 +348,8 @@ def _summary(args: argparse.Namespace) -> dict[str, Any]:
     if any(by_hash[s].study_id not in chexpert for s in asserted):
         raise DataFileError(f"a study of the runs has no row in {layout.CHEXPERT_FILE}")
     labels = {s: chexpert[by_hash[s].study_id] for s in asserted}
-    errors = (find_true_positives if args.control else find_errors)(asserted, labels, vocabulary)
+    found = (find_true_positives if args.control else find_errors)(asserted, labels, vocabulary)
+    errors = found if args.sample is None else sample_errors(found, args.sample, args.sample_seed)
 
     files = {s: jpg_dir / by_hash[s].image_path for s in {e.study_hash for e in errors}}
     if any(not f.is_file() for f in files.values()):
@@ -334,9 +369,17 @@ def _summary(args: argparse.Namespace) -> dict[str, Any]:
     with (out / PROBES_FILE).open("w", encoding="utf-8") as log:
         for error in errors:
             answered.append((error, _probe(backends, error, refs[error.study_hash], log)))
+    sampling = {
+        "split": split.value,
+        "found": len(found),
+        "sample": args.sample,
+        "sample_seed": args.sample_seed if args.sample is not None else None,
+    }
     if args.control:
-        return _control_counts([(e, classify_control(a)) for e, a in answered], len(asserted))
-    return _counts([(e, classify(e, a)) for e, a in answered], len(asserted))
+        summary = _control_counts([(e, classify_control(a)) for e, a in answered], len(asserted))
+    else:
+        summary = _counts([(e, classify(e, a)) for e, a in answered], len(asserted))
+    return {**summary, "sampling": sampling}
 
 
 def _probe(backends: Any, error: Error, image_ref: str, log: Any) -> list[Assertion | None]:

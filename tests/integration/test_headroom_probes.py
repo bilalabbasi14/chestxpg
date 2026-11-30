@@ -2,6 +2,7 @@
 arm D's errors against the CheXpert labels, five seeded probes each, the four categories, and
 the procedural share with its Wilson interval. Scripted backends; counts only."""
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -256,3 +257,53 @@ def test_the_control_probes_true_positives_and_applies_the_rule(
     assert summary["categories"]["confirmed"] == 0
     assert summary["discriminates"] is False
     assert summary["control_threshold"] == 0.5
+
+
+# ---- TEST and the seeded sample (pre-registration A-0 v1.0 §9 item 7) -----------------------
+
+
+def _errors(n: int) -> list[Any]:
+    return [
+        S.Error(hashlib.sha256(str(i).encode()).hexdigest(), "EDEMA", "false_finding", 1.0)
+        for i in range(n)
+    ]
+
+
+def test_the_sample_is_seeded_sized_and_in_order() -> None:
+    errors = _errors(30)
+    chosen = S.sample_errors(errors, 10, 20261130)
+    assert len(chosen) == 10
+    assert chosen == S.sample_errors(errors, 10, 20261130)
+    assert chosen != S.sample_errors(errors, 10, 1)
+    positions = [errors.index(e) for e in chosen]
+    assert positions == sorted(positions)
+    assert S.sample_errors(errors, 50, 1) == errors
+
+
+def test_test_split_with_a_sample(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    setup = Setup(tmp_path, monkeypatch)
+    rows = read_manifest(setup.manifests / "manifest_test.csv")
+    for row in rows:
+        image = setup.jpg / row.image_path
+        image.parent.mkdir(parents=True, exist_ok=True)
+        image.write_bytes(f"synthetic image of {row.study_hash}".encode())
+    run = scripted_run(tmp_path / "test_runs", [r.study_hash for r in rows], split=Split.TEST)
+    args = setup.args("--split", "TEST", "--sample", "1", "--json")
+    args[args.index("--run") + 1] = str(run)
+    assert S.main(args) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["sampling"]["split"] == "TEST"
+    assert summary["sampling"]["sample"] == 1
+    assert summary["errors"] == min(1, summary["sampling"]["found"])
+    assert len(setup.vlm.requests) == 5 * summary["errors"]
+
+
+def test_a_run_on_another_split_is_refused(setup: Setup) -> None:
+    assert S.main(setup.args("--split", "TEST")) == 2
+
+
+@pytest.mark.parametrize("split", ["CONFIRM", "POOL", "nope"])
+def test_only_pilot_and_test(setup: Setup, split: str) -> None:
+    assert S.main(setup.args("--split", split)) == 2

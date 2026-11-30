@@ -51,3 +51,12 @@ with 2 or more unusable answers; split otherwise. The confirmation rate is repor
 Wilson interval; below 0.50 the probe does not discriminate and P1 is not accepted as it stands.
 Why: a probe biased towards "absent" would make false findings look procedural and misses look
 perceptual, the pattern P1 showed.
+
+## Amendment 2026-11-30: TEST and a seeded sample (A-0)
+Under A-0, the pre-registered headroom analysis (pre-registration A-0 v1.0 §9 item 7) runs this
+procedure, unchanged, on arm D's TEST run: `--split TEST` (PILOT stays the default; no other
+split) and `--sample 100`, a seeded random sample of the errors (each ranked by the SHA-256 of
+the seed 20261130, study hash, concept and kind; the lowest N kept in their original order).
+Errors are still defined against the CheXpert label file, never against evaluator scores. The
+summary records the split, how many errors were found and the sample. Exploratory: nothing is
+tuned on it.

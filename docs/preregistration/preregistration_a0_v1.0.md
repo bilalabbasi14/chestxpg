@@ -13,7 +13,7 @@
 | Researcher | Signature | Date |
 |---|---|---|
 | Ali | Muhammad Ali |2026-11-30|
-| Bilal | | |
+| Bilal | Ahmad Bilal Abbasi |2026-11-30|
 
 ---
 

@@ -98,7 +98,7 @@ describe("removedSentences", () => {
       version: 1,
       sentences: [
         ...(final.sentences ?? []),
-        { text: "No fracture.", entry_ids: [], kind: "negative", region: null },
+        { text: "Sentence only in version 1.", entry_ids: [], kind: "negative", region: null },
       ],
     };
     const changed: StudyRecord = {
@@ -121,7 +121,7 @@ describe("removedSentences", () => {
 
     expect(removedSentences(changed)).toEqual([
       { text: "No edema.", reason: "unsupported negative removed by the final check (R3)", version: null },
-      { text: "No fracture.", reason: "in version 1, not in the final version", version: 1 },
+      { text: "Sentence only in version 1.", reason: "in version 1, not in the final version", version: 1 },
     ]);
   });
 });

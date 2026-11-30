@@ -1,0 +1,111 @@
+# The computing setup frozen for every TEST run (spec v0.8 §6.1 R-1b; pre-registration A-0 v1.0
+# Appendix A). scripts/run_test.py compares each run's manifest configuration with every value
+# here before any study runs, and refuses a run that differs, naming the fields only. The values
+# were copied from the manifest of the last arm-D run on POOL with this setup (2026-11-25).
+# Never edit after the pre-registration is signed: a change means rerunning arm D on TEST (R-1b).
+classifier:
+  labels:
+  - Atelectasis
+  - Consolidation
+  - Infiltration
+  - Pneumothorax
+  - Edema
+  - Emphysema
+  - Fibrosis
+  - Effusion
+  - Pneumonia
+  - Pleural_Thickening
+  - Cardiomegaly
+  - Nodule
+  - Mass
+  - Hernia
+  - Lung Lesion
+  - Fracture
+  - Lung Opacity
+  - Enlarged Cardiomediastinum
+  library: torchxrayvision
+  library_version: 1.5.7
+  weights: densenet121-res224-all
+  weights_file: nih-pc-chex-mimic_ch-google-openi-kaggle-densenet121-d121-tw-lr001-rot45-tr15-sc15-seed0-best.pt
+  weights_sha256: 56524913dd16a906422e8d8b66a7a5c46be1d82eb7ac012d8103776f1aa68899
+environment:
+  cuda:
+    driver: 595.99.02
+    driver_cuda: '13.2'
+    torch_build: '12.8'
+  gpu_count: 1
+  gpus:
+  - memory_gib: 19.6
+    name: NVIDIA RTX 4000 Ada Generation
+  packages:
+    accelerate: 1.12.0
+    torch: 2.9.1
+    torchxrayvision: 1.5.7
+    transformers: 4.57.6
+  python: 3.11.18
+models:
+  controller:
+    dtype: bfloat16
+    family: medgemma
+    max_new_tokens: 1024
+    model_id: google/medgemma-4b-it
+    quantisation: none
+    revision: 290cda5eeccbee130f987c4ad74a59ae6f196408
+  guidance:
+    dtype: bfloat16
+    family: medgemma
+    max_new_tokens: 1024
+    model_id: google/medgemma-4b-it
+    quantisation: none
+    revision: 290cda5eeccbee130f987c4ad74a59ae6f196408
+  verifier:
+    dtype: bfloat16
+    family: medgemma
+    max_new_tokens: 1024
+    model_id: google/medgemma-4b-it
+    quantisation: none
+    revision: 290cda5eeccbee130f987c4ad74a59ae6f196408
+  vlm:
+    dtype: bfloat16
+    family: medgemma
+    image_processor:
+      class: Gemma3ImageProcessor
+      settings:
+        do_convert_rgb: null
+        do_normalize: true
+        do_pan_and_scan: null
+        do_rescale: true
+        do_resize: true
+        image_mean:
+        - 0.5
+        - 0.5
+        - 0.5
+        image_seq_length: 256
+        image_std:
+        - 0.5
+        - 0.5
+        - 0.5
+        pan_and_scan_max_num_crops: null
+        pan_and_scan_min_crop_size: null
+        pan_and_scan_min_ratio_to_activate: null
+        resample: 2
+        rescale_factor: 0.00392156862745098
+        size:
+          height: 896
+          width: 896
+    max_new_tokens: 1024
+    model_id: google/medgemma-4b-it
+    quantisation: none
+    revision: 290cda5eeccbee130f987c4ad74a59ae6f196408
+other_placeholders:
+- '-'
+- empty
+- n/a
+- na
+- nil
+- none
+- nothing
+- 'null'
+- other
+- unknown
+quality_flags: advisory

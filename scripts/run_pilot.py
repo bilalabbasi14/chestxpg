@@ -629,6 +629,85 @@ def _report_single_pass(run_dir: Path) -> None:
     )
 
 
+def run_arm(
+    arm: str,
+    out: Path,
+    split: Split,
+    graph: Graph,
+    vocabulary: Vocabulary,
+    backends: Any,
+    studies: Sequence[tuple[ManifestRow, str]],
+    run_config: dict[str, Any],
+    code_version: str,
+    *,
+    run_id: str | None = None,
+) -> Path:
+    """Run one arm (D, A or B) on `studies` into `out/<run_id>` and print its counts; the run ID
+    is `<split>-<arm>-<stamp>` unless given. Shared with scripts/run_test.py."""
+    run_id = run_id or f"{split.value.lower()}-{arm}-{_stamp()}"
+    run_dir = out / run_id
+    if arm == "D":
+        manifest = RunManifest.for_run(
+            run_id=run_id,
+            arm=Arm.D,
+            split=split,
+            graph=graph,
+            vocabulary=vocabulary,
+            config=run_config,
+            code_version=code_version,
+        )
+        _run_graph(run_dir, manifest, graph, vocabulary, backends, studies)
+        _report_graph(run_dir)
+    elif arm == "A":
+        single = SinglePassManifest(
+            run_id=run_id, arm=Arm.A, split=split, config=run_config, code_version=code_version
+        )
+        with SinglePassTracer(run_dir, single, clock=CLOCK) as tracer:
+            run_single_pass(
+                [SinglePassStudy(study_id=row.study_hash, image_ref=ref) for row, ref in studies],
+                backends.free_text,
+                tracer,
+            )
+        _report_single_pass(run_dir)
+    elif arm == "B":
+        agent_templates = _agent_templates()
+        agent_backends = (
+            backends.with_templates(agent_templates)
+            if hasattr(backends, "with_templates")
+            else backends
+        )
+        agent_config = {
+            **run_config,
+            **(
+                agent_backends.manifest_config()
+                if hasattr(agent_backends, "manifest_config")
+                else {}
+            ),
+            "max_calls": AGENT_MAX_CALLS,
+            FROZEN_TEMPLATES_KEY: True,
+        }
+        agent = AgentManifest(
+            run_id=run_id, arm=Arm.B, split=split, config=agent_config, code_version=code_version
+        )
+        with AgentTracer(run_dir, agent, clock=CLOCK) as tracer:
+            run_agent(
+                [AgentStudy(study_id=row.study_hash, image_ref=ref) for row, ref in studies],
+                AgentBackends(
+                    vlm=agent_backends.vlm,
+                    free_text=agent_backends.free_text,
+                    guidance=agent_backends.guidance,
+                    controller=agent_backends.controller,
+                    classifier=agent_backends.classifier,
+                ),
+                _agent_rules(vocabulary),
+                tracer,
+            )
+        _report_agent(run_dir)
+    else:
+        raise Refused(f"unknown arm {arm!r}")
+    return run_dir
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
@@ -769,66 +848,8 @@ def _main(args: argparse.Namespace) -> int:
         print(f"determinism: {len(same)} of {total} studies identical ({len(same) / total:.3f})")
         return 0
 
-    if "D" in arms:
-        run_id = f"{prefix}-D-{_stamp()}"
-        manifest = RunManifest.for_run(
-            run_id=run_id,
-            arm=Arm.D,
-            split=split,
-            graph=graph,
-            vocabulary=vocabulary,
-            config=run_config,
-            code_version=code_version,
-        )
-        _run_graph(out / run_id, manifest, graph, vocabulary, backends, studies)
-        _report_graph(out / run_id)
-    if "A" in arms:
-        run_id = f"{prefix}-A-{_stamp()}"
-        single = SinglePassManifest(
-            run_id=run_id, arm=Arm.A, split=split, config=run_config, code_version=code_version
-        )
-        with SinglePassTracer(out / run_id, single, clock=CLOCK) as tracer:
-            run_single_pass(
-                [SinglePassStudy(study_id=row.study_hash, image_ref=ref) for row, ref in studies],
-                backends.free_text,
-                tracer,
-            )
-        _report_single_pass(out / run_id)
-    if "B" in arms:
-        run_id = f"{prefix}-B-{_stamp()}"
-        agent_templates = _agent_templates()
-        agent_backends = (
-            backends.with_templates(agent_templates)
-            if hasattr(backends, "with_templates")
-            else backends
-        )
-        agent_config = {
-            **run_config,
-            **(
-                agent_backends.manifest_config()
-                if hasattr(agent_backends, "manifest_config")
-                else {}
-            ),
-            "max_calls": AGENT_MAX_CALLS,
-            FROZEN_TEMPLATES_KEY: True,
-        }
-        agent = AgentManifest(
-            run_id=run_id, arm=Arm.B, split=split, config=agent_config, code_version=code_version
-        )
-        with AgentTracer(out / run_id, agent, clock=CLOCK) as tracer:
-            run_agent(
-                [AgentStudy(study_id=row.study_hash, image_ref=ref) for row, ref in studies],
-                AgentBackends(
-                    vlm=agent_backends.vlm,
-                    free_text=agent_backends.free_text,
-                    guidance=agent_backends.guidance,
-                    controller=agent_backends.controller,
-                    classifier=agent_backends.classifier,
-                ),
-                _agent_rules(vocabulary),
-                tracer,
-            )
-        _report_agent(out / run_id)
+    for arm in arms:
+        run_arm(arm, out, split, graph, vocabulary, backends, studies, run_config, code_version)
     peak = backends.peak_gpu_memory_bytes()
     print(f"peak GPU memory: {f'{peak / 2**30:.2f} GiB' if peak else 'not available'}")
     return 0

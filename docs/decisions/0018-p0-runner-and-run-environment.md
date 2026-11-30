@@ -180,3 +180,8 @@ same studies. An offset at or past the manifest's size is refused, and so is `--
   after pre-registration (spec v0.8 R-1a).
 
 **Tests:** `tests/integration/test_run_pilot.py`.
+
+## Amendment 2026-11-30: the arm-running block shared with the TEST runner
+The block that runs one arm (D, A or B) moved unchanged into `run_arm`, which
+`scripts/run_test.py` also calls (decision 0025). The pilot runner still refuses CONFIRM and
+TEST.

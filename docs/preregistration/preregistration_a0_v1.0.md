@@ -207,7 +207,7 @@ n is fixed at **279** by availability: every eligible study in the official test
 6. **Pipeline diagnostics** per arm: forced template, `final_check_failed` by check, `budget_floor`, `system_fail` (including recovered), coerced attributes, quality-flag codes.
 7. **Headroom analysis** (the A-0 complement to RQ2):
    - P1's result reported in full (§1, item 3);
-   - probe attribution (decision 0022, unchanged; k = 5, seeded) on a seeded random sample of **100 of D's TEST CheXbert errors**: share procedural, perception, uncertain, with Wilson CIs, by error kind and concept.
+   - probe attribution (decision 0022, unchanged; k = 5, seeded) on a seeded random sample of **100 of D's TEST errors**, defined as in P1 against the CheXpert label file, not against evaluator scores (sample seed 20261130): share procedural, perception, uncertain, with Wilson CIs, by error kind and concept.
 
    This estimates how much of D's error a better procedure could address on TEST. It measures headroom, not causation.
 

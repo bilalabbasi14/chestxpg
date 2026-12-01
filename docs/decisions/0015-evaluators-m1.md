@@ -425,3 +425,19 @@ adapter. It passed.
 **Tests:** `tests/unit/evaluation/test_radgraph_package.py`, `test_protocol.py`,
 `test_checkpoints.py`, `tests/integration/test_score_reports.py`, `test_scoring_e2e.py`,
 `test_real_evaluators.py`.
+
+### Amendment 2026-12-01: GREEN batch size 2 for TEST (pre-registration A-0 v1.0, deviation 1)
+**Problem.** The pre-registration's frozen setup (its Appendix A) names GREEN batch size 4, the
+size used since P0. On TEST, scoring at 4 stopped with CUDA out of memory in arm B's pairs,
+after arm D's were judged. Arm B's reports are several times longer than arm D's and were never
+scored on PILOT, so size 4 had not met inputs of that length. The failure depends on the inputs,
+so a retry at 4 fails again.
+
+**Decision.** Every TEST scoring run uses batch size **2**: arms D, B and A, and arm D's reports
+re-rendered with the second lexicon, all scored again at 2. This is the fallback the
+2026-11-21 amendment set ("4, or 2 if 4 does not fit"). No arm is scored at 4: GREEN's outputs
+can depend on batching (A14), and one size across arms keeps the D − B contrast under one
+evaluator setting. The size is in each `summary.json` (the model description names it).
+
+**Reported** as a deviation from the signed pre-registration, dated and explained with the
+results (pre-registration A-0 v1.0 §14). No code changes: `--green-batch-size` already exists.

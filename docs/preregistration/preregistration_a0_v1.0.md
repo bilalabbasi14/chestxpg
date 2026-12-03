@@ -285,7 +285,7 @@ Spec v0.8 §13 applies unchanged:
 
 - Any deviation from this document after signing is dated, explained and reported with the results, in a deviations section, whatever its effect.
 - Exploratory analyses not listed here may be added. They are labelled as not pre-registered.
-- Record after signing: signed commit `__________` (merge of this document); signature date `__________`.
+- Record after signing: signed commit `da3e25b6c0d40c2cf0ee9cb8500104a372eb4164` (merge of this document); signature date `2026-11-30`.
 
 ---
 

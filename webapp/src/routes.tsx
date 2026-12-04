@@ -15,6 +15,9 @@ const GraphDiffPage = lazy(async () => ({
   default: (await import("./pages/GraphDiffPage")).GraphDiffPage,
 }));
 const StudyPage = lazy(async () => ({ default: (await import("./pages/StudyPage")).StudyPage }));
+const DemoPlaybackPage = lazy(async () => ({
+  default: (await import("./showcase/DemoPlaybackPage")).DemoPlaybackPage,
+}));
 
 /** A lazily loaded page; until its chunk arrives, its title and a loading line. */
 function Lazy({ title, children }: { title: string; children: ReactNode }) {
@@ -39,6 +42,14 @@ export function AppRoutes() {
         {/* Showcase routes */}
         <Route index element={<LandingPage />} />
         <Route path="demo" element={<DemoGalleryPage />} />
+        <Route
+          path="demo/:caseId"
+          element={
+            <Lazy title="Demo case">
+              <DemoPlaybackPage />
+            </Lazy>
+          }
+        />
 
         {/* Reviewer routes (unchanged) */}
         <Route path="graphs" element={<GraphsPage />} />

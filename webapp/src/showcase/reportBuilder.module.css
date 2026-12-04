@@ -1,0 +1,126 @@
+.builder {
+  border: 1px solid #e4e7ec;
+  border-radius: 0.5rem;
+  background: #fff;
+  overflow: hidden;
+}
+
+.builderHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.75rem;
+  background: #f9fafb;
+  border-bottom: 1px solid #e4e7ec;
+}
+
+.builderTitle {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #1d2939;
+  margin: 0;
+}
+
+.sentenceCount {
+  font-size: 0.75rem;
+  color: #667085;
+}
+
+.sentenceList {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  min-height: 3rem;
+}
+
+.sentenceItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.3rem 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  animation: slideIn 0.4s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.kindTag {
+  display: inline-block;
+  min-width: 5rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.2rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-align: center;
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+}
+
+.kindFinding {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.kindNegative {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.kindLimitation {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.sentenceText {
+  color: #344054;
+}
+
+.empty {
+  padding: 1rem 0.75rem;
+  color: #667085;
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+.checks {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid #e4e7ec;
+  background: #f9fafb;
+}
+
+.checkBadge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.25rem;
+  text-transform: uppercase;
+}
+
+.checkPass {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.checkFail {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.checkNa {
+  background: #f2f4f7;
+  color: #667085;
+}

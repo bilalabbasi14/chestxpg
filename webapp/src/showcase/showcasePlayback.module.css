@@ -1,0 +1,135 @@
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  grid-template-rows: 1fr auto;
+  gap: 0.75rem;
+  min-height: 32rem;
+}
+
+.imagePane {
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.graphPane {
+  min-height: 22rem;
+}
+
+.infoPane {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: 28rem;
+  overflow-y: auto;
+}
+
+.reportPane {
+  grid-column: 1 / -1;
+}
+
+/* Controls bar */
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0;
+  flex-wrap: wrap;
+}
+
+.playBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  border: 2px solid #1e3a8a;
+  background: #1e3a8a;
+  color: #fff;
+  font-size: 1.1rem;
+  cursor: pointer;
+  transition: background 0.15s;
+  flex-shrink: 0;
+}
+
+.playBtn:hover {
+  background: #1e40af;
+}
+
+.slider {
+  flex: 1 1 10rem;
+  accent-color: #1e3a8a;
+}
+
+.speedBtn {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid #d0d5dd;
+  border-radius: 0.25rem;
+  background: #fff;
+  color: #344054;
+  cursor: pointer;
+}
+
+.speedBtn:hover {
+  background: #f2f4f7;
+}
+
+.speedActive {
+  background: #1e3a8a;
+  color: #fff;
+  border-color: #1e3a8a;
+}
+
+.speedActive:hover {
+  background: #1e40af;
+}
+
+.stepCounter {
+  font-size: 0.8rem;
+  color: #475467;
+  white-space: nowrap;
+}
+
+.stepInfo {
+  font-size: 0.8rem;
+  color: #344054;
+  font-weight: 600;
+}
+
+/* Region strip (reused from study, but inlined for showcase) */
+
+.regions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0.25rem 0;
+}
+
+.regionPill {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.2rem;
+  border: 1px solid #d0d5dd;
+}
+
+.regionPending { background: #f2f4f7; }
+.regionAssessed { background: #d1fadf; }
+.regionNotAssessed { background: #fee4e2; }
+.regionAbsent { background: #fff; border-style: dashed; }
+.regionActive { background: #dbeafe; border-color: #1e3a8a; font-weight: 700; }
+
+@media (max-width: 56rem) {
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+  }
+
+  .imagePane {
+    grid-row: auto;
+  }
+}

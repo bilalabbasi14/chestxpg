@@ -7,6 +7,7 @@ import { RunPage } from "./pages/RunPage";
 import { RunsPage } from "./pages/RunsPage";
 import { DemoGalleryPage } from "./showcase/DemoGalleryPage";
 import { LandingPage } from "./showcase/LandingPage";
+import { LivePlayback } from "./showcase/LivePlayback";
 import { MethodologyPage } from "./showcase/MethodologyPage";
 import { ResultsPage } from "./showcase/ResultsPage";
 import { Layout } from "./shell/Layout";
@@ -55,6 +56,7 @@ export function AppRoutes() {
 
         <Route path="methodology" element={<MethodologyPage />} />
         <Route path="results" element={<ResultsPage />} />
+        <Route path="live" element={<LivePlayback />} />
 
         {/* Reviewer routes (unchanged) */}
         <Route path="graphs" element={<GraphsPage />} />

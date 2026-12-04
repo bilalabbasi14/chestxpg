@@ -43,9 +43,9 @@ export function LandingPage() {
           <Link to="/methodology" className={styles.ctaSecondary}>
             View Methodology
           </Link>
-          <span className={`${styles.ctaSecondary ?? ""} ${styles.ctaDisabled ?? ""}`} title="Live demo available at scheduled events">
+          <Link to="/live" className={styles.ctaSecondary}>
             Try Live Demo
-          </span>
+          </Link>
         </div>
       </section>
 

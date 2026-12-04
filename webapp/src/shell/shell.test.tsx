@@ -20,6 +20,7 @@ const PATHS = [
   "/demo",
   "/methodology",
   "/results",
+  "/live",
   "/graphs",
   "/graphs/seed-v0-draft",
   "/runs",
@@ -44,12 +45,18 @@ describe("disclaimer (W3, spec §13 item 1)", () => {
   });
 });
 
+const LOADING_PATHS = PATHS.slice(1, -1).filter((p) => p !== "/live");
+
 describe("routes", () => {
   it("shows the not-found page for unknown paths", () => {
     expect(render("/no/such/page")).toContain("Not found");
   });
 
-  it.each(PATHS.slice(1, -1))("shows a loading state on %s before data arrives", (path) => {
+  it.each(LOADING_PATHS)("shows a loading state on %s before data arrives", (path) => {
     expect(render(path)).toContain("Loading");
+  });
+
+  it("shows a checking state on /live before the backend responds", () => {
+    expect(render("/live")).toContain("Checking");
   });
 });

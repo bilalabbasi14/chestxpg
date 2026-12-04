@@ -17,6 +17,7 @@ function render(path: string): string {
 const HASH = "a".repeat(64);
 const PATHS = [
   "/",
+  "/demo",
   "/graphs",
   "/graphs/seed-v0-draft",
   "/runs",
@@ -36,7 +37,7 @@ describe("disclaimer (W3, spec §13 item 1)", () => {
     const bar = html.indexOf(DISCLAIMER);
 
     expect(bar).toBeGreaterThanOrEqual(0);
-    expect(bar).toBeLessThan(html.indexOf("ChestXPG reviewer"));
+    expect(bar).toBeLessThan(html.indexOf("ChestXPG"));
     expect(html).not.toContain("<button");
   });
 });

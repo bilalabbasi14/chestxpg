@@ -1,0 +1,261 @@
+{
+  "concepts": [
+    {
+      "display": "cardiomegaly",
+      "id": "CARDIOMEGALY",
+      "owner_region": "heart",
+      "pertinent_negative": true
+    },
+    {
+      "display": "enlarged cardiomediastinal silhouette",
+      "id": "ENLARGED_CARDIOMEDIASTINUM",
+      "owner_region": "heart",
+      "pertinent_negative": true
+    },
+    {
+      "display": "opacity",
+      "id": "LUNG_OPACITY",
+      "owner_region": "lung_right",
+      "pertinent_negative": false
+    },
+    {
+      "display": "consolidation",
+      "id": "CONSOLIDATION",
+      "owner_region": "lung_right",
+      "pertinent_negative": true
+    },
+    {
+      "display": "atelectasis",
+      "id": "ATELECTASIS",
+      "owner_region": "lung_right",
+      "pertinent_negative": false
+    },
+    {
+      "display": "pulmonary edema",
+      "id": "EDEMA",
+      "owner_region": "lung_right",
+      "pertinent_negative": false
+    },
+    {
+      "display": "pulmonary nodule or mass",
+      "id": "LUNG_LESION",
+      "owner_region": "lung_right",
+      "pertinent_negative": false
+    },
+    {
+      "display": "pneumothorax",
+      "id": "PNEUMOTHORAX",
+      "owner_region": "pleura",
+      "pertinent_negative": true
+    },
+    {
+      "display": "pleural effusion",
+      "id": "PLEURAL_EFFUSION",
+      "owner_region": "pleura",
+      "pertinent_negative": true
+    },
+    {
+      "display": "fracture",
+      "id": "FRACTURE",
+      "owner_region": "bones_soft_tissue",
+      "pertinent_negative": true
+    },
+    {
+      "display": "support device",
+      "id": "SUPPORT_DEVICE",
+      "owner_region": "devices",
+      "pertinent_negative": false
+    },
+    {
+      "display": null,
+      "id": "PLEURAL_OTHER",
+      "owner_region": "pleura",
+      "pertinent_negative": false
+    },
+    {
+      "display": null,
+      "id": "PNEUMONIA",
+      "owner_region": null,
+      "pertinent_negative": false
+    },
+    {
+      "display": null,
+      "id": "NO_FINDING",
+      "owner_region": null,
+      "pertinent_negative": false
+    },
+    {
+      "display": null,
+      "id": "OTHER",
+      "owner_region": null,
+      "pertinent_negative": false
+    },
+    {
+      "display": "low lung volumes",
+      "id": "LOW_LUNG_VOLUMES",
+      "owner_region": "lung_right",
+      "pertinent_negative": false
+    },
+    {
+      "display": "hyperinflation",
+      "id": "HYPERINFLATION",
+      "owner_region": "lung_right",
+      "pertinent_negative": false
+    },
+    {
+      "display": "emphysema",
+      "id": "EMPHYSEMA",
+      "owner_region": "lung_right",
+      "pertinent_negative": false
+    },
+    {
+      "display": "pulmonary vascular congestion",
+      "id": "PULMONARY_VASCULAR_CONGESTION",
+      "owner_region": "lung_right",
+      "pertinent_negative": false
+    },
+    {
+      "display": "scarring",
+      "id": "SCARRING_FIBROSIS",
+      "owner_region": "lung_right",
+      "pertinent_negative": false
+    },
+    {
+      "display": "widened mediastinum",
+      "id": "MEDIASTINAL_WIDENING",
+      "owner_region": "airway_mediastinum",
+      "pertinent_negative": false
+    },
+    {
+      "display": "hilar prominence",
+      "id": "HILAR_PROMINENCE",
+      "owner_region": "airway_mediastinum",
+      "pertinent_negative": false
+    },
+    {
+      "display": "degenerative changes of the spine",
+      "id": "DEGENERATIVE_SPINE_CHANGES",
+      "owner_region": "bones_soft_tissue",
+      "pertinent_negative": false
+    },
+    {
+      "display": "osteopenia",
+      "id": "OSTEOPENIA",
+      "owner_region": "bones_soft_tissue",
+      "pertinent_negative": false
+    },
+    {
+      "display": "surgical clips or sternal wires",
+      "id": "SURGICAL_CLIPS_WIRES",
+      "owner_region": "devices",
+      "pertinent_negative": false
+    }
+  ],
+  "regions": [
+    {
+      "concepts": [
+        "OTHER"
+      ],
+      "display": "airway and mediastinum",
+      "id": "airway_mediastinum",
+      "scope": [
+        "trachea",
+        "mediastinal contours",
+        "hila"
+      ]
+    },
+    {
+      "concepts": [
+        "LUNG_OPACITY",
+        "CONSOLIDATION",
+        "ATELECTASIS",
+        "EDEMA",
+        "LUNG_LESION",
+        "PNEUMOTHORAX",
+        "OTHER"
+      ],
+      "display": "right lung",
+      "id": "lung_right",
+      "scope": [
+        "right lung parenchyma",
+        "right apex",
+        "right base"
+      ]
+    },
+    {
+      "concepts": [
+        "LUNG_OPACITY",
+        "CONSOLIDATION",
+        "ATELECTASIS",
+        "EDEMA",
+        "LUNG_LESION",
+        "PNEUMOTHORAX",
+        "OTHER"
+      ],
+      "display": "left lung",
+      "id": "lung_left",
+      "scope": [
+        "left lung parenchyma",
+        "left apex",
+        "left base",
+        "retrocardiac lung"
+      ]
+    },
+    {
+      "concepts": [
+        "PLEURAL_EFFUSION",
+        "PNEUMOTHORAX",
+        "OTHER"
+      ],
+      "display": "pleura",
+      "id": "pleura",
+      "scope": [
+        "pleural spaces",
+        "costophrenic angles",
+        "diaphragm"
+      ]
+    },
+    {
+      "concepts": [
+        "CARDIOMEGALY",
+        "ENLARGED_CARDIOMEDIASTINUM",
+        "OTHER"
+      ],
+      "display": "heart and cardiac contour",
+      "id": "heart",
+      "scope": [
+        "cardiac size",
+        "cardiac contour"
+      ]
+    },
+    {
+      "concepts": [
+        "FRACTURE",
+        "OTHER"
+      ],
+      "display": "bones and soft tissues",
+      "id": "bones_soft_tissue",
+      "scope": [
+        "ribs",
+        "clavicles",
+        "spine",
+        "shoulders",
+        "chest wall soft tissue",
+        "visible upper abdomen"
+      ]
+    },
+    {
+      "concepts": [
+        "SUPPORT_DEVICE",
+        "OTHER"
+      ],
+      "display": "support devices",
+      "id": "devices",
+      "scope": [
+        "tubes",
+        "lines",
+        "implanted devices"
+      ]
+    }
+  ]
+}

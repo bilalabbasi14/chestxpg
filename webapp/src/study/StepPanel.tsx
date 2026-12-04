@@ -1,4 +1,4 @@
-import styles from "../ui/ui.module.css";
+import rv from "../ui/reviewer.module.css";
 import {
   conflictRows,
   evidenceDiff,
@@ -37,7 +37,7 @@ const ENTRY_COLUMNS: (keyof EntryRow)[] = [
 
 function EntryTable({ rows }: { rows: EntryRow[] }) {
   return (
-    <table className={styles.table}>
+    <table className={rv.table}>
       <thead>
         <tr>
           {ENTRY_COLUMNS.map((c) => (
@@ -60,31 +60,39 @@ function EntryTable({ rows }: { rows: EntryRow[] }) {
 
 function CallView({ call }: { call: CallRecord }) {
   return (
-    <li>
+    <li style={{ marginBottom: "0.75rem" }}>
       <dl className={local.kv}>
         <dt>template</dt>
-        <dd className={styles.mono}>{call.template_id}</dd>
+        <dd className={rv.mono}>{call.template_id}</dd>
         <dt>status</dt>
-        <dd>{call.status}</dd>
+        <dd>
+          <span
+            className={`${rv.pill ?? ""} ${call.status === "ok" ? (rv.pillSuccess ?? "") : (rv.pillError ?? "")}`}
+          >
+            {call.status}
+          </span>
+        </dd>
         <dt>latency / tokens</dt>
         <dd>
           {call.latency_s} s · {call.tokens_in} in / {call.tokens_out} out
         </dd>
         <dt>model</dt>
-        <dd className={styles.mono}>
+        <dd className={rv.mono}>
           {call.model_id} {call.model_revision}
         </dd>
         <dt>parsed answer</dt>
         <dd>
           {call.parsed_output == null ? (
-            "none (unparsable or empty)"
+            <span className={rv.note}>none (unparsable or empty)</span>
           ) : (
             <pre className={local.raw}>{JSON.stringify(call.parsed_output, null, 2)}</pre>
           )}
         </dd>
       </dl>
       <details>
-        <summary>raw output ({call.raw_output.length} characters)</summary>
+        <summary style={{ fontSize: "0.82rem", cursor: "pointer", color: "#475467" }}>
+          raw output ({call.raw_output.length} characters)
+        </summary>
         <pre className={local.raw}>{call.raw_output}</pre>
       </details>
     </li>
@@ -97,11 +105,15 @@ function yesNo(value: boolean | null | undefined): string {
 
 function DecisionView({ decision }: { decision: DecisionRecord }) {
   return (
-    <div role="group" aria-label="Decision">
-      <p>admissible actions: {decision.admissible.join(", ")}</p>
-      <p>advice:</p>
-      <pre className={local.raw}>{decision.advice_text === "" ? "(none: no guidance call)" : decision.advice_text}</pre>
-      <ul>
+    <div role="group" aria-label="Decision" style={{ marginBottom: "0.5rem" }}>
+      <p style={{ fontSize: "0.85rem", margin: "0.25rem 0" }}>
+        admissible actions: {decision.admissible.join(", ")}
+      </p>
+      <p style={{ fontSize: "0.85rem", margin: "0.25rem 0" }}>advice:</p>
+      <pre className={local.raw}>
+        {decision.advice_text === "" ? "(none: no guidance call)" : decision.advice_text}
+      </pre>
+      <ul style={{ fontSize: "0.85rem", paddingLeft: "1rem", margin: "0.25rem 0" }}>
         <li>suggested action: {decision.suggested_action ?? "none"}</li>
         <li>chosen action: {decision.chosen_action}</li>
         <li>adherence: {yesNo(decision.adherence)}</li>
@@ -123,16 +135,28 @@ export function StepPanel({ view, before, coverage, conflicts }: StepPanelProps)
       <h3>{stepLabel(view)}</h3>
       <dl className={local.kv}>
         <dt>node</dt>
-        <dd>{record.node_id ?? "—"}</dd>
+        <dd className={rv.mono}>{record.node_id ?? "—"}</dd>
         <dt>kind</dt>
-        <dd>{record.kind}</dd>
+        <dd>
+          <span className={`${rv.pill ?? ""} ${rv.pillNeutral ?? ""}`}>{record.kind}</span>
+        </dd>
         <dt>outcome</dt>
-        <dd>{record.outcome ?? "—"}</dd>
+        <dd>
+          {record.outcome != null ? (
+            <span
+              className={`${rv.pill ?? ""} ${record.outcome === "ok" ? (rv.pillSuccess ?? "") : (rv.pillWarning ?? "")}`}
+            >
+              {record.outcome}
+            </span>
+          ) : (
+            "—"
+          )}
+        </dd>
         <dt>calls used</dt>
         <dd>{record.calls_used}</dd>
-        <dt>budget_remaining</dt>
+        <dt>budget remaining</dt>
         <dd>{record.budget_remaining}</dd>
-        <dt>calls_reserved</dt>
+        <dt>calls reserved</dt>
         <dd>{record.delta.budget.calls_reserved}</dd>
       </dl>
 
@@ -147,9 +171,9 @@ export function StepPanel({ view, before, coverage, conflicts }: StepPanelProps)
 
       <h4>Model calls ({view.calls.length})</h4>
       {view.calls.length === 0 ? (
-        <p>None at this step.</p>
+        <p className={rv.note}>None at this step.</p>
       ) : (
-        <ul>
+        <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
           {view.calls.map((c) => (
             <CallView key={c.call_id} call={c} />
           ))}
@@ -157,21 +181,29 @@ export function StepPanel({ view, before, coverage, conflicts }: StepPanelProps)
       )}
 
       <h4>Evidence changes</h4>
-      {record.kind === "study_start" && <p>Initial state of attempt {record.attempt}.</p>}
+      {record.kind === "study_start" && (
+        <p className={rv.note}>Initial state of attempt {record.attempt}.</p>
+      )}
       {diff.added.length + diff.changed.length + diff.removed.length === 0 ? (
-        <p>No evidence changed.</p>
+        <p className={rv.note}>No evidence changed.</p>
       ) : (
         <>
           {diff.added.length > 0 && (
             <>
-              <p>Added ({diff.added.length})</p>
+              <p>
+                Added{" "}
+                <span className={`${rv.pill ?? ""} ${rv.pillSuccess ?? ""}`}>{diff.added.length}</span>
+              </p>
               <EntryTable rows={diff.added} />
             </>
           )}
           {diff.changed.length > 0 && (
             <>
-              <p>Changed ({diff.changed.length})</p>
-              <ul>
+              <p>
+                Changed{" "}
+                <span className={`${rv.pill ?? ""} ${rv.pillWarning ?? ""}`}>{diff.changed.length}</span>
+              </p>
+              <ul style={{ fontSize: "0.85rem", paddingLeft: "1rem" }}>
                 {diff.changed.map((c) => (
                   <li key={c.entry_id} title={c.entry_id}>
                     {c.after.concept} ({c.after.region}, {c.after.source_node}):{" "}
@@ -192,8 +224,11 @@ export function StepPanel({ view, before, coverage, conflicts }: StepPanelProps)
           )}
           {diff.removed.length > 0 && (
             <>
-              <p>Removed ({diff.removed.length})</p>
-              <ul>
+              <p>
+                Removed{" "}
+                <span className={`${rv.pill ?? ""} ${rv.pillError ?? ""}`}>{diff.removed.length}</span>
+              </p>
+              <ul style={{ fontSize: "0.85rem", paddingLeft: "1rem" }}>
                 {diff.removed.map((r) => (
                   <li key={r.entry_id} title={r.entry_id}>
                     {"missing" in r
@@ -209,14 +244,14 @@ export function StepPanel({ view, before, coverage, conflicts }: StepPanelProps)
 
       <h4>Conflicts</h4>
       {conflictList.length === 0 ? (
-        <p>None added or updated.</p>
+        <p className={rv.note}>None added or updated.</p>
       ) : (
-        <ul>
+        <ul style={{ fontSize: "0.85rem", paddingLeft: "1rem" }}>
           {conflictList.map((c, i) => (
             <li key={i} className={local[c.tone] ?? ""} data-tone={c.tone}>
               <strong>{TONE_LABEL[c.tone]}</strong>: {c.type} {c.change}
               {c.before_status === null ? ` (${c.status})` : ` (${c.before_status} → ${c.status})`}; entries{" "}
-              <span className={styles.mono}>{c.entry_ids.length}</span>
+              <span className={rv.mono}>{c.entry_ids.length}</span>
             </li>
           ))}
         </ul>
@@ -224,9 +259,9 @@ export function StepPanel({ view, before, coverage, conflicts }: StepPanelProps)
 
       <h4>Failures</h4>
       {failures.length === 0 ? (
-        <p>None added.</p>
+        <p className={rv.note}>None added.</p>
       ) : (
-        <ul className={styles.problems}>
+        <ul className={rv.problems}>
           {failures.map((f) => (
             <li key={`${String(f.at)}:${f.code}`}>
               {f.code}

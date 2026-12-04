@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { GraphDetail, Highlight } from "../graph/types";
 import type { RunDetail } from "../run/types";
 import type { AsyncState } from "../ui/useAsync";
+import rv from "../ui/reviewer.module.css";
 import { Playback } from "./PlaybackView";
 import { conflictClasses, noStepsNotice, replayWarning } from "./playback";
 import { RegionStripView } from "./RegionStripView";
@@ -26,28 +27,30 @@ export interface StudyViewProps {
 /** Without step records (log schema 1): the path and the final state only. */
 function PathOnly({ study, coverage }: { study: StudyRecord; coverage: string[] }) {
   return (
-    <section aria-label="Path">
-      <h3>Path</h3>
-      <ol className={local.steps}>
-        {study.path.map((p) => (
-          <li key={p.step}>
-            step {p.step} · {p.node_id} ({p.outcome})
-          </li>
-        ))}
-      </ol>
-      <h4>Regions in the final state</h4>
-      <RegionStripView state={study.final_state} coverage={coverage} />
-    </section>
+    <div className={rv.card}>
+      <div className={rv.cardHeader}>
+        <h3 className={rv.cardTitle}>Path</h3>
+      </div>
+      <div className={rv.cardBody}>
+        <ol className={local.steps}>
+          {study.path.map((p) => (
+            <li key={p.step}>
+              step {p.step} · {p.node_id} ({p.outcome})
+            </li>
+          ))}
+        </ol>
+        <h4 className={rv.sectionSub}>Regions in the final state</h4>
+        <RegionStripView state={study.final_state} coverage={coverage} />
+      </div>
+    </div>
   );
 }
 
 export function StudyView({ detail, study, steps, graph, initialStep }: StudyViewProps) {
   const warning = replayWarning(steps);
   const notice = noStepsNotice(steps);
-  // the executor sets every coverage-list region in order (decision 0006)
   const coverage = Object.keys(study.final_state.regions ?? {});
   const [sentence, setSentence] = useState<ReportSentence | null>(null);
-  // a picked sentence highlights the nodes that recorded its evidence, instead of the path
   const highlight: Highlight | null =
     sentence === null
       ? null
@@ -56,7 +59,7 @@ export function StudyView({ detail, study, steps, graph, initialStep }: StudyVie
           edges: [],
         };
   return (
-    <section>
+    <div className={rv.page}>
       <StudyHeader detail={detail} study={study} steps={steps} />
       {warning !== null && (
         <div role="alert" className={local.warning}>
@@ -79,6 +82,6 @@ export function StudyView({ detail, study, steps, graph, initialStep }: StudyVie
         />
       )}
       <ReportView study={study} selected={sentence} onSelect={setSentence} />
-    </section>
+    </div>
   );
 }

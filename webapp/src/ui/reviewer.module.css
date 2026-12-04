@@ -1,0 +1,244 @@
+/* Shared styles for the reviewer (developer-facing) pages.
+   Mirrors the showcase design language: page wrappers, cards, section titles,
+   improved tables and key-value grids. */
+
+/* ── Page wrapper ────────────────────────────────────────────────── */
+
+.page {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+}
+
+.pageTitle {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #1d2939;
+  margin: 0 0 0.25rem;
+}
+
+.pageSubtitle {
+  font-size: 0.95rem;
+  color: #475467;
+  margin: 0 0 1.5rem;
+  line-height: 1.5;
+}
+
+/* ── Section ─────────────────────────────────────────────────────── */
+
+.section {
+  margin: 2rem 0;
+}
+
+.sectionTitle {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #1d2939;
+  margin: 0 0 0.75rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 2px solid #e4e7ec;
+}
+
+.sectionSub {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #344054;
+  margin: 1rem 0 0.4rem;
+}
+
+/* ── Card ────────────────────────────────────────────────────────── */
+
+.card {
+  border: 1px solid #e4e7ec;
+  border-radius: 0.5rem;
+  background: #fff;
+  overflow: hidden;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: #f9fafb;
+  border-bottom: 1px solid #e4e7ec;
+}
+
+.cardTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1d2939;
+  margin: 0;
+}
+
+.cardBody {
+  padding: 1rem;
+}
+
+/* ── Improved table ──────────────────────────────────────────────── */
+
+.table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.85rem;
+}
+
+.table th {
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  background: #f9fafb;
+  border-bottom: 2px solid #e4e7ec;
+  font-weight: 700;
+  font-size: 0.78rem;
+  color: #344054;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid #f2f4f7;
+  vertical-align: top;
+  color: #344054;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover {
+  background: #f9fafb;
+}
+
+/* ── Key-value facts grid ────────────────────────────────────────── */
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1rem;
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.facts dt {
+  font-weight: 600;
+  color: #475467;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.facts dd {
+  margin: 0;
+  color: #1d2939;
+  overflow-wrap: anywhere;
+}
+
+/* ── Stat cards (small metric boxes) ─────────────────────────────── */
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.stat {
+  padding: 0.9rem 1rem;
+  border: 1px solid #e4e7ec;
+  border-radius: 0.5rem;
+  background: #fff;
+  text-align: center;
+}
+
+.statValue {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  margin: 0;
+}
+
+.statLabel {
+  font-size: 0.78rem;
+  color: #475467;
+  margin: 0.15rem 0 0;
+}
+
+/* ── Inline badge (outcome, arm, etc.) ───────────────────────────── */
+
+.pill {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.pillSuccess {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.pillWarning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.pillError {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.pillNeutral {
+  background: #f2f4f7;
+  color: #344054;
+}
+
+.pillBlue {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+/* ── Misc ────────────────────────────────────────────────────────── */
+
+.note {
+  color: #667085;
+  font-size: 0.85rem;
+}
+
+.mono {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85em;
+}
+
+.problems {
+  margin: 0;
+  padding-left: 1rem;
+  color: #b42318;
+  font-size: 0.85rem;
+}
+
+.empty {
+  padding: 2rem;
+  text-align: center;
+  color: #667085;
+  font-style: italic;
+}
+
+.link {
+  color: #1e3a8a;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.truncHash {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8em;
+  color: #667085;
+}

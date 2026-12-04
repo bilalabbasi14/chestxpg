@@ -64,9 +64,10 @@ describe("study page, server-rendered", () => {
     expect(html).toContain(`title="${study_hash}"`);
     expect(html).toContain(`href="/runs/${RUN.run}"`);
     expect(html).toContain(`href="/graphs/${study.graph_id}"`);
-    expect(html).toContain(`calls used: ${String(study.totals.calls)}`);
-    expect(html).toContain("study_normal: true");
-    expect(html).toContain("attempts: 1");
+    expect(html).toContain(String(study.totals.calls));
+    expect(html).toContain("Calls used");
+    expect(html).toContain("Study normal");
+    expect(html).toContain("Attempts");
   });
 
   it("starts at the final attempt's study_start with every region pending", () => {

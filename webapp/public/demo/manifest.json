@@ -1,0 +1,55 @@
+{
+  "cases": [
+    {
+      "description": "A chest radiograph with no significant abnormalities. Demonstrates the full procedural graph traversal with all regions assessed as normal.",
+      "findings": [
+        "No acute cardiopulmonary abnormality"
+      ],
+      "id": "normal",
+      "imageUrl": "/demo/cases/normal/full.jpg",
+      "name": "Normal Study",
+      "stepCount": 23
+    },
+    {
+      "description": "A study showing a possible left-sided pleural effusion. The procedural graph triggers a zoom on the left hemithorax for closer assessment.",
+      "findings": [
+        "Possible left pleural effusion",
+        "Blunting of left costophrenic angle"
+      ],
+      "id": "effusion-left-indeterminate",
+      "imageUrl": "/demo/cases/effusion-left-indeterminate/full.jpg",
+      "name": "Left Pleural Effusion",
+      "stepCount": 24
+    },
+    {
+      "description": "A study with a pneumothorax finding where the side is initially unspecified, triggering additional verification steps.",
+      "findings": [
+        "Pneumothorax"
+      ],
+      "id": "pneumothorax-side-unspecified",
+      "imageUrl": "/demo/cases/pneumothorax-side-unspecified/full.jpg",
+      "name": "Pneumothorax",
+      "stepCount": 25
+    },
+    {
+      "description": "A study with possible right lower lobe consolidation. The graph triggers a zoom on the right hemithorax to gather supporting evidence.",
+      "findings": [
+        "Possible right consolidation in lower zone"
+      ],
+      "id": "consolidation-right-indeterminate",
+      "imageUrl": "/demo/cases/consolidation-right-indeterminate/full.jpg",
+      "name": "Right Consolidation",
+      "stepCount": 24
+    },
+    {
+      "description": "A study showing probable cardiomegaly detected during the heart region assessment.",
+      "findings": [
+        "Probable cardiomegaly"
+      ],
+      "id": "cardiomegaly-probable",
+      "imageUrl": "/demo/cases/cardiomegaly-probable/full.jpg",
+      "name": "Probable Cardiomegaly",
+      "stepCount": 24
+    }
+  ]
+}

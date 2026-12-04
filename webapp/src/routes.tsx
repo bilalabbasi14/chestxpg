@@ -1,19 +1,26 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Route, Routes } from "react-router";
 
 import { GraphsPage } from "./pages/GraphsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { RunPage } from "./pages/RunPage";
 import { RunsPage } from "./pages/RunsPage";
+import { DemoGalleryPage } from "./showcase/DemoGalleryPage";
+import { LandingPage } from "./showcase/LandingPage";
+import { LivePlayback } from "./showcase/LivePlayback";
+import { MethodologyPage } from "./showcase/MethodologyPage";
+import { ResultsPage } from "./showcase/ResultsPage";
 import { Layout } from "./shell/Layout";
 
-// The graph explorer, diff and study pages load React Flow; they are split into their own
-// chunks, so the list and run pages do not download it.
+// Pages that load React Flow are split into their own chunks.
 const GraphPage = lazy(async () => ({ default: (await import("./pages/GraphPage")).GraphPage }));
 const GraphDiffPage = lazy(async () => ({
   default: (await import("./pages/GraphDiffPage")).GraphDiffPage,
 }));
 const StudyPage = lazy(async () => ({ default: (await import("./pages/StudyPage")).StudyPage }));
+const DemoPlaybackPage = lazy(async () => ({
+  default: (await import("./showcase/DemoPlaybackPage")).DemoPlaybackPage,
+}));
 
 /** A lazily loaded page; until its chunk arrives, its title and a loading line. */
 function Lazy({ title, children }: { title: string; children: ReactNode }) {
@@ -35,7 +42,23 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Navigate to="/graphs" replace />} />
+        {/* Showcase routes */}
+        <Route index element={<LandingPage />} />
+        <Route path="demo" element={<DemoGalleryPage />} />
+        <Route
+          path="demo/:caseId"
+          element={
+            <Lazy title="Demo case">
+              <DemoPlaybackPage />
+            </Lazy>
+          }
+        />
+
+        <Route path="methodology" element={<MethodologyPage />} />
+        <Route path="results" element={<ResultsPage />} />
+        <Route path="live" element={<LivePlayback />} />
+
+        {/* Reviewer routes (unchanged) */}
         <Route path="graphs" element={<GraphsPage />} />
         <Route
           path="graphs/diff"

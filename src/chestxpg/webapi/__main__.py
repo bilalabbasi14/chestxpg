@@ -101,6 +101,12 @@ def _serve_parser() -> argparse.ArgumentParser:
         metavar="DIST",
         help="also serve the built reviewer app from DIST (npm run build: webapp/dist)",
     )
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        default=False,
+        help="enable live inference endpoints (requires GPU backend with MedGemma-4B)",
+    )
     return parser
 
 
@@ -138,6 +144,7 @@ def main(argv: Sequence[str] | None = None, *, serve: Serve | None = None) -> in
         cors_origins=tuple(args.cors_origin) if args.cors_origin else DEFAULT_CORS_ORIGINS,
         code_version=args.code_version if args.code_version is not None else git_code_version(),
         frontend_dir=args.serve_frontend,
+        live_mode=args.live,
     )
     if not settings.is_localhost:
         print(HOSTING_RULES.format(host=settings.host), file=sys.stderr)

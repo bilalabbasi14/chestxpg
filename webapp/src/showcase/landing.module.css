@@ -1,0 +1,243 @@
+.page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+/* --- Hero --- */
+
+.hero {
+  text-align: center;
+  padding: 3rem 1rem 2rem;
+}
+
+.heroTitle {
+  font-size: 2.4rem;
+  font-weight: 700;
+  margin: 0 0 0.75rem;
+  color: #1d2939;
+}
+
+.heroTagline {
+  font-size: 1.15rem;
+  color: #475467;
+  max-width: 48rem;
+  margin: 0 auto 2rem;
+  line-height: 1.6;
+}
+
+.heroCtas {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.ctaPrimary,
+.ctaSecondary {
+  display: inline-block;
+  padding: 0.65rem 1.6rem;
+  border-radius: 0.4rem;
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  border: none;
+  transition: background 0.15s;
+}
+
+.ctaPrimary {
+  background: #1e3a8a;
+  color: #fff;
+}
+
+.ctaPrimary:hover {
+  background: #1e40af;
+}
+
+.ctaSecondary {
+  background: #f2f4f7;
+  color: #1d2939;
+  border: 1px solid #d0d5dd;
+}
+
+.ctaSecondary:hover {
+  background: #e4e7ec;
+}
+
+.ctaDisabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ctaDisabled:hover {
+  background: #f2f4f7;
+}
+
+/* --- Pipeline overview --- */
+
+.section {
+  margin: 3rem 0;
+}
+
+.sectionTitle {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0 0 1.25rem;
+  color: #1d2939;
+}
+
+.pipeline {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  overflow-x: auto;
+  padding: 1.5rem 0;
+}
+
+.pipelineStep {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 6.5rem;
+  text-align: center;
+}
+
+.stepIcon {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+}
+
+.stepLabel {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #344054;
+  line-height: 1.3;
+}
+
+.stepSub {
+  font-size: 0.7rem;
+  color: #475467;
+}
+
+.pipelineArrow {
+  font-size: 1.2rem;
+  color: #9ca3af;
+  flex-shrink: 0;
+  padding: 0 0.2rem;
+}
+
+/* step colors matching the graph node palette */
+.stepStart { background: #e5e7eb; color: #374151; }
+.stepQuality { background: #dbeafe; color: #1e3a8a; }
+.stepRegion { background: #dbeafe; color: #1e3a8a; }
+.stepDecide { background: #fef3c7; color: #92400e; }
+.stepOptional { background: #dcfce7; color: #166534; }
+.stepVerify { background: #dbeafe; color: #1e3a8a; }
+.stepReport { background: #dbeafe; color: #1e3a8a; }
+.stepCheck { background: #dbeafe; color: #1e3a8a; }
+.stepEnd { background: #e5e7eb; color: #374151; }
+
+/* --- Why section --- */
+
+.whyGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1.25rem;
+}
+
+.whyCard {
+  padding: 1.25rem;
+  border: 1px solid #e4e7ec;
+  border-radius: 0.5rem;
+  background: #fafafa;
+}
+
+.whyCardTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 0 0 0.4rem;
+  color: #1d2939;
+}
+
+.whyCardText {
+  font-size: 0.9rem;
+  color: #475467;
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* --- Stats --- */
+
+.statsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+}
+
+.statCard {
+  text-align: center;
+  padding: 1.25rem 1rem;
+  border: 1px solid #e4e7ec;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.statNumber {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  margin: 0;
+}
+
+.statLabel {
+  font-size: 0.85rem;
+  color: #475467;
+  margin: 0.25rem 0 0;
+}
+
+/* --- Arms comparison --- */
+
+.armsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1.25rem;
+}
+
+.armCard {
+  padding: 1.25rem;
+  border-radius: 0.5rem;
+  border: 1px solid #e4e7ec;
+}
+
+.armCardHighlight {
+  border-color: #1e3a8a;
+  border-width: 2px;
+  background: #eff6ff;
+}
+
+.armName {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin: 0 0 0.25rem;
+}
+
+.armSub {
+  font-size: 0.8rem;
+  color: #475467;
+  margin: 0 0 0.6rem;
+}
+
+.armDesc {
+  font-size: 0.88rem;
+  color: #344054;
+  margin: 0;
+  line-height: 1.5;
+}

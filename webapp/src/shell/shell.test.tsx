@@ -17,6 +17,10 @@ function render(path: string): string {
 const HASH = "a".repeat(64);
 const PATHS = [
   "/",
+  "/demo",
+  "/methodology",
+  "/results",
+  "/live",
   "/graphs",
   "/graphs/seed-v0-draft",
   "/runs",
@@ -36,17 +40,23 @@ describe("disclaimer (W3, spec §13 item 1)", () => {
     const bar = html.indexOf(DISCLAIMER);
 
     expect(bar).toBeGreaterThanOrEqual(0);
-    expect(bar).toBeLessThan(html.indexOf("ChestXPG reviewer"));
+    expect(bar).toBeLessThan(html.indexOf("ChestXPG"));
     expect(html).not.toContain("<button");
   });
 });
+
+const LOADING_PATHS = PATHS.slice(1, -1).filter((p) => p !== "/live");
 
 describe("routes", () => {
   it("shows the not-found page for unknown paths", () => {
     expect(render("/no/such/page")).toContain("Not found");
   });
 
-  it.each(PATHS.slice(1, -1))("shows a loading state on %s before data arrives", (path) => {
+  it.each(LOADING_PATHS)("shows a loading state on %s before data arrives", (path) => {
     expect(render(path)).toContain("Loading");
+  });
+
+  it("shows a checking state on /live before the backend responds", () => {
+    expect(render("/live")).toContain("Checking");
   });
 });

@@ -7,6 +7,8 @@ import styles from "./Layout.module.css";
 const SHOWCASE_ROUTES = [
   { to: "/", label: "Home", exact: true },
   { to: "/demo", label: "Demo Cases", exact: false },
+  { to: "/methodology", label: "Methodology", exact: false },
+  { to: "/results", label: "Results", exact: false },
 ] as const;
 
 const REVIEWER_ROUTES = [

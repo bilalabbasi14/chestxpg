@@ -1,0 +1,109 @@
+.page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+.pageTitle {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #1d2939;
+  margin: 0 0 0.5rem;
+}
+
+.pageSubtitle {
+  font-size: 1.05rem;
+  color: #475467;
+  margin: 0 0 2.5rem;
+  line-height: 1.6;
+  max-width: 52rem;
+}
+
+.disclaimer {
+  padding: 0.75rem 1rem;
+  border: 1px solid #c9a227;
+  background: #fff8e1;
+  border-radius: 0.4rem;
+  font-size: 0.85rem;
+  color: #7a5b00;
+  margin-bottom: 2rem;
+}
+
+.section {
+  margin: 2.5rem 0;
+}
+
+.sectionTitle {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: #1d2939;
+  margin: 0 0 1rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid #e4e7ec;
+}
+
+/* Key metrics cards */
+
+.metricsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+}
+
+.metricCard {
+  padding: 1.25rem;
+  border: 1px solid #e4e7ec;
+  border-radius: 0.5rem;
+  background: #fff;
+  text-align: center;
+}
+
+.metricValue {
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: #1e3a8a;
+  margin: 0;
+}
+
+.metricName {
+  font-size: 0.85rem;
+  color: #475467;
+  margin: 0.25rem 0 0;
+}
+
+.metricDesc {
+  font-size: 0.75rem;
+  color: #667085;
+  margin: 0.25rem 0 0;
+}
+
+/* Process measures table */
+
+.processTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.processTable th {
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  background: #f9fafb;
+  border-bottom: 2px solid #e4e7ec;
+  font-weight: 700;
+  color: #344054;
+}
+
+.processTable td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid #e4e7ec;
+}
+
+.processTable tr:last-child td {
+  border-bottom: none;
+}
+
+.armHighlight {
+  background: #eff6ff;
+  font-weight: 600;
+}

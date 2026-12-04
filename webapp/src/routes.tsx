@@ -7,6 +7,8 @@ import { RunPage } from "./pages/RunPage";
 import { RunsPage } from "./pages/RunsPage";
 import { DemoGalleryPage } from "./showcase/DemoGalleryPage";
 import { LandingPage } from "./showcase/LandingPage";
+import { MethodologyPage } from "./showcase/MethodologyPage";
+import { ResultsPage } from "./showcase/ResultsPage";
 import { Layout } from "./shell/Layout";
 
 // Pages that load React Flow are split into their own chunks.
@@ -50,6 +52,9 @@ export function AppRoutes() {
             </Lazy>
           }
         />
+
+        <Route path="methodology" element={<MethodologyPage />} />
+        <Route path="results" element={<ResultsPage />} />
 
         {/* Reviewer routes (unchanged) */}
         <Route path="graphs" element={<GraphsPage />} />

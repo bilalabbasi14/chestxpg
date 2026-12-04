@@ -18,6 +18,8 @@ const HASH = "a".repeat(64);
 const PATHS = [
   "/",
   "/demo",
+  "/methodology",
+  "/results",
   "/graphs",
   "/graphs/seed-v0-draft",
   "/runs",

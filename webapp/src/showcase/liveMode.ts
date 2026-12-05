@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 
+export type BackendType = "model" | "scripted" | "unknown";
+
 export interface LiveModeState {
   available: boolean;
   checking: boolean;
   message: string;
+  backendType: BackendType;
+  modelId: string | null;
 }
 
 export function useLiveMode(): LiveModeState {
@@ -11,6 +15,8 @@ export function useLiveMode(): LiveModeState {
     available: false,
     checking: true,
     message: "Checking live mode availability…",
+    backendType: "unknown",
+    modelId: null,
   });
 
   useEffect(() => {
@@ -24,6 +30,8 @@ export function useLiveMode(): LiveModeState {
               available: false,
               checking: false,
               message: "Live mode not available (backend offline)",
+              backendType: "unknown",
+              modelId: null,
             });
           }
           return;
@@ -31,6 +39,8 @@ export function useLiveMode(): LiveModeState {
         const data = (await response.json()) as {
           live_mode: boolean;
           backend_available: boolean;
+          backend_type: BackendType;
+          model_id: string | null;
           message: string;
         };
         if (current) {
@@ -38,6 +48,8 @@ export function useLiveMode(): LiveModeState {
             available: data.backend_available,
             checking: false,
             message: data.message,
+            backendType: data.backend_type,
+            modelId: data.model_id,
           });
         }
       } catch {
@@ -46,6 +58,8 @@ export function useLiveMode(): LiveModeState {
             available: false,
             checking: false,
             message: "Live mode not available (cannot reach API)",
+            backendType: "unknown",
+            modelId: null,
           });
         }
       }

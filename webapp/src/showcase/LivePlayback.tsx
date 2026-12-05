@@ -171,12 +171,23 @@ export function LivePlayback() {
   const isDone = stream.status === "completed" || stream.status === "error" || stream.status === "cancelled";
   const activeStep = selectedIdx != null ? stream.steps[selectedIdx] : null;
 
+  const isModel = liveMode.backendType === "model";
+
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>Live Demo</h1>
+      <h1 className={styles.title}>
+        Live Demo
+        <span
+          className={styles.backendBadge}
+          style={{ background: isModel ? "#dcfce7" : "#dbeafe", color: isModel ? "#166534" : "#1e40af" }}
+        >
+          {isModel ? `Real VLM — ${liveMode.modelId ?? "model"}` : "Scripted backends"}
+        </span>
+      </h1>
       <p className={styles.subtitle}>
-        Run the full Arm D procedural graph pipeline with scripted backends. Select a scenario
-        and watch the executor process each graph node in real time.
+        {isModel
+          ? "Run the full Arm D procedural graph pipeline with a real VLM. Select a scenario and watch the executor process each graph node in real time."
+          : "Run the full Arm D procedural graph pipeline with scripted backends. Select a scenario and watch the executor process each graph node in real time."}
       </p>
 
       <div className={styles.setup}>

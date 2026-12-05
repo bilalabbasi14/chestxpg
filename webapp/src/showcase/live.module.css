@@ -13,6 +13,17 @@
   margin: 0 0 0.25rem;
 }
 
+.backendBadge {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 0.75rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
 .subtitle {
   font-size: 0.95rem;
   color: #475467;

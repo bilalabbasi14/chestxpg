@@ -1,26 +1,148 @@
-"""Optional live inference endpoints (Phase 4). Registered only when the server starts
-with ``live_mode=True`` in its settings; the default read-only API never includes them.
+"""Live inference endpoints (Phase 4). Registered only when ``--live`` is passed.
 
-    POST /api/v1/live/run         — start a new live study
-    GET  /api/v1/live/run/{id}    — status and partial results
-    GET  /api/v1/live/run/{id}/events — SSE stream of step records
-    DELETE /api/v1/live/run/{id}  — cancel
-
-These endpoints are stubs: they return structured responses showing the live mode is
-available but require a GPU backend (MedGemma-4B) to perform actual inference. When no
-backend is configured, they return a 503 with a message pointing to the demo cases."""
+Runs the executor with scripted backends (the same scenarios as demo_run.py) in a
+background thread and streams step records to the frontend via Server-Sent Events.
+When a real VLM backend is available, it replaces the scripted one here."""
 
 from __future__ import annotations
 
+import asyncio
+import json
+import threading
+import time
 import uuid
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
+from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
+from chestxpg.backends.scripted import (
+    ScriptedClassifier,
+    ScriptedController,
+    ScriptedGuidance,
+    ScriptedTextLLM,
+    ScriptedVLM,
+)
+from chestxpg.data import TEST_HASH_KEY, study_hash
+from chestxpg.enums import Arm, Split
+from chestxpg.executor import ExecutorConfig, StudyInput, execute
+from chestxpg.executor.runners import (
+    DEFAULT_CLASSIFIER_TABLE,
+    RunnerConfig,
+    load_classifier_table,
+    standard_runners,
+)
+from chestxpg.executor.scripted import make_backends
+from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
+from chestxpg.tracing.records import CallRecord, DecisionRecord, StepRecord, StudyRecord
+from chestxpg.tracing.writers import StepTracer
+from chestxpg.validation import DEFAULT_TEMPLATE_MANIFEST, load_template_ids, validate
+from chestxpg.vocab import Vocabulary, load_vocabulary
+
 router = APIRouter(prefix="/live", tags=["live"])
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+VOCAB_PATH = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
+GRAPH_ID = "seed-v0-draft"
+DEMO_MAX_CALLS = 28
+DEMO_RESERVED_FOR_GUARANTEED = 14
+
+QUALITY = {
+    "projection": "PA",
+    "rotation": "none",
+    "inspiration": "adequate",
+    "penetration": "adequate",
+    "affected_regions": [],
+}
+
+
+def _finding(region: str, concept: str, assertion: str, side: str = "n/a") -> dict[str, Any]:
+    return {
+        "region": region,
+        "concept": concept,
+        "assertion": assertion,
+        "side": side,
+        "zone": "n/a",
+    }
+
+
+def _yes_no(region: str, concept: str, answer: str = "absent") -> dict[str, Any]:
+    return {"region": region, "concept": concept, "answer": answer}
+
+
+@dataclass(frozen=True)
+class _Scenario:
+    name: str
+    reads: dict[str, Any] = field(default_factory=dict)
+    zooms: dict[str, Any] = field(default_factory=dict)
+    guidance: tuple[str, ...] = ("Suggested action: none",)
+    controller: tuple[str | None, ...] = ("proceed",)
+    probabilities: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def study_id(self) -> str:
+        return study_hash(self.name, TEST_HASH_KEY)
+
+
+SCENARIOS: dict[str, _Scenario] = {
+    "normal": _Scenario(name="normal"),
+    "effusion": _Scenario(
+        name="effusion-left-indeterminate",
+        reads={
+            "pleura": {
+                "findings": [_finding("pleura", "PLEURAL_EFFUSION", "indeterminate", "left")],
+                "yes_no": [_yes_no("pleura", "PNEUMOTHORAX")],
+            }
+        },
+        zooms={"zoom:PLEURAL_EFFUSION": {"assertion": "present_definite", "side": "left"}},
+    ),
+    "pneumothorax": _Scenario(
+        name="pneumothorax-side-unspecified",
+        reads={
+            "pleura": {
+                "findings": [_finding("pleura", "PNEUMOTHORAX", "indeterminate")],
+                "yes_no": [
+                    _yes_no("pleura", "PLEURAL_EFFUSION"),
+                    _yes_no("pleura", "PNEUMOTHORAX", "indeterminate"),
+                ],
+            }
+        },
+        zooms={"zoom:PNEUMOTHORAX": {"assertion": "absent"}},
+    ),
+    "consolidation": _Scenario(
+        name="consolidation-right-indeterminate",
+        reads={
+            "lung_right": {
+                "findings": [_finding("lung_right", "CONSOLIDATION", "indeterminate", "right")],
+                "yes_no": [
+                    _yes_no("lung_right", "CONSOLIDATION", "indeterminate"),
+                    _yes_no("lung_right", "PNEUMOTHORAX"),
+                ],
+            }
+        },
+        zooms={"zoom:CONSOLIDATION": {"assertion": "present_definite", "side": "right"}},
+        guidance=("Re-read on the crop.\nSuggested action: zoom_consolidation_right",),
+        controller=("zoom_consolidation_right",),
+    ),
+    "cardiomegaly": _Scenario(
+        name="cardiomegaly-probable",
+        reads={
+            "heart": {
+                "findings": [_finding("heart", "CARDIOMEGALY", "present_probable")],
+                "yes_no": [_yes_no("heart", "CARDIOMEGALY", "present_probable")],
+            }
+        },
+        guidance=("Suggested action: second_read_heart",),
+        controller=("second_read_heart",),
+        probabilities={"Cardiomegaly": 0.8},
+    ),
+}
 
 
 class LiveRunStatus(StrEnum):
@@ -34,9 +156,8 @@ class LiveRunStatus(StrEnum):
 class LiveRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    image_source: str = "demo"
-    graph_id: str = "seed-v0-draft"
-    arm: str = "D"
+    scenario: str = "normal"
+    graph_id: str = GRAPH_ID
 
 
 class LiveRunInfo(BaseModel):
@@ -46,67 +167,281 @@ class LiveRunInfo(BaseModel):
     status: LiveRunStatus
     created_at: str
     graph_id: str
-    arm: str
+    scenario: str
     steps_completed: int
     total_steps: int | None
     message: str
 
 
-_NO_BACKEND = (
-    "Live inference requires a GPU backend with MedGemma-4B. "
-    "Use the demo cases at /demo for a pre-recorded walkthrough."
-)
+class _LiveTracer(StepTracer):
+    """Captures log records and pushes them to an asyncio queue for SSE streaming.
+    Adds a small delay between steps to make the streaming visible in the UI."""
 
-_runs: dict[str, dict[str, Any]] = {}
+    def __init__(
+        self,
+        queue: asyncio.Queue[dict[str, Any]],
+        loop: asyncio.AbstractEventLoop,
+    ) -> None:
+        self._queue = queue
+        self._loop = loop
+        self._step_count = 0
+
+    def _put(self, event_type: str, data: Any) -> None:
+        asyncio.run_coroutine_threadsafe(
+            self._queue.put({"type": event_type, "data": data}),
+            self._loop,
+        )
+
+    def log_step(self, record: StepRecord) -> None:
+        self._step_count += 1
+        self._put("step", json.loads(record.model_dump_json()))
+        time.sleep(0.3)
+
+    def log_call(self, record: CallRecord) -> None:
+        self._put("call", json.loads(record.model_dump_json()))
+
+    def log_study(self, record: StudyRecord) -> None:
+        self._put("study", json.loads(record.model_dump_json()))
+
+    def log_decision(self, record: DecisionRecord) -> None:
+        self._put("decision", json.loads(record.model_dump_json()))
 
 
-def _has_backend() -> bool:
-    """Check whether a live VLM backend is reachable. Currently always False (stub)."""
-    return False
+@dataclass
+class _LiveRun:
+    run_id: str
+    status: LiveRunStatus
+    created_at: str
+    graph_id: str
+    scenario: str
+    steps_completed: int = 0
+    total_steps: int | None = None
+    message: str = "Waiting to start"
+    queue: asyncio.Queue[dict[str, Any]] = field(default_factory=lambda: asyncio.Queue())
+    thread: threading.Thread | None = None
+
+
+_runs: dict[str, _LiveRun] = {}
+
+
+def _normal_reads(vocabulary: Vocabulary) -> dict[str, Any]:
+    return {
+        region: {
+            "findings": [],
+            "yes_no": [_yes_no(region, c) for c in vocabulary.question_set(region).yes_no_concepts],
+        }
+        for region in vocabulary.region_ids()
+    }
+
+
+def _demo_graph(graph: Any) -> Any:
+    from chestxpg.graph.models import Budget
+
+    budget = Budget(
+        **{
+            **graph.budget.model_dump(),
+            "max_calls": DEMO_MAX_CALLS,
+            "reserved_for_guaranteed": DEMO_RESERVED_FOR_GUARANTEED,
+        }
+    )
+    return graph.model_copy(update={"budget": budget})
+
+
+def _run_executor(live_run: _LiveRun, loop: asyncio.AbstractEventLoop) -> None:
+    """Runs the executor in a background thread."""
+    try:
+        live_run.status = LiveRunStatus.RUNNING
+        live_run.message = "Loading vocabulary and graph…"
+
+        vocabulary = load_vocabulary(VOCAB_PATH)
+        registry = GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR)
+        graph = registry.get(live_run.graph_id)
+        demo = _demo_graph(graph)
+        table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, vocabulary)
+
+        result = validate(
+            demo,
+            vocabulary,
+            load_template_ids(REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST),
+            classifier_concepts={row.concept for row in table.values()},
+        )
+        if not result.ok:
+            live_run.status = LiveRunStatus.ERROR
+            live_run.message = f"Graph validation failed: {[f.message for f in result.failed]}"
+            asyncio.run_coroutine_threadsafe(
+                live_run.queue.put({"type": "error", "data": {"message": live_run.message}}),
+                loop,
+            )
+            return
+
+        runners = standard_runners(vocabulary, RunnerConfig(classifier_table=table))
+        scenario = SCENARIOS.get(live_run.scenario)
+        if scenario is None:
+            live_run.status = LiveRunStatus.ERROR
+            live_run.message = f"Unknown scenario: {live_run.scenario}"
+            asyncio.run_coroutine_threadsafe(
+                live_run.queue.put({"type": "error", "data": {"message": live_run.message}}),
+                loop,
+            )
+            return
+
+        normal = _normal_reads(vocabulary)
+        scripts: dict[str, list[Any]] = {"quality_v1": [QUALITY]}
+        for region, read in {**normal, **scenario.reads}.items():
+            scripts[f"assess_region:{region}"] = [read]
+        for template, reply in scenario.zooms.items():
+            scripts[template] = [reply]
+        backends = make_backends(
+            ScriptedGuidance(list(scenario.guidance)),
+            ScriptedController(list(scenario.controller)),
+            vlm=ScriptedVLM(scripts),
+            text_llm=ScriptedTextLLM(),
+            classifier=ScriptedClassifier(scenario.probabilities),
+        )
+
+        tracer = _LiveTracer(live_run.queue, loop)
+        live_run.message = "Executing pipeline…"
+
+        execute(
+            demo,
+            StudyInput(
+                study_id=scenario.study_id,
+                split=Split.DEV,
+                arm=Arm.D,
+                image_ref="live",
+            ),
+            vocabulary=vocabulary,
+            backends=backends,
+            tracer=tracer,
+            runners=runners,
+            config=ExecutorConfig(run_id=live_run.run_id),
+        )
+
+        live_run.status = LiveRunStatus.COMPLETED
+        live_run.steps_completed = tracer._step_count
+        live_run.message = "Pipeline completed"
+        asyncio.run_coroutine_threadsafe(
+            live_run.queue.put({"type": "done", "data": {"message": "Pipeline completed"}}),
+            loop,
+        )
+
+    except Exception as e:
+        live_run.status = LiveRunStatus.ERROR
+        live_run.message = f"Execution error: {e}"
+        asyncio.run_coroutine_threadsafe(
+            live_run.queue.put({"type": "error", "data": {"message": str(e)}}),
+            loop,
+        )
 
 
 @router.get("/status")
 def live_status() -> dict[str, Any]:
     return {
         "live_mode": True,
-        "backend_available": _has_backend(),
-        "message": "Live mode active" if _has_backend() else _NO_BACKEND,
+        "backend_available": True,
+        "message": "Live mode active (scripted backends)",
     }
+
+
+@router.get("/scenarios")
+def list_scenarios() -> list[dict[str, str]]:
+    return [{"id": k, "name": v.name} for k, v in SCENARIOS.items()]
 
 
 @router.post("/run")
 def start_live_run(request: LiveRunRequest) -> LiveRunInfo:
-    if not _has_backend():
-        raise HTTPException(status_code=503, detail=_NO_BACKEND)
-    run_id = str(uuid.uuid4())
+    if request.scenario not in SCENARIOS:
+        raise HTTPException(status_code=400, detail=f"Unknown scenario: {request.scenario}")
+
+    run_id = str(uuid.uuid4())[:8]
     now = datetime.now(UTC).isoformat()
-    info: dict[str, Any] = {
-        "run_id": run_id,
-        "status": LiveRunStatus.PENDING,
-        "created_at": now,
-        "graph_id": request.graph_id,
-        "arm": request.arm,
-        "steps_completed": 0,
-        "total_steps": None,
-        "message": "Run created, waiting for backend",
-    }
-    _runs[run_id] = info
-    return LiveRunInfo(**info)
+    loop = asyncio.get_event_loop()
+
+    live_run = _LiveRun(
+        run_id=run_id,
+        status=LiveRunStatus.PENDING,
+        created_at=now,
+        graph_id=request.graph_id,
+        scenario=request.scenario,
+    )
+    _runs[run_id] = live_run
+
+    thread = threading.Thread(target=_run_executor, args=(live_run, loop), daemon=True)
+    live_run.thread = thread
+    thread.start()
+
+    return LiveRunInfo(
+        run_id=run_id,
+        status=live_run.status,
+        created_at=now,
+        graph_id=request.graph_id,
+        scenario=request.scenario,
+        steps_completed=0,
+        total_steps=None,
+        message="Run started",
+    )
 
 
 @router.get("/run/{run_id}")
 def get_live_run(run_id: str) -> LiveRunInfo:
-    info = _runs.get(run_id)
-    if info is None:
+    live_run = _runs.get(run_id)
+    if live_run is None:
         raise HTTPException(status_code=404, detail=f"Live run {run_id} not found")
-    return LiveRunInfo(**info)
+    return LiveRunInfo(
+        run_id=live_run.run_id,
+        status=live_run.status,
+        created_at=live_run.created_at,
+        graph_id=live_run.graph_id,
+        scenario=live_run.scenario,
+        steps_completed=live_run.steps_completed,
+        total_steps=live_run.total_steps,
+        message=live_run.message,
+    )
+
+
+async def _event_stream(live_run: _LiveRun, request: Request) -> AsyncIterator[str]:
+    """Yields SSE events from the run's queue until done or error."""
+    while True:
+        if await request.is_disconnected():
+            break
+        try:
+            event = await asyncio.wait_for(live_run.queue.get(), timeout=1.0)
+        except TimeoutError:
+            yield ":\n\n"
+            continue
+        event_type = event["type"]
+        data = json.dumps(event["data"], ensure_ascii=False)
+        yield f"event: {event_type}\ndata: {data}\n\n"
+        if event_type in ("done", "error"):
+            break
+
+
+@router.get("/run/{run_id}/events")
+async def live_run_events(run_id: str, request: Request) -> StreamingResponse:
+    live_run = _runs.get(run_id)
+    if live_run is None:
+        raise HTTPException(status_code=404, detail=f"Live run {run_id} not found")
+    return StreamingResponse(
+        _event_stream(live_run, request),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.delete("/run/{run_id}")
 def cancel_live_run(run_id: str) -> LiveRunInfo:
-    info = _runs.get(run_id)
-    if info is None:
+    live_run = _runs.get(run_id)
+    if live_run is None:
         raise HTTPException(status_code=404, detail=f"Live run {run_id} not found")
-    info["status"] = LiveRunStatus.CANCELLED
-    info["message"] = "Cancelled by user"
-    return LiveRunInfo(**info)
+    live_run.status = LiveRunStatus.CANCELLED
+    live_run.message = "Cancelled by user"
+    return LiveRunInfo(
+        run_id=live_run.run_id,
+        status=live_run.status,
+        created_at=live_run.created_at,
+        graph_id=live_run.graph_id,
+        scenario=live_run.scenario,
+        steps_completed=live_run.steps_completed,
+        total_steps=live_run.total_steps,
+        message=live_run.message,
+    )

@@ -45,7 +45,12 @@ class Settings(BaseModel):
     code_version: str | None = None  # the CLI passes `git describe`; None shows "unknown"
     # A built frontend (webapp/dist) to serve next to the API; None: the API only.
     frontend_dir: Path | None = None
-    live_mode: bool = False  # Phase 4: enable /api/v1/live/* endpoints (needs GPU backend)
+    live_mode: bool = False  # Phase 4: enable /api/v1/live/* endpoints
+    # Real-model live inference: when all three are set, the live endpoints use a real VLM
+    # instead of scripted backends. Requires torch, the model weights, and a GPU.
+    model_config_path: Path | None = None
+    template_set_path: Path | None = None
+    images_dir: Path | None = None
 
     @property
     def is_localhost(self) -> bool:

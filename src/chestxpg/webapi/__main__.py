@@ -107,6 +107,27 @@ def _serve_parser() -> argparse.ArgumentParser:
         default=False,
         help="enable live inference endpoints (requires GPU backend with MedGemma-4B)",
     )
+    parser.add_argument(
+        "--model-config",
+        type=Path,
+        default=None,
+        metavar="YAML",
+        help="model backends config YAML for real VLM inference (requires --live)",
+    )
+    parser.add_argument(
+        "--template-set",
+        type=Path,
+        default=None,
+        metavar="YAML",
+        help="template set YAML for real VLM inference (requires --model-config)",
+    )
+    parser.add_argument(
+        "--images-dir",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help="directory of chest X-ray images for real VLM inference (requires --model-config)",
+    )
     return parser
 
 
@@ -133,6 +154,9 @@ def main(argv: Sequence[str] | None = None, *, serve: Serve | None = None) -> in
             file=sys.stderr,
         )
         return 2
+    if args.model_config is not None and not args.live:
+        print("error: --model-config requires --live", file=sys.stderr)
+        return 2
     settings = Settings(
         runs_dir=args.runs,
         graphs_dir=args.graphs,
@@ -145,6 +169,9 @@ def main(argv: Sequence[str] | None = None, *, serve: Serve | None = None) -> in
         code_version=args.code_version if args.code_version is not None else git_code_version(),
         frontend_dir=args.serve_frontend,
         live_mode=args.live,
+        model_config_path=args.model_config,
+        template_set_path=args.template_set,
+        images_dir=args.images_dir,
     )
     if not settings.is_localhost:
         print(HOSTING_RULES.format(host=settings.host), file=sys.stderr)

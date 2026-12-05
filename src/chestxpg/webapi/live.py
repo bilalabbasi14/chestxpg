@@ -1,13 +1,15 @@
 """Live inference endpoints (Phase 4). Registered only when ``--live`` is passed.
 
-Runs the executor with scripted backends (the same scenarios as demo_run.py) in a
-background thread and streams step records to the frontend via Server-Sent Events.
-When a real VLM backend is available, it replaces the scripted one here."""
+Runs the executor in a background thread and streams step records to the frontend via
+Server-Sent Events. When a real VLM backend is loaded (``--model-config``), it is used
+for inference; otherwise the scripted backends from ``demo_run.py`` serve as a fallback."""
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import logging
 import threading
 import time
 import uuid
@@ -16,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -31,7 +33,7 @@ from chestxpg.backends.scripted import (
 )
 from chestxpg.data import TEST_HASH_KEY, study_hash
 from chestxpg.enums import Arm, Split
-from chestxpg.executor import ExecutorConfig, StudyInput, execute
+from chestxpg.executor import Backends, ExecutorConfig, StudyInput, execute
 from chestxpg.executor.runners import (
     DEFAULT_CLASSIFIER_TABLE,
     RunnerConfig,
@@ -44,6 +46,11 @@ from chestxpg.tracing.records import CallRecord, DecisionRecord, StepRecord, Stu
 from chestxpg.tracing.writers import StepTracer
 from chestxpg.validation import DEFAULT_TEMPLATE_MANIFEST, load_template_ids, validate
 from chestxpg.vocab import Vocabulary, load_vocabulary
+
+if TYPE_CHECKING:
+    from chestxpg.models.build import ModelBackends
+
+_log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/live", tags=["live"])
 
@@ -158,6 +165,7 @@ class LiveRunRequest(BaseModel):
 
     scenario: str = "normal"
     graph_id: str = GRAPH_ID
+    image_ref: str | None = None
 
 
 class LiveRunInfo(BaseModel):
@@ -168,6 +176,7 @@ class LiveRunInfo(BaseModel):
     created_at: str
     graph_id: str
     scenario: str
+    backend_type: str
     steps_completed: int
     total_steps: int | None
     message: str
@@ -214,6 +223,9 @@ class _LiveRun:
     created_at: str
     graph_id: str
     scenario: str
+    backend_type: str = "scripted"
+    image_ref: str | None = None
+    model_backends: ModelBackends | None = None
     steps_completed: int = 0
     total_steps: int | None = None
     message: str = "Waiting to start"
@@ -247,6 +259,41 @@ def _demo_graph(graph: Any) -> Any:
     return graph.model_copy(update={"budget": budget})
 
 
+def _scripted_backends(
+    scenario: _Scenario,
+    vocabulary: Vocabulary,
+) -> tuple[Backends, str]:
+    """Build scripted backends for a scenario. Returns (backends, image_ref)."""
+    normal = _normal_reads(vocabulary)
+    scripts: dict[str, list[Any]] = {"quality_v1": [QUALITY]}
+    for region, read in {**normal, **scenario.reads}.items():
+        scripts[f"assess_region:{region}"] = [read]
+    for template, reply in scenario.zooms.items():
+        scripts[template] = [reply]
+    backends = make_backends(
+        ScriptedGuidance(list(scenario.guidance)),
+        ScriptedController(list(scenario.controller)),
+        vlm=ScriptedVLM(scripts),
+        text_llm=ScriptedTextLLM(),
+        classifier=ScriptedClassifier(scenario.probabilities),
+    )
+    return backends, "live"
+
+
+def _real_backends(
+    model_backends: ModelBackends,
+    image_ref: str | None,
+) -> tuple[Backends, str]:
+    """Extract executor backends from the loaded model. Returns (backends, image_ref).
+    When no image_ref is given, uses the first image in the store."""
+    if image_ref is None:
+        refs = model_backends.images.refs()
+        if not refs:
+            raise RuntimeError("No images available in the image store")
+        image_ref = refs[0]
+    return model_backends.executor_backends(), image_ref
+
+
 def _run_executor(live_run: _LiveRun, loop: asyncio.AbstractEventLoop) -> None:
     """Runs the executor in a background thread."""
     try:
@@ -256,11 +303,10 @@ def _run_executor(live_run: _LiveRun, loop: asyncio.AbstractEventLoop) -> None:
         vocabulary = load_vocabulary(VOCAB_PATH)
         registry = GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR)
         graph = registry.get(live_run.graph_id)
-        demo = _demo_graph(graph)
         table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, vocabulary)
 
         result = validate(
-            demo,
+            graph,
             vocabulary,
             load_template_ids(REPO_ROOT / DEFAULT_TEMPLATE_MANIFEST),
             classifier_concepts={row.concept for row in table.values()},
@@ -269,46 +315,52 @@ def _run_executor(live_run: _LiveRun, loop: asyncio.AbstractEventLoop) -> None:
             live_run.status = LiveRunStatus.ERROR
             live_run.message = f"Graph validation failed: {[f.message for f in result.failed]}"
             asyncio.run_coroutine_threadsafe(
-                live_run.queue.put({"type": "error", "data": {"message": live_run.message}}),
+                live_run.queue.put(
+                    {"type": "error", "data": {"message": live_run.message}},
+                ),
                 loop,
             )
             return
 
         runners = standard_runners(vocabulary, RunnerConfig(classifier_table=table))
-        scenario = SCENARIOS.get(live_run.scenario)
-        if scenario is None:
-            live_run.status = LiveRunStatus.ERROR
-            live_run.message = f"Unknown scenario: {live_run.scenario}"
-            asyncio.run_coroutine_threadsafe(
-                live_run.queue.put({"type": "error", "data": {"message": live_run.message}}),
-                loop,
-            )
-            return
 
-        normal = _normal_reads(vocabulary)
-        scripts: dict[str, list[Any]] = {"quality_v1": [QUALITY]}
-        for region, read in {**normal, **scenario.reads}.items():
-            scripts[f"assess_region:{region}"] = [read]
-        for template, reply in scenario.zooms.items():
-            scripts[template] = [reply]
-        backends = make_backends(
-            ScriptedGuidance(list(scenario.guidance)),
-            ScriptedController(list(scenario.controller)),
-            vlm=ScriptedVLM(scripts),
-            text_llm=ScriptedTextLLM(),
-            classifier=ScriptedClassifier(scenario.probabilities),
-        )
+        if live_run.model_backends is not None:
+            _log.info("Using real model backends for run %s", live_run.run_id)
+            live_run.message = "Running with real VLM…"
+            backends, image_ref = _real_backends(
+                live_run.model_backends,
+                live_run.image_ref,
+            )
+            study_id = hashlib.sha256(
+                (image_ref + live_run.run_id).encode(),
+            ).hexdigest()
+        else:
+            scenario = SCENARIOS.get(live_run.scenario)
+            if scenario is None:
+                live_run.status = LiveRunStatus.ERROR
+                live_run.message = f"Unknown scenario: {live_run.scenario}"
+                asyncio.run_coroutine_threadsafe(
+                    live_run.queue.put(
+                        {"type": "error", "data": {"message": live_run.message}},
+                    ),
+                    loop,
+                )
+                return
+            live_run.message = "Running with scripted backends…"
+            backends, image_ref = _scripted_backends(scenario, vocabulary)
+            study_id = scenario.study_id
+            graph = _demo_graph(graph)
 
         tracer = _LiveTracer(live_run.queue, loop)
         live_run.message = "Executing pipeline…"
 
         execute(
-            demo,
+            graph,
             StudyInput(
-                study_id=scenario.study_id,
+                study_id=study_id,
                 split=Split.DEV,
                 arm=Arm.D,
-                image_ref="live",
+                image_ref=image_ref,
             ),
             vocabulary=vocabulary,
             backends=backends,
@@ -321,7 +373,9 @@ def _run_executor(live_run: _LiveRun, loop: asyncio.AbstractEventLoop) -> None:
         live_run.steps_completed = tracer._step_count
         live_run.message = "Pipeline completed"
         asyncio.run_coroutine_threadsafe(
-            live_run.queue.put({"type": "done", "data": {"message": "Pipeline completed"}}),
+            live_run.queue.put(
+                {"type": "done", "data": {"message": "Pipeline completed"}},
+            ),
             loop,
         )
 
@@ -334,12 +388,22 @@ def _run_executor(live_run: _LiveRun, loop: asyncio.AbstractEventLoop) -> None:
         )
 
 
+def _get_model_backends(request: Request) -> ModelBackends | None:
+    return getattr(request.app.state, "model_backends", None)
+
+
 @router.get("/status")
-def live_status() -> dict[str, Any]:
+def live_status(request: Request) -> dict[str, Any]:
+    mb = _get_model_backends(request)
+    backend_type = "model" if mb is not None else "scripted"
+    model_id = mb.config.vlm.model_id if mb is not None else None
     return {
         "live_mode": True,
         "backend_available": True,
-        "message": "Live mode active (scripted backends)",
+        "backend_type": backend_type,
+        "model_id": model_id,
+        "message": f"Live mode active ({backend_type} backends)"
+        + (f" — {model_id}" if model_id else ""),
     }
 
 
@@ -349,9 +413,15 @@ def list_scenarios() -> list[dict[str, str]]:
 
 
 @router.post("/run")
-def start_live_run(request: LiveRunRequest) -> LiveRunInfo:
-    if request.scenario not in SCENARIOS:
-        raise HTTPException(status_code=400, detail=f"Unknown scenario: {request.scenario}")
+def start_live_run(body: LiveRunRequest, request: Request) -> LiveRunInfo:
+    mb = _get_model_backends(request)
+    backend_type = "model" if mb is not None else "scripted"
+
+    if mb is None and body.scenario not in SCENARIOS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown scenario: {body.scenario}",
+        )
 
     run_id = str(uuid.uuid4())[:8]
     now = datetime.now(UTC).isoformat()
@@ -361,12 +431,19 @@ def start_live_run(request: LiveRunRequest) -> LiveRunInfo:
         run_id=run_id,
         status=LiveRunStatus.PENDING,
         created_at=now,
-        graph_id=request.graph_id,
-        scenario=request.scenario,
+        graph_id=body.graph_id,
+        scenario=body.scenario,
+        backend_type=backend_type,
+        image_ref=body.image_ref,
+        model_backends=mb,
     )
     _runs[run_id] = live_run
 
-    thread = threading.Thread(target=_run_executor, args=(live_run, loop), daemon=True)
+    thread = threading.Thread(
+        target=_run_executor,
+        args=(live_run, loop),
+        daemon=True,
+    )
     live_run.thread = thread
     thread.start()
 
@@ -374,11 +451,26 @@ def start_live_run(request: LiveRunRequest) -> LiveRunInfo:
         run_id=run_id,
         status=live_run.status,
         created_at=now,
-        graph_id=request.graph_id,
-        scenario=request.scenario,
+        graph_id=body.graph_id,
+        scenario=body.scenario,
+        backend_type=backend_type,
         steps_completed=0,
         total_steps=None,
         message="Run started",
+    )
+
+
+def _run_info(live_run: _LiveRun) -> LiveRunInfo:
+    return LiveRunInfo(
+        run_id=live_run.run_id,
+        status=live_run.status,
+        created_at=live_run.created_at,
+        graph_id=live_run.graph_id,
+        scenario=live_run.scenario,
+        backend_type=live_run.backend_type,
+        steps_completed=live_run.steps_completed,
+        total_steps=live_run.total_steps,
+        message=live_run.message,
     )
 
 
@@ -387,16 +479,7 @@ def get_live_run(run_id: str) -> LiveRunInfo:
     live_run = _runs.get(run_id)
     if live_run is None:
         raise HTTPException(status_code=404, detail=f"Live run {run_id} not found")
-    return LiveRunInfo(
-        run_id=live_run.run_id,
-        status=live_run.status,
-        created_at=live_run.created_at,
-        graph_id=live_run.graph_id,
-        scenario=live_run.scenario,
-        steps_completed=live_run.steps_completed,
-        total_steps=live_run.total_steps,
-        message=live_run.message,
-    )
+    return _run_info(live_run)
 
 
 async def _event_stream(live_run: _LiveRun, request: Request) -> AsyncIterator[str]:
@@ -435,13 +518,4 @@ def cancel_live_run(run_id: str) -> LiveRunInfo:
         raise HTTPException(status_code=404, detail=f"Live run {run_id} not found")
     live_run.status = LiveRunStatus.CANCELLED
     live_run.message = "Cancelled by user"
-    return LiveRunInfo(
-        run_id=live_run.run_id,
-        status=live_run.status,
-        created_at=live_run.created_at,
-        graph_id=live_run.graph_id,
-        scenario=live_run.scenario,
-        steps_completed=live_run.steps_completed,
-        total_steps=live_run.total_steps,
-        message=live_run.message,
-    )
+    return _run_info(live_run)

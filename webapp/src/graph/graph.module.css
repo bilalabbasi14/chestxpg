@@ -1,46 +1,57 @@
 .explorer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 24rem;
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr) 26rem;
+  gap: var(--space-4);
   align-items: start;
 }
 
 .canvas {
-  height: 75vh;
-  min-height: 28rem;
-  border: 1px solid #d0d5dd;
-  border-radius: 0.25rem;
+  height: 78vh;
+  min-height: 32rem;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
 }
 
 .side {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  max-height: 75vh;
+  gap: var(--space-4);
+  max-height: 78vh;
   overflow-y: auto;
 }
 
 .panel {
-  border: 1px solid #d0d5dd;
-  border-radius: 0.25rem;
-  padding: 0.6rem 0.8rem;
-  font-size: 0.85rem;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  background: #fff;
+  box-shadow: var(--shadow-xs);
 }
 
 .panel h3 {
-  margin: 0 0 0.5rem;
-  font-size: 1rem;
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--color-gray-800);
 }
 
 .fields {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 0.25rem 0.75rem;
+  gap: var(--space-1) var(--space-3);
   margin: 0;
 }
 
 .fields dt {
   font-weight: 600;
+  color: var(--color-gray-600);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .fields dd {
@@ -52,13 +63,14 @@
 .header {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
-  gap: 0.2rem 0.75rem;
-  margin: 0 0 1rem;
-  font-size: 0.85rem;
+  gap: 0.2rem var(--space-3);
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-sm);
 }
 
 .header dt {
   font-weight: 600;
+  color: var(--color-gray-600);
 }
 
 .header dd {
@@ -67,24 +79,34 @@
 }
 
 .mono {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .muted {
-  color: #555;
+  color: var(--color-gray-500);
 }
 
-/* nodes: shape by role, as in the Markdown render */
+/* ── Nodes ──────────────────────────────────────────────────────── */
+
 .node {
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 0.3rem 0.5rem;
-  font-size: 0.7rem;
-  line-height: 1.25;
+  padding: var(--space-2) var(--space-3);
+  font-size: 0.78rem;
+  line-height: var(--leading-tight);
   text-align: center;
   overflow: hidden;
   cursor: pointer;
+  transition:
+    box-shadow var(--duration-normal) var(--ease-out),
+    transform var(--duration-normal) var(--ease-out);
+}
+
+.node:hover {
+  transform: scale(1.03);
+  box-shadow: var(--shadow-md);
+  z-index: 2;
 }
 
 .line {
@@ -95,33 +117,46 @@
 
 .line:first-child {
   font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .startend {
-  border-radius: 999px;
+  border-radius: var(--radius-full);
 }
 
 .mandatory {
-  border-radius: 0.2rem;
+  border-radius: var(--radius-md);
 }
 
 .optional {
-  transform: skewX(-12deg);
+  transform: skewX(-10deg);
+  border-radius: var(--radius-sm);
 }
 
 .optional > .lines {
-  transform: skewX(12deg);
+  transform: skewX(10deg);
 }
 
 .missing {
-  border-radius: 0.2rem;
+  border-radius: var(--radius-sm);
 }
 
-/* DECIDE: a diamond, drawn as an outline layer and a fill layer */
+/* ── DECIDE diamond ─────────────────────────────────────────────── */
+
 .decide {
   position: relative;
   border: none !important;
   padding: 0;
+}
+
+.decide:hover {
+  transform: scale(1.05);
 }
 
 .decideOutline,
@@ -141,31 +176,50 @@
   justify-content: center;
 }
 
+/* ── Emphasis states ────────────────────────────────────────────── */
+
 .selected {
-  box-shadow: 0 0 0 3px #2563eb;
+  box-shadow: 0 0 0 3px var(--color-primary-600), var(--shadow-md);
 }
 
 .highlighted {
-  box-shadow: 0 0 0 3px #dc2626;
+  box-shadow: 0 0 0 3px var(--color-error-500), var(--shadow-md);
 }
 
 .current {
-  box-shadow: 0 0 0 4px #7c3aed;
+  box-shadow: 0 0 0 4px #7c3aed, var(--shadow-md);
+  animation: currentPulse 2s ease-in-out infinite;
 }
+
+@keyframes currentPulse {
+  0%, 100% { box-shadow: 0 0 0 4px #7c3aed, var(--shadow-md); }
+  50% { box-shadow: 0 0 0 4px #7c3aed, 0 0 12px rgba(124, 58, 237, 0.3); }
+}
+
+/* ── Tables ─────────────────────────────────────────────────────── */
 
 .table {
   border-collapse: collapse;
   width: 100%;
-  margin-bottom: 1rem;
-  font-size: 0.85rem;
+  margin-bottom: var(--space-4);
+  font-size: var(--text-sm);
 }
 
 .table th,
 .table td {
-  padding: 0.3rem 0.5rem;
-  border-bottom: 1px solid #e4e7ec;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-gray-200);
   text-align: left;
   vertical-align: top;
+}
+
+.table th {
+  background: var(--color-gray-50);
+  font-weight: 700;
+  font-size: var(--text-xs);
+  color: var(--color-gray-700);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .cell {
@@ -173,17 +227,37 @@
   overflow-wrap: anywhere;
 }
 
+/* ── Pickers ────────────────────────────────────────────────────── */
+
 .pickers {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: var(--space-4);
   align-items: end;
-  margin-bottom: 1rem;
+  margin-bottom: var(--space-4);
 }
 
 .pickers label {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.85rem;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-gray-700);
+}
+
+.pickers select {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-gray-300);
+  border-radius: var(--radius-md);
+  background: #fff;
+  font-size: var(--text-sm);
+  color: var(--color-gray-800);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.pickers select:focus {
+  outline: none;
+  border-color: var(--color-primary-500);
+  box-shadow: 0 0 0 3px var(--color-primary-100);
 }

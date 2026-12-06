@@ -1,46 +1,48 @@
 .builder {
-  border: 1px solid #e4e7ec;
-  border-radius: 0.5rem;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
   background: #fff;
   overflow: hidden;
+  box-shadow: var(--shadow-xs);
 }
 
 .builderHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.6rem 0.75rem;
-  background: #f9fafb;
-  border-bottom: 1px solid #e4e7ec;
+  padding: var(--space-3) var(--space-3);
+  background: var(--color-gray-50);
+  border-bottom: 1px solid var(--color-gray-200);
 }
 
 .builderTitle {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   font-weight: 700;
-  color: #1d2939;
+  color: var(--color-gray-800);
   margin: 0;
 }
 
 .sentenceCount {
-  font-size: 0.75rem;
-  color: #667085;
+  font-size: var(--text-xs);
+  color: var(--color-gray-500);
+  font-family: var(--font-mono);
 }
 
 .sentenceList {
   list-style: none;
   margin: 0;
-  padding: 0.5rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   min-height: 3rem;
 }
 
 .sentenceItem {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
-  padding: 0.3rem 0;
-  font-size: 0.85rem;
-  line-height: 1.5;
-  animation: slideIn 0.4s ease-out;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  animation: slideIn 0.4s var(--ease-out);
 }
 
 @keyframes slideIn {
@@ -58,69 +60,71 @@
   display: inline-block;
   min-width: 5rem;
   padding: 0.1rem 0.4rem;
-  border-radius: 0.2rem;
+  border-radius: var(--radius-sm);
   font-size: 0.65rem;
   font-weight: 700;
   text-transform: uppercase;
   text-align: center;
   flex-shrink: 0;
   margin-top: 0.15rem;
+  letter-spacing: 0.03em;
 }
 
 .kindFinding {
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--color-primary-100);
+  color: var(--color-primary-700);
 }
 
 .kindNegative {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--color-success-100);
+  color: var(--color-success-700);
 }
 
 .kindLimitation {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--color-warning-100);
+  color: var(--color-warning-700);
 }
 
 .sentenceText {
-  color: #344054;
+  color: var(--color-gray-700);
 }
 
 .empty {
-  padding: 1rem 0.75rem;
-  color: #667085;
-  font-size: 0.85rem;
+  padding: var(--space-4) var(--space-3);
+  color: var(--color-gray-500);
+  font-size: var(--text-sm);
   font-style: italic;
 }
 
 .checks {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-2);
   flex-wrap: wrap;
-  padding: 0.5rem 0.75rem;
-  border-top: 1px solid #e4e7ec;
-  background: #f9fafb;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-gray-200);
+  background: var(--color-gray-50);
 }
 
 .checkBadge {
   font-size: 0.7rem;
   font-weight: 700;
   padding: 0.15rem 0.5rem;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-full);
   text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .checkPass {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--color-success-100);
+  color: var(--color-success-700);
 }
 
 .checkFail {
-  background: #fee2e2;
-  color: #991b1b;
+  background: var(--color-error-100);
+  color: var(--color-error-800);
 }
 
 .checkNa {
-  background: #f2f4f7;
-  color: #667085;
+  background: var(--color-gray-100);
+  color: var(--color-gray-500);
 }

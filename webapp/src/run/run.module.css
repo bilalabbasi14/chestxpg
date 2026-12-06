@@ -1,12 +1,16 @@
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.25rem 1rem;
-  margin: 0 0 1rem;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-4);
 }
 
 .facts dt {
   font-weight: 600;
+  color: var(--color-gray-600);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .facts dd {
@@ -15,34 +19,34 @@
 }
 
 .groupTitle {
-  margin-top: 1.5rem;
-  border-bottom: 1px solid #d0d5dd;
+  margin-top: var(--space-6);
+  border-bottom: 1px solid var(--color-gray-300);
 }
 
 .sections {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(28rem, 1fr));
-  gap: 1rem 1.5rem;
+  gap: var(--space-4) var(--space-6);
 }
 
 .section h4 {
-  margin: 0.75rem 0 0.25rem;
+  margin: var(--space-3) 0 var(--space-1);
 }
 
 .blockTitle {
-  margin: 0.5rem 0 0.25rem;
-  font-size: 0.85rem;
-  color: #344054;
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-gray-700);
 }
 
 .resolved {
   border-left: 3px solid #12b76a;
-  padding-left: 0.5rem;
+  padding-left: var(--space-2);
 }
 
 .advisory {
   border-left: 3px dashed #b54708;
-  padding-left: 0.5rem;
+  padding-left: var(--space-2);
 }
 
 .measure {
@@ -51,10 +55,10 @@
 
 .ref {
   font-style: italic;
-  color: #475467;
+  color: var(--color-gray-600);
 }
 
 .note {
-  color: #555;
-  font-size: 0.85rem;
+  color: var(--color-gray-500);
+  font-size: var(--text-sm);
 }

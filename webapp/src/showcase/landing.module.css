@@ -1,68 +1,82 @@
 .page {
   max-width: 72rem;
   margin: 0 auto;
-  padding: 2rem 1rem;
+  padding: var(--space-8) var(--space-4);
 }
 
-/* --- Hero --- */
+/* ── Hero ────────────────────────────────────────────────────────── */
 
 .hero {
   text-align: center;
-  padding: 3rem 1rem 2rem;
+  padding: var(--space-12) var(--space-4) var(--space-8);
 }
 
 .heroTitle {
-  font-size: 2.4rem;
+  font-size: var(--text-3xl);
   font-weight: 700;
-  margin: 0 0 0.75rem;
-  color: #1d2939;
+  margin: 0 0 var(--space-3);
+  color: var(--color-gray-900);
+  letter-spacing: -0.02em;
 }
 
 .heroTagline {
-  font-size: 1.15rem;
-  color: #475467;
+  font-size: var(--text-lg);
+  color: var(--color-gray-600);
   max-width: 48rem;
-  margin: 0 auto 2rem;
-  line-height: 1.6;
+  margin: 0 auto var(--space-8);
+  line-height: var(--leading-relaxed);
 }
 
 .heroCtas {
   display: flex;
-  gap: 1rem;
+  gap: var(--space-3);
   justify-content: center;
   flex-wrap: wrap;
 }
 
 .ctaPrimary,
 .ctaSecondary {
-  display: inline-block;
-  padding: 0.65rem 1.6rem;
-  border-radius: 0.4rem;
-  font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.7rem 1.75rem;
+  border-radius: var(--radius-md);
+  font-size: var(--text-base);
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
   border: none;
-  transition: background 0.15s;
+  transition:
+    background var(--duration-normal) var(--ease-out),
+    box-shadow var(--duration-normal) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
 }
 
 .ctaPrimary {
-  background: #1e3a8a;
+  background: var(--color-primary-800);
   color: #fff;
+  box-shadow: var(--shadow-sm);
 }
 
 .ctaPrimary:hover {
-  background: #1e40af;
+  background: var(--color-primary-700);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+  color: #fff;
 }
 
 .ctaSecondary {
-  background: #f2f4f7;
-  color: #1d2939;
-  border: 1px solid #d0d5dd;
+  background: #fff;
+  color: var(--color-gray-800);
+  border: 1px solid var(--color-gray-300);
+  box-shadow: var(--shadow-xs);
 }
 
 .ctaSecondary:hover {
-  background: #e4e7ec;
+  background: var(--color-gray-50);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+  color: var(--color-gray-800);
 }
 
 .ctaDisabled {
@@ -71,28 +85,33 @@
 }
 
 .ctaDisabled:hover {
-  background: #f2f4f7;
+  background: var(--color-gray-100);
+  transform: none;
+  box-shadow: none;
 }
 
-/* --- Pipeline overview --- */
+/* ── Sections ───────────────────────────────────────────────────── */
 
 .section {
-  margin: 3rem 0;
+  margin: var(--space-12) 0;
 }
 
 .sectionTitle {
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   font-weight: 700;
-  margin: 0 0 1.25rem;
-  color: #1d2939;
+  margin: 0 0 var(--space-5);
+  color: var(--color-gray-900);
+  letter-spacing: -0.01em;
 }
+
+/* ── Pipeline overview ──────────────────────────────────────────── */
 
 .pipeline {
   display: flex;
   align-items: center;
   gap: 0;
   overflow-x: auto;
-  padding: 1.5rem 0;
+  padding: var(--space-6) 0;
 }
 
 .pipelineStep {
@@ -104,140 +123,179 @@
 }
 
 .stepIcon {
-  width: 3rem;
-  height: 3rem;
-  border-radius: 0.5rem;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: var(--radius-lg);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.3rem;
+  font-size: 1rem;
   font-weight: 700;
-  margin-bottom: 0.4rem;
+  margin-bottom: var(--space-2);
+  box-shadow: var(--shadow-xs);
+  transition: transform var(--duration-normal) var(--ease-out);
+}
+
+.pipelineStep:hover .stepIcon {
+  transform: scale(1.1);
 }
 
 .stepLabel {
   font-size: 0.8rem;
   font-weight: 600;
-  color: #344054;
-  line-height: 1.3;
+  color: var(--color-gray-700);
+  line-height: var(--leading-tight);
 }
 
 .stepSub {
   font-size: 0.7rem;
-  color: #475467;
+  color: var(--color-gray-500);
 }
 
 .pipelineArrow {
-  font-size: 1.2rem;
-  color: #9ca3af;
+  font-size: 1.1rem;
+  color: var(--color-gray-300);
   flex-shrink: 0;
-  padding: 0 0.2rem;
+  padding: 0 0.15rem;
 }
 
-/* step colors matching the graph node palette */
-.stepStart { background: #e5e7eb; color: #374151; }
-.stepQuality { background: #dbeafe; color: #1e3a8a; }
-.stepRegion { background: #dbeafe; color: #1e3a8a; }
-.stepDecide { background: #fef3c7; color: #92400e; }
-.stepOptional { background: #dcfce7; color: #166534; }
-.stepVerify { background: #dbeafe; color: #1e3a8a; }
-.stepReport { background: #dbeafe; color: #1e3a8a; }
-.stepCheck { background: #dbeafe; color: #1e3a8a; }
-.stepEnd { background: #e5e7eb; color: #374151; }
+/* step colors */
+.stepStart { background: var(--color-gray-100); color: var(--color-gray-700); }
+.stepQuality { background: var(--color-primary-100); color: var(--color-primary-800); }
+.stepRegion { background: var(--color-primary-100); color: var(--color-primary-800); }
+.stepDecide { background: var(--color-warning-100); color: var(--color-warning-700); }
+.stepOptional { background: var(--color-success-100); color: var(--color-success-700); }
+.stepVerify { background: var(--color-primary-100); color: var(--color-primary-800); }
+.stepReport { background: var(--color-primary-100); color: var(--color-primary-800); }
+.stepCheck { background: var(--color-primary-100); color: var(--color-primary-800); }
+.stepEnd { background: var(--color-gray-100); color: var(--color-gray-700); }
 
-/* --- Why section --- */
+/* ── Why grid ───────────────────────────────────────────────────── */
 
 .whyGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: 1.25rem;
+  gap: var(--space-5);
 }
 
 .whyCard {
-  padding: 1.25rem;
-  border: 1px solid #e4e7ec;
-  border-radius: 0.5rem;
-  background: #fafafa;
+  padding: var(--space-5);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  box-shadow: var(--shadow-xs);
+  transition:
+    box-shadow var(--duration-normal) var(--ease-out),
+    transform var(--duration-normal) var(--ease-out);
+}
+
+.whyCard:hover {
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
 }
 
 .whyCardTitle {
-  font-size: 1rem;
+  font-size: var(--text-base);
   font-weight: 700;
-  margin: 0 0 0.4rem;
-  color: #1d2939;
+  margin: 0 0 var(--space-2);
+  color: var(--color-gray-800);
 }
 
 .whyCardText {
-  font-size: 0.9rem;
-  color: #475467;
+  font-size: var(--text-sm);
+  color: var(--color-gray-600);
   margin: 0;
-  line-height: 1.5;
+  line-height: var(--leading-relaxed);
 }
 
-/* --- Stats --- */
+/* ── Stats ──────────────────────────────────────────────────────── */
 
 .statsGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
 .statCard {
   text-align: center;
-  padding: 1.25rem 1rem;
-  border: 1px solid #e4e7ec;
-  border-radius: 0.5rem;
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
   background: #fff;
+  box-shadow: var(--shadow-xs);
+  transition: box-shadow var(--duration-normal) var(--ease-out);
+}
+
+.statCard:hover {
+  box-shadow: var(--shadow-sm);
 }
 
 .statNumber {
-  font-size: 2rem;
+  font-size: 2.25rem;
   font-weight: 700;
-  color: #1e3a8a;
+  color: var(--color-primary-800);
   margin: 0;
+  letter-spacing: -0.02em;
 }
 
 .statLabel {
-  font-size: 0.85rem;
-  color: #475467;
-  margin: 0.25rem 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-gray-500);
+  margin: var(--space-1) 0 0;
 }
 
-/* --- Arms comparison --- */
+/* ── Arms comparison ────────────────────────────────────────────── */
 
 .armsGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 1.25rem;
+  gap: var(--space-5);
 }
 
 .armCard {
-  padding: 1.25rem;
-  border-radius: 0.5rem;
-  border: 1px solid #e4e7ec;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-gray-200);
+  background: #fff;
+  box-shadow: var(--shadow-xs);
+  transition:
+    box-shadow var(--duration-normal) var(--ease-out),
+    transform var(--duration-normal) var(--ease-out);
+}
+
+.armCard:hover {
+  box-shadow: var(--shadow-sm);
 }
 
 .armCardHighlight {
-  border-color: #1e3a8a;
+  border-color: var(--color-primary-600);
   border-width: 2px;
-  background: #eff6ff;
+  background: var(--color-primary-50);
+  box-shadow: var(--shadow-sm);
+}
+
+.armCardHighlight:hover {
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
 }
 
 .armName {
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
   font-weight: 700;
-  margin: 0 0 0.25rem;
+  margin: 0 0 var(--space-1);
+  color: var(--color-gray-900);
 }
 
 .armSub {
   font-size: 0.8rem;
-  color: #475467;
-  margin: 0 0 0.6rem;
+  color: var(--color-gray-500);
+  margin: 0 0 var(--space-3);
+  font-weight: 500;
 }
 
 .armDesc {
-  font-size: 0.88rem;
-  color: #344054;
+  font-size: var(--text-sm);
+  color: var(--color-gray-700);
   margin: 0;
-  line-height: 1.5;
+  line-height: var(--leading-relaxed);
 }

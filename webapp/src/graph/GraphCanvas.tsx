@@ -86,17 +86,20 @@ export function GraphCanvas({
         width={SSR_SIZE.width}
         height={SSR_SIZE.height}
         fitView
-        minZoom={0.1}
-        nodesDraggable={false}
+        fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
+        minZoom={0.25}
+        maxZoom={2}
+        nodesDraggable
         nodesConnectable={false}
-        elementsSelectable={false}
+        elementsSelectable
         onInit={setFlow}
         onNodeClick={(_, node) => onSelect?.({ kind: "node", id: node.id })}
         onEdgeClick={(_, edge) => onSelect?.({ kind: "edge", id: edge.id })}
         onPaneClick={() => onSelect?.(null)}
+        proOptions={{ hideAttribution: true }}
       >
         <Controls showInteractive={false} />
-        <Background />
+        <Background gap={24} size={1} color="var(--color-gray-200)" />
       </ReactFlow>
     </div>
   );

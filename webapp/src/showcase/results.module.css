@@ -1,109 +1,128 @@
 .page {
   max-width: 72rem;
   margin: 0 auto;
-  padding: 2rem 1rem;
+  padding: var(--space-8) var(--space-4);
 }
 
 .pageTitle {
-  font-size: 2rem;
+  font-size: var(--text-2xl);
   font-weight: 700;
-  color: #1d2939;
-  margin: 0 0 0.5rem;
+  color: var(--color-gray-900);
+  margin: 0 0 var(--space-2);
+  letter-spacing: -0.02em;
 }
 
 .pageSubtitle {
-  font-size: 1.05rem;
-  color: #475467;
-  margin: 0 0 2.5rem;
-  line-height: 1.6;
+  font-size: var(--text-base);
+  color: var(--color-gray-600);
+  margin: 0 0 var(--space-10);
+  line-height: var(--leading-relaxed);
   max-width: 52rem;
 }
 
 .disclaimer {
-  padding: 0.75rem 1rem;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid #c9a227;
   background: #fff8e1;
-  border-radius: 0.4rem;
-  font-size: 0.85rem;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
   color: #7a5b00;
-  margin-bottom: 2rem;
+  margin-bottom: var(--space-8);
 }
 
 .section {
-  margin: 2.5rem 0;
+  margin: var(--space-10) 0;
 }
 
 .sectionTitle {
-  font-size: 1.3rem;
+  font-size: var(--text-xl);
   font-weight: 700;
-  color: #1d2939;
-  margin: 0 0 1rem;
-  padding-bottom: 0.4rem;
-  border-bottom: 2px solid #e4e7ec;
+  color: var(--color-gray-900);
+  margin: 0 0 var(--space-4);
+  padding-bottom: var(--space-2);
+  border-bottom: 2px solid var(--color-gray-200);
 }
 
-/* Key metrics cards */
+/* ── Key metrics cards ──────────────────────────────────────────── */
 
 .metricsGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
 .metricCard {
-  padding: 1.25rem;
-  border: 1px solid #e4e7ec;
-  border-radius: 0.5rem;
+  padding: var(--space-5);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
   background: #fff;
   text-align: center;
+  box-shadow: var(--shadow-xs);
+  transition: box-shadow var(--duration-normal) var(--ease-out);
+}
+
+.metricCard:hover {
+  box-shadow: var(--shadow-sm);
 }
 
 .metricValue {
-  font-size: 1.8rem;
+  font-size: 2rem;
   font-weight: 700;
-  color: #1e3a8a;
+  color: var(--color-primary-800);
   margin: 0;
+  letter-spacing: -0.02em;
 }
 
 .metricName {
-  font-size: 0.85rem;
-  color: #475467;
-  margin: 0.25rem 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-gray-600);
+  margin: var(--space-1) 0 0;
 }
 
 .metricDesc {
-  font-size: 0.75rem;
-  color: #667085;
-  margin: 0.25rem 0 0;
+  font-size: var(--text-xs);
+  color: var(--color-gray-500);
+  margin: var(--space-1) 0 0;
 }
 
-/* Process measures table */
+/* ── Process measures table ─────────────────────────────────────── */
 
 .processTable {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .processTable th {
   text-align: left;
-  padding: 0.5rem 0.75rem;
-  background: #f9fafb;
-  border-bottom: 2px solid #e4e7ec;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-gray-50);
+  border-bottom: 2px solid var(--color-gray-200);
   font-weight: 700;
-  color: #344054;
+  font-size: var(--text-xs);
+  color: var(--color-gray-700);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .processTable td {
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid #e4e7ec;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-gray-200);
 }
 
 .processTable tr:last-child td {
   border-bottom: none;
 }
 
+.processTable tbody tr {
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.processTable tbody tr:hover {
+  background: var(--color-gray-50);
+}
+
 .armHighlight {
-  background: #eff6ff;
+  background: var(--color-primary-50);
   font-weight: 600;
 }

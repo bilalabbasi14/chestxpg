@@ -11,10 +11,10 @@
 import { nodeKind } from "./roles";
 import type { Graph } from "./types";
 
-export const NODE_WIDTH = 260;
-export const NODE_HEIGHT = 90;
-export const COLUMN_GAP = 340;
-export const ROW_GAP = 140;
+export const NODE_WIDTH = 280;
+export const NODE_HEIGHT = 100;
+export const COLUMN_GAP = 360;
+export const ROW_GAP = 150;
 
 export interface Position {
   x: number;

@@ -60,7 +60,7 @@ function EntryTable({ rows }: { rows: EntryRow[] }) {
 
 function CallView({ call }: { call: CallRecord }) {
   return (
-    <li style={{ marginBottom: "0.75rem" }}>
+    <li className={local.callItem}>
       <dl className={local.kv}>
         <dt>template</dt>
         <dd className={rv.mono}>{call.template_id}</dd>
@@ -90,7 +90,7 @@ function CallView({ call }: { call: CallRecord }) {
         </dd>
       </dl>
       <details>
-        <summary style={{ fontSize: "0.82rem", cursor: "pointer", color: "#475467" }}>
+        <summary className={local.callSummary}>
           raw output ({call.raw_output.length} characters)
         </summary>
         <pre className={local.raw}>{call.raw_output}</pre>
@@ -105,15 +105,13 @@ function yesNo(value: boolean | null | undefined): string {
 
 function DecisionView({ decision }: { decision: DecisionRecord }) {
   return (
-    <div role="group" aria-label="Decision" style={{ marginBottom: "0.5rem" }}>
-      <p style={{ fontSize: "0.85rem", margin: "0.25rem 0" }}>
-        admissible actions: {decision.admissible.join(", ")}
-      </p>
-      <p style={{ fontSize: "0.85rem", margin: "0.25rem 0" }}>advice:</p>
+    <div role="group" aria-label="Decision" className={local.decision}>
+      <p>admissible actions: {decision.admissible.join(", ")}</p>
+      <p>advice:</p>
       <pre className={local.raw}>
         {decision.advice_text === "" ? "(none: no guidance call)" : decision.advice_text}
       </pre>
-      <ul style={{ fontSize: "0.85rem", paddingLeft: "1rem", margin: "0.25rem 0" }}>
+      <ul className={local.decisionList}>
         <li>suggested action: {decision.suggested_action ?? "none"}</li>
         <li>chosen action: {decision.chosen_action}</li>
         <li>adherence: {yesNo(decision.adherence)}</li>
@@ -189,21 +187,21 @@ export function StepPanel({ view, before, coverage, conflicts }: StepPanelProps)
       ) : (
         <>
           {diff.added.length > 0 && (
-            <>
+            <div className={local.diffSection}>
               <p>
                 Added{" "}
                 <span className={`${rv.pill ?? ""} ${rv.pillSuccess ?? ""}`}>{diff.added.length}</span>
               </p>
               <EntryTable rows={diff.added} />
-            </>
+            </div>
           )}
           {diff.changed.length > 0 && (
-            <>
+            <div className={local.diffSection}>
               <p>
                 Changed{" "}
                 <span className={`${rv.pill ?? ""} ${rv.pillWarning ?? ""}`}>{diff.changed.length}</span>
               </p>
-              <ul style={{ fontSize: "0.85rem", paddingLeft: "1rem" }}>
+              <ul className={local.diffList}>
                 {diff.changed.map((c) => (
                   <li key={c.entry_id} title={c.entry_id}>
                     {c.after.concept} ({c.after.region}, {c.after.source_node}):{" "}
@@ -220,15 +218,15 @@ export function StepPanel({ view, before, coverage, conflicts }: StepPanelProps)
                   </li>
                 ))}
               </ul>
-            </>
+            </div>
           )}
           {diff.removed.length > 0 && (
-            <>
+            <div className={local.diffSection}>
               <p>
                 Removed{" "}
                 <span className={`${rv.pill ?? ""} ${rv.pillError ?? ""}`}>{diff.removed.length}</span>
               </p>
-              <ul style={{ fontSize: "0.85rem", paddingLeft: "1rem" }}>
+              <ul className={local.diffList}>
                 {diff.removed.map((r) => (
                   <li key={r.entry_id} title={r.entry_id}>
                     {"missing" in r
@@ -237,7 +235,7 @@ export function StepPanel({ view, before, coverage, conflicts }: StepPanelProps)
                   </li>
                 ))}
               </ul>
-            </>
+            </div>
           )}
         </>
       )}
@@ -246,7 +244,7 @@ export function StepPanel({ view, before, coverage, conflicts }: StepPanelProps)
       {conflictList.length === 0 ? (
         <p className={rv.note}>None added or updated.</p>
       ) : (
-        <ul style={{ fontSize: "0.85rem", paddingLeft: "1rem" }}>
+        <ul className={local.infoList}>
           {conflictList.map((c, i) => (
             <li key={i} className={local[c.tone] ?? ""} data-tone={c.tone}>
               <strong>{TONE_LABEL[c.tone]}</strong>: {c.type} {c.change}

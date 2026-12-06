@@ -62,7 +62,8 @@ describe("run page, server-rendered", () => {
     expect(html).toContain(String(m.code_version));
     expect(html).toContain(m.vocabulary_sha256);
     expect(html).toContain(String(RUN.meta.vocabulary_version)); // same hash as the app's
-    expect(html).toContain(`log schema ${String(m.log_schema)}`);
+    expect(html).toContain(String(m.log_schema)); // log schema shown in stat card
+    expect(html).toContain("Log schema");
   });
 
   it("shows SIMULATED for a scripted run, which no prop can hide", () => {

@@ -1,8 +1,19 @@
 import { Link } from "react-router";
 
 import rv from "../ui/reviewer.module.css";
-import { outcomeOverview, shortHash, stepRecordsText, studyPath } from "./studies";
+import local from "./run.module.css";
+import { shortHash, stepRecordsText, studyPath } from "./studies";
 import type { StudyOverview } from "./types";
+
+function OutcomeCell({ study }: { study: StudyOverview }) {
+  const outcome = study.final_outcome ?? "no path";
+  const isOk = outcome === "ok";
+  return (
+    <span className={isOk ? local.outcomeOk : local.outcomeFail}>
+      {outcome}
+    </span>
+  );
+}
 
 /** The run's studies (design §3.3); each row opens the study page. */
 export function StudyListView({ run, studies }: { run: string; studies: StudyOverview[] }) {
@@ -21,15 +32,17 @@ export function StudyListView({ run, studies }: { run: string; studies: StudyOve
           <tr>
             <th>Study</th>
             <th>Outcome</th>
-            <th>Path steps</th>
+            <th>Regions</th>
+            <th>Normal</th>
+            <th>Steps</th>
             <th>Calls</th>
-            <th>Report sentences</th>
-            <th>Step records</th>
+            <th>Sentences</th>
+            <th>Records</th>
           </tr>
         </thead>
         <tbody>
           {studies.map((s) => (
-            <tr key={s.study_hash}>
+            <tr key={s.study_hash} className={local.studyRow}>
               <td>
                 <Link
                   to={studyPath(run, s.study_hash)}
@@ -39,7 +52,15 @@ export function StudyListView({ run, studies }: { run: string; studies: StudyOve
                   {shortHash(s.study_hash)}
                 </Link>
               </td>
-              <td>{outcomeOverview(s)}</td>
+              <td><OutcomeCell study={s} /></td>
+              <td>
+                <span className={`${rv.pill ?? ""} ${rv.pillSuccess ?? ""}`}>{s.regions_assessed}</span>
+                {" / "}
+                <span className={`${rv.pill ?? ""} ${s.regions_not_assessed > 0 ? (rv.pillWarning ?? "") : (rv.pillNeutral ?? "")}`}>
+                  {s.regions_not_assessed}
+                </span>
+              </td>
+              <td>{s.study_normal ?? "—"}</td>
               <td>{s.path_steps}</td>
               <td>{s.calls}</td>
               <td>{s.report_sentences}</td>

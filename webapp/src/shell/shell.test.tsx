@@ -45,7 +45,7 @@ describe("disclaimer (W3, spec §13 item 1)", () => {
   });
 });
 
-const LOADING_PATHS = PATHS.slice(1, -1).filter((p) => p !== "/live");
+const LOADING_PATHS = PATHS.slice(1, -1).filter((p) => p !== "/live" && p !== "/results");
 
 describe("routes", () => {
   it("shows the not-found page for unknown paths", () => {

@@ -159,66 +159,6 @@
   line-height: var(--leading-relaxed);
 }
 
-/* ── Bar chart for arm comparison metrics ───────────────────────── */
-
-.armCompare {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-  gap: var(--space-6);
-}
-
-.metricGroup {
-  padding: 0;
-}
-
-.metricLabel {
-  font-size: var(--text-base);
-  font-weight: 700;
-  color: var(--color-gray-800);
-  margin: 0 0 var(--space-2);
-}
-
-.metricRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-.armLabel {
-  min-width: 4rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--color-gray-600);
-  text-align: right;
-}
-
-.barTrack {
-  flex: 1;
-  height: 1.5rem;
-  background: var(--color-gray-100);
-  border-radius: var(--radius-md);
-  position: relative;
-  overflow: hidden;
-}
-
-.barFill {
-  height: 100%;
-  border-radius: var(--radius-md);
-  transition: width 0.6s var(--ease-out);
-}
-
-.barValue {
-  position: absolute;
-  right: 0.4rem;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--color-gray-800);
-  font-family: var(--font-mono);
-}
-
 /* ── Lexicon rendering example ──────────────────────────────────── */
 
 .lexiconSplit {

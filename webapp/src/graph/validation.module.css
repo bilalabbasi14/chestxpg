@@ -1,23 +1,26 @@
 .panel {
-  border: 1px solid #d0d5dd;
-  border-radius: 0.25rem;
-  padding: 0.6rem 0.8rem;
-  font-size: 0.85rem;
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  background: #fff;
+  box-shadow: var(--shadow-xs);
 }
 
 .panel h3 {
-  margin: 0 0 0.5rem;
-  font-size: 1rem;
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 
 .summary {
-  margin: 0 0 0.4rem;
+  margin: 0 0 var(--space-2);
   font-weight: 600;
 }
 
 .bounds {
-  margin: 0 0 0.6rem;
-  color: #555;
+  margin: 0 0 var(--space-3);
+  color: var(--color-gray-500);
 }
 
 .checks {
@@ -27,13 +30,15 @@
 }
 
 .checks > li {
-  padding: 0.25rem 0.4rem;
+  padding: var(--space-1) var(--space-2);
   border-left: 4px solid transparent;
-  margin-bottom: 0.2rem;
+  margin-bottom: var(--space-1);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  transition: background var(--duration-fast) var(--ease-out);
 }
 
 .check {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-weight: 700;
 }
 
@@ -42,20 +47,20 @@
 }
 
 .reason {
-  color: #555;
+  color: var(--color-gray-500);
 }
 
 .issues {
-  margin: 0.25rem 0 0;
-  padding-left: 1rem;
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
 }
 
 .location {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .active {
-  background: #fee2e2;
+  background: var(--color-error-100);
 }
 
 .passed {
@@ -63,17 +68,16 @@
 }
 
 .failed {
-  border-left-color: #dc2626 !important;
-  background: #fef2f2;
+  border-left-color: var(--color-error-500) !important;
+  background: var(--color-error-50);
 }
 
-/* the placeholder cap: neutral, never the error colour */
 .expected {
-  border-left-color: #6b7280 !important;
-  background: #f3f4f6;
+  border-left-color: var(--color-gray-500) !important;
+  background: var(--color-gray-100);
 }
 
 .skipped {
-  border-left-color: #9ca3af !important;
-  color: #555;
+  border-left-color: var(--color-gray-400) !important;
+  color: var(--color-gray-500);
 }

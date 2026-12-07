@@ -1,19 +1,20 @@
 .terminal {
   background: #0f172a;
-  border-radius: 0.5rem;
-  font-family: ui-monospace, monospace;
-  font-size: 0.78rem;
+  border-radius: var(--radius-lg);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
   color: #e2e8f0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  box-shadow: var(--shadow-md);
 }
 
 .header {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 0.75rem;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   background: #1e293b;
   border-bottom: 1px solid #334155;
 }
@@ -26,7 +27,7 @@
 .dot {
   width: 0.5rem;
   height: 0.5rem;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
 }
 
 .dotRed { background: #ef4444; }
@@ -40,15 +41,15 @@
 }
 
 .body {
-  padding: 0.75rem;
+  padding: var(--space-3);
   overflow-y: auto;
   max-height: 20rem;
   flex: 1;
-  line-height: 1.6;
+  line-height: var(--leading-relaxed);
 }
 
 .row {
-  margin-bottom: 0.6rem;
+  margin-bottom: var(--space-3);
 }
 
 .label {
@@ -77,9 +78,9 @@
 
 .meta {
   display: flex;
-  gap: 0.75rem;
+  gap: var(--space-3);
   flex-wrap: wrap;
-  padding: 0.4rem 0.75rem;
+  padding: var(--space-2) var(--space-3);
   background: #1e293b;
   border-top: 1px solid #334155;
   font-size: 0.7rem;
@@ -89,11 +90,11 @@
 .metaItem {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-1);
 }
 
 .empty {
-  padding: 1rem 0.75rem;
+  padding: var(--space-4) var(--space-3);
   color: #64748b;
   font-style: italic;
 }

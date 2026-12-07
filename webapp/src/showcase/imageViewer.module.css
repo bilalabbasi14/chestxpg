@@ -1,9 +1,10 @@
 .viewer {
   position: relative;
   width: 100%;
-  background: #101828;
-  border-radius: 0.5rem;
+  background: var(--color-gray-900);
+  border-radius: var(--radius-lg);
   overflow: hidden;
+  box-shadow: var(--shadow-md);
 }
 
 .image {
@@ -18,8 +19,8 @@
   align-items: center;
   justify-content: center;
   min-height: 20rem;
-  color: #667085;
-  font-size: 0.9rem;
+  color: var(--color-gray-500);
+  font-size: var(--text-sm);
 }
 
 .overlay {
@@ -30,7 +31,9 @@
 
 .regionPoly {
   cursor: default;
-  transition: fill 0.3s, stroke 0.3s;
+  transition:
+    fill var(--duration-slow) var(--ease-out),
+    stroke var(--duration-slow) var(--ease-out);
 }
 
 .regionLabel {
@@ -48,10 +51,10 @@
 
 .badge {
   position: absolute;
-  top: 0.5rem;
-  left: 0.5rem;
+  top: var(--space-2);
+  left: var(--space-2);
   display: flex;
-  gap: 0.4rem;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -59,21 +62,23 @@
   font-size: 0.7rem;
   font-weight: 700;
   padding: 0.15rem 0.5rem;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.7);
   color: #fff;
   text-transform: uppercase;
   letter-spacing: 0.03em;
+  backdrop-filter: blur(4px);
 }
 
 .cropLabel {
   position: absolute;
-  bottom: 0.5rem;
-  right: 0.5rem;
-  font-size: 0.75rem;
+  bottom: var(--space-2);
+  right: var(--space-2);
+  font-size: var(--text-xs);
   font-weight: 600;
   padding: 0.15rem 0.5rem;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.6);
-  color: #d0d5dd;
+  color: var(--color-gray-300);
+  backdrop-filter: blur(4px);
 }

@@ -2,6 +2,7 @@ import { Link } from "react-router";
 
 import { BackendBadge } from "../badges/Badge";
 import rv from "../ui/reviewer.module.css";
+import local from "./run.module.css";
 import { vocabularyVersion } from "./header";
 import type { Meta, RunDetail } from "./types";
 
@@ -13,7 +14,39 @@ export function RunHeader({ detail, meta }: { detail: RunDetail; meta: Meta | nu
       <h1 className={rv.pageTitle}>
         {m.run_id} <BackendBadge kind={detail.backend_kind} simulated={detail.simulated} />
       </h1>
-      <div className={rv.card} style={{ marginBottom: "1.25rem" }}>
+      <p className={rv.note}>
+        {m.arm} · {m.split} · graph{" "}
+        <Link to={`/graphs/${encodeURIComponent(m.graph_id)}`} className={rv.link}>
+          {m.graph_id}
+        </Link>
+      </p>
+      <div className={rv.statsGrid}>
+        <div className={rv.stat}>
+          <p className={rv.statValue}>
+            <span className={`${rv.pill ?? ""} ${rv.pillBlue ?? ""}`}>{m.arm}</span>
+          </p>
+          <p className={rv.statLabel}>Arm</p>
+        </div>
+        <div className={rv.stat}>
+          <p className={rv.statValue}>{m.split}</p>
+          <p className={rv.statLabel}>Split</p>
+        </div>
+        <div className={rv.stat}>
+          <p className={rv.statValue}>
+            {detail.steps_available ? (
+              <span className={`${rv.pill ?? ""} ${rv.pillSuccess ?? ""}`}>present</span>
+            ) : (
+              <span className={`${rv.pill ?? ""} ${rv.pillWarning ?? ""}`}>absent</span>
+            )}
+          </p>
+          <p className={rv.statLabel}>Step records</p>
+        </div>
+        <div className={rv.stat}>
+          <p className={rv.statValue}>{m.log_schema}</p>
+          <p className={rv.statLabel}>Log schema</p>
+        </div>
+      </div>
+      <div className={`${rv.card ?? ""} ${local.detailCard ?? ""}`}>
         <div className={rv.cardHeader}>
           <h2 className={rv.cardTitle}>Run details</h2>
         </div>
@@ -34,11 +67,6 @@ export function RunHeader({ detail, meta }: { detail: RunDetail; meta: Meta | nu
                 {m.graph_sha256}
               </span>
             </dd>
-            <dt>Arm / split</dt>
-            <dd>
-              <span className={`${rv.pill ?? ""} ${rv.pillBlue ?? ""}`}>{m.arm}</span>{" "}
-              / {m.split}
-            </dd>
             <dt>Started / ended</dt>
             <dd>
               {m.started_at ?? "—"} / {m.ended_at ?? "—"}
@@ -52,20 +80,11 @@ export function RunHeader({ detail, meta }: { detail: RunDetail; meta: Meta | nu
                 {m.vocabulary_sha256}
               </span>
             </dd>
-            <dt>Logs</dt>
-            <dd>
-              log schema {m.log_schema}; step records{" "}
-              {detail.steps_available ? (
-                <span className={`${rv.pill ?? ""} ${rv.pillSuccess ?? ""}`}>present</span>
-              ) : (
-                <span className={`${rv.pill ?? ""} ${rv.pillWarning ?? ""}`}>absent</span>
-              )}
-            </dd>
           </dl>
         </div>
       </div>
       {detail.problems.length > 0 && (
-        <div className={rv.card} style={{ marginBottom: "1.25rem" }}>
+        <div className={`${rv.card ?? ""} ${local.detailCard ?? ""}`}>
           <div className={rv.cardHeader}>
             <h2 className={rv.cardTitle}>Log problems</h2>
             <span className={`${rv.pill ?? ""} ${rv.pillError ?? ""}`}>{detail.problems.length}</span>

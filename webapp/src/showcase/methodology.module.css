@@ -1,148 +1,170 @@
 .page {
   max-width: 72rem;
   margin: 0 auto;
-  padding: 2rem 1rem;
+  padding: var(--space-8) var(--space-4);
 }
 
 .pageTitle {
-  font-size: 2rem;
+  font-size: var(--text-2xl);
   font-weight: 700;
-  color: #1d2939;
-  margin: 0 0 0.5rem;
+  color: var(--color-gray-900);
+  margin: 0 0 var(--space-2);
+  letter-spacing: -0.02em;
 }
 
 .pageSubtitle {
-  font-size: 1.05rem;
-  color: #475467;
-  margin: 0 0 2.5rem;
-  line-height: 1.6;
+  font-size: var(--text-base);
+  color: var(--color-gray-600);
+  margin: 0 0 var(--space-10);
+  line-height: var(--leading-relaxed);
   max-width: 52rem;
 }
 
 .section {
-  margin: 2.5rem 0;
+  margin: var(--space-10) 0;
 }
 
 .sectionTitle {
-  font-size: 1.3rem;
+  font-size: var(--text-xl);
   font-weight: 700;
-  color: #1d2939;
-  margin: 0 0 1rem;
-  padding-bottom: 0.4rem;
-  border-bottom: 2px solid #e4e7ec;
+  color: var(--color-gray-900);
+  margin: 0 0 var(--space-4);
+  padding-bottom: var(--space-2);
+  border-bottom: 2px solid var(--color-gray-200);
 }
 
 .text {
-  font-size: 0.92rem;
-  color: #344054;
-  line-height: 1.65;
+  font-size: var(--text-sm);
+  color: var(--color-gray-700);
+  line-height: var(--leading-relaxed);
   max-width: 52rem;
-  margin: 0 0 1rem;
+  margin: 0 0 var(--space-4);
 }
 
-/* Node type legend */
+/* ── Node type legend ───────────────────────────────────────────── */
 
 .legendGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 .legendItem {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.4rem;
-  border: 1px solid #e4e7ec;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-gray-200);
   background: #fff;
+  box-shadow: var(--shadow-xs);
+  transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.legendItem:hover {
+  box-shadow: var(--shadow-sm);
 }
 
 .legendSwatch {
   width: 2rem;
   height: 2rem;
-  border-radius: 0.3rem;
+  border-radius: var(--radius-sm);
   border: 2px solid;
   flex-shrink: 0;
 }
 
 .legendText {
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .legendName {
   font-weight: 700;
-  color: #1d2939;
+  color: var(--color-gray-800);
 }
 
 .legendDesc {
-  color: #667085;
-  font-size: 0.8rem;
+  color: var(--color-gray-500);
+  font-size: var(--text-xs);
 }
 
-/* Evidence example */
+/* ── Evidence example ───────────────────────────────────────────── */
 
 .evidenceBox {
-  background: #f9fafb;
-  border: 1px solid #e4e7ec;
-  border-radius: 0.5rem;
-  padding: 1rem;
-  font-family: ui-monospace, monospace;
-  font-size: 0.8rem;
+  background: var(--color-gray-50);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
   overflow-x: auto;
   white-space: pre-wrap;
-  line-height: 1.6;
+  line-height: var(--leading-relaxed);
   max-width: 48rem;
 }
 
-/* Arms visual comparison */
+/* ── Arms visual comparison ─────────────────────────────────────── */
 
 .armsVisual {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: 1.25rem;
+  gap: var(--space-5);
 }
 
 .armBox {
-  padding: 1.25rem;
-  border-radius: 0.5rem;
-  border: 1px solid #e4e7ec;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-gray-200);
   background: #fff;
+  box-shadow: var(--shadow-xs);
+  transition:
+    box-shadow var(--duration-normal) var(--ease-out),
+    transform var(--duration-normal) var(--ease-out);
+}
+
+.armBox:hover {
+  box-shadow: var(--shadow-sm);
 }
 
 .armBoxHighlight {
-  border-color: #1e3a8a;
+  border-color: var(--color-primary-600);
   border-width: 2px;
-  background: #eff6ff;
+  background: var(--color-primary-50);
+  box-shadow: var(--shadow-sm);
+}
+
+.armBoxHighlight:hover {
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
 }
 
 .armBoxTitle {
-  font-size: 1.1rem;
+  font-size: var(--text-lg);
   font-weight: 700;
-  margin: 0 0 0.25rem;
-  color: #1d2939;
+  margin: 0 0 var(--space-1);
+  color: var(--color-gray-900);
 }
 
 .armBoxSub {
   font-size: 0.8rem;
-  color: #475467;
-  margin: 0 0 0.5rem;
+  color: var(--color-gray-500);
+  margin: 0 0 var(--space-2);
+  font-weight: 500;
 }
 
 .armBoxList {
   margin: 0;
-  padding-left: 1.25rem;
-  font-size: 0.85rem;
-  color: #344054;
-  line-height: 1.6;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--color-gray-700);
+  line-height: var(--leading-relaxed);
 }
 
-/* Bar chart for arm comparison metrics */
+/* ── Bar chart for arm comparison metrics ───────────────────────── */
 
 .armCompare {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-  gap: 1.5rem;
+  gap: var(--space-6);
 }
 
 .metricGroup {
@@ -150,40 +172,40 @@
 }
 
 .metricLabel {
-  font-size: 0.95rem;
+  font-size: var(--text-base);
   font-weight: 700;
-  color: #1d2939;
-  margin: 0 0 0.5rem;
+  color: var(--color-gray-800);
+  margin: 0 0 var(--space-2);
 }
 
 .metricRow {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.4rem;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
 }
 
 .armLabel {
   min-width: 4rem;
   font-size: 0.8rem;
   font-weight: 600;
-  color: #475467;
+  color: var(--color-gray-600);
   text-align: right;
 }
 
 .barTrack {
   flex: 1;
-  height: 1.4rem;
-  background: #f2f4f7;
-  border-radius: 0.2rem;
+  height: 1.5rem;
+  background: var(--color-gray-100);
+  border-radius: var(--radius-md);
   position: relative;
   overflow: hidden;
 }
 
 .barFill {
   height: 100%;
-  border-radius: 0.2rem;
-  transition: width 0.6s ease-out;
+  border-radius: var(--radius-md);
+  transition: width 0.6s var(--ease-out);
 }
 
 .barValue {
@@ -193,31 +215,34 @@
   transform: translateY(-50%);
   font-size: 0.72rem;
   font-weight: 700;
-  color: #1d2939;
+  color: var(--color-gray-800);
+  font-family: var(--font-mono);
 }
 
-/* Lexicon rendering example */
+/* ── Lexicon rendering example ──────────────────────────────────── */
 
 .lexiconSplit {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-  margin: 1rem 0;
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
 }
 
 .lexiconBox {
-  padding: 1rem;
-  border-radius: 0.5rem;
-  border: 1px solid #e4e7ec;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-gray-200);
+  background: #fff;
+  box-shadow: var(--shadow-xs);
 }
 
 .lexiconTitle {
-  font-size: 0.85rem;
+  font-size: var(--text-xs);
   font-weight: 700;
-  color: #475467;
-  margin: 0 0 0.5rem;
+  color: var(--color-gray-500);
+  margin: 0 0 var(--space-2);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
 }
 
 @media (max-width: 48rem) {

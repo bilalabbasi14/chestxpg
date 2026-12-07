@@ -9,6 +9,7 @@ const SHOWCASE_ROUTES = [
   { to: "/demo", label: "Demo Cases", exact: false },
   { to: "/methodology", label: "Methodology", exact: false },
   { to: "/results", label: "Results", exact: false },
+  { to: "/live", label: "Live Demo", exact: false },
 ] as const;
 
 const REVIEWER_ROUTES = [
@@ -33,35 +34,38 @@ export function Header() {
   } else {
     const { code_version, vocabulary_version, vocabulary_sha256 } = meta.data;
     const vocab = vocabulary_version ?? "unversioned";
-    versions = `code ${code_version} · vocab ${vocab} · ${vocabulary_sha256.slice(0, 12)}`;
+    versions = `v${code_version} · vocab ${vocab} · ${vocabulary_sha256.slice(0, 8)}`;
   }
 
   return (
     <header className={styles.header}>
-      <Link to="/" className={styles.title} style={{ textDecoration: "none", color: "inherit" }}>
-        <h1 className={styles.title} style={{ margin: 0 }}>ChestXPG</h1>
+      <Link to="/" className={styles.logo}>
+        <span className={styles.logoMark}>XPG</span>
+        <span className={styles.logoText}>ChestXPG</span>
       </Link>
+
       <nav className={styles.nav}>
         {SHOWCASE_ROUTES.map((r) => (
           <Link
             key={r.to}
             to={r.to}
-            style={{ fontWeight: isActive(pathname, r.to, r.exact) ? 700 : 400 }}
+            className={`${styles.navLink ?? ""} ${isActive(pathname, r.to, r.exact) ? (styles.navLinkActive ?? "") : ""}`}
           >
             {r.label}
           </Link>
         ))}
-        <span style={{ color: "#d0d5dd" }}>{"|"}</span>
+        <span className={styles.navDivider} />
         {REVIEWER_ROUTES.map((r) => (
           <Link
             key={r.to}
             to={r.to}
-            style={{ fontWeight: isActive(pathname, r.to, r.exact) ? 700 : 400 }}
+            className={`${styles.navLink ?? ""} ${isActive(pathname, r.to, r.exact) ? (styles.navLinkActive ?? "") : ""}`}
           >
             {r.label}
           </Link>
         ))}
       </nav>
+
       <span className={styles.versions}>{versions}</span>
     </header>
   );

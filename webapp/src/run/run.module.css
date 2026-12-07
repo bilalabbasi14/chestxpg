@@ -1,12 +1,18 @@
+/* ── Run page local styles ──────────────────────────────────────── */
+
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.25rem 1rem;
-  margin: 0 0 1rem;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-4);
 }
 
 .facts dt {
   font-weight: 600;
+  color: var(--color-gray-600);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .facts dd {
@@ -14,47 +20,146 @@
   overflow-wrap: anywhere;
 }
 
+/* ── Summary group title ───────────────────────────────────────── */
+
 .groupTitle {
-  margin-top: 1.5rem;
-  border-bottom: 1px solid #d0d5dd;
+  margin-top: var(--space-6);
+  border-bottom: 2px solid var(--color-gray-200);
+  padding-bottom: var(--space-2);
+  font-weight: 700;
+  color: var(--color-gray-800);
 }
+
+/* ── Summary section grid ──────────────────────────────────────── */
 
 .sections {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(28rem, 1fr));
-  gap: 1rem 1.5rem;
+  gap: var(--space-5) var(--space-6);
 }
 
 .section h4 {
-  margin: 0.75rem 0 0.25rem;
+  margin: var(--space-3) 0 var(--space-1);
 }
+
+/* ── Measure block titles ──────────────────────────────────────── */
 
 .blockTitle {
-  margin: 0.5rem 0 0.25rem;
-  font-size: 0.85rem;
-  color: #344054;
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-gray-700);
+  font-weight: 600;
 }
 
+/* ── Conflict / advisory tone strips ───────────────────────────── */
+
 .resolved {
-  border-left: 3px solid #12b76a;
-  padding-left: 0.5rem;
+  border-left: 3px solid var(--color-success-500);
+  padding-left: var(--space-3);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: linear-gradient(90deg, var(--color-success-50) 0%, transparent 100%);
+  margin: var(--space-2) 0;
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
 }
 
 .advisory {
-  border-left: 3px dashed #b54708;
-  padding-left: 0.5rem;
+  border-left: 3px dashed var(--color-warning-500);
+  padding-left: var(--space-3);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: linear-gradient(90deg, var(--color-warning-50) 0%, transparent 100%);
+  margin: var(--space-2) 0;
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
 }
+
+/* ── Measure cell ──────────────────────────────────────────────── */
 
 .measure {
   width: 55%;
+  font-weight: 500;
+  color: var(--color-gray-700);
 }
+
+/* ── Reference rows (cross-links) ──────────────────────────────── */
 
 .ref {
   font-style: italic;
-  color: #475467;
+  color: var(--color-gray-500);
 }
 
+/* ── Note text ─────────────────────────────────────────────────── */
+
 .note {
-  color: #555;
+  color: var(--color-gray-500);
+  font-size: var(--text-sm);
+}
+
+/* ── Run detail card spacing ───────────────────────────────────── */
+
+.detailCard {
+  margin-bottom: var(--space-5);
+}
+
+/* ── Section header with icon badge ────────────────────────────── */
+
+.sectionIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-md);
   font-size: 0.85rem;
+  margin-right: var(--space-2);
+  vertical-align: middle;
+}
+
+.sectionIconCoverage {
+  background: var(--color-primary-100);
+  color: var(--color-primary-700);
+}
+
+.sectionIconFailures {
+  background: var(--color-error-100);
+  color: var(--color-error-700);
+}
+
+.sectionIconConflicts {
+  background: var(--color-warning-100);
+  color: var(--color-warning-700);
+}
+
+.sectionIconGuidance {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.sectionIconCost {
+  background: var(--color-gray-100);
+  color: var(--color-gray-700);
+}
+
+/* ── Study list row enhancements ───────────────────────────────── */
+
+.outcomeOk {
+  color: var(--color-success-700);
+  font-weight: 600;
+}
+
+.outcomeFail {
+  color: var(--color-error-700);
+  font-weight: 600;
+}
+
+.studyRow {
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.studyRow:hover {
+  background: var(--color-primary-50);
+}
+
+.studyRow td:first-child {
+  font-weight: 600;
 }

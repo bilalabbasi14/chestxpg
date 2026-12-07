@@ -1,7 +1,15 @@
 import rv from "../ui/reviewer.module.css";
-import { measureSections, type MeasureBlock } from "./measures";
+import { measureSections, type MeasureBlock, type SectionId } from "./measures";
 import local from "./run.module.css";
 import type { MeasureSummary } from "./types";
+
+const SECTION_ICONS: Record<SectionId, { icon: string; cls: string }> = {
+  coverage: { icon: "☆", cls: local.sectionIconCoverage ?? "" },
+  failures: { icon: "⚠", cls: local.sectionIconFailures ?? "" },
+  conflicts: { icon: "↔", cls: local.sectionIconConflicts ?? "" },
+  guidance: { icon: "✧", cls: local.sectionIconGuidance ?? "" },
+  cost: { icon: "⧗", cls: local.sectionIconCost ?? "" },
+};
 
 function BlockView({ block }: { block: MeasureBlock }) {
   const tone = block.tone === null ? "" : (local[block.tone] ?? "");
@@ -38,7 +46,7 @@ export function SummaryDashboard({ summary }: { summary: MeasureSummary }) {
       </p>
       {summary.groups.length === 0 && <p className={rv.empty}>No studies.</p>}
       {summary.groups.map((g) => (
-        <div key={`${g.key.run_id}/${g.key.arm}/${g.key.graph_id}`} className={rv.card} style={{ marginTop: "1rem" }}>
+        <div key={`${g.key.run_id}/${g.key.arm}/${g.key.graph_id}`} className={rv.card}>
           <div className={rv.cardHeader}>
             <h3 className={rv.cardTitle}>
               {g.key.run_id} / {g.key.arm} / {g.key.graph_id}
@@ -49,14 +57,20 @@ export function SummaryDashboard({ summary }: { summary: MeasureSummary }) {
           </div>
           <div className={rv.cardBody}>
             <div className={local.sections}>
-              {measureSections(g).map((s) => (
-                <section key={s.id} className={local.section}>
-                  <h4 className={rv.sectionSub}>{s.title}</h4>
-                  {s.blocks.map((b) => (
-                    <BlockView key={b.title ?? s.id} block={b} />
-                  ))}
-                </section>
-              ))}
+              {measureSections(g).map((s) => {
+                const info = SECTION_ICONS[s.id];
+                return (
+                  <section key={s.id} className={local.section}>
+                    <h4 className={rv.sectionSub}>
+                      <span className={`${local.sectionIcon ?? ""} ${info.cls}`}>{info.icon}</span>
+                      {s.title}
+                    </h4>
+                    {s.blocks.map((b) => (
+                      <BlockView key={b.title ?? s.id} block={b} />
+                    ))}
+                  </section>
+                );
+              })}
             </div>
           </div>
         </div>

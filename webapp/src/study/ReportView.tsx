@@ -41,7 +41,7 @@ export function ReportView({ study, selected, onSelect }: ReportViewProps) {
           <div className={rv.card}>
             <div className={rv.cardHeader}>
               <h3 className={rv.cardTitle}>Sentences</h3>
-              <label style={{ fontSize: "0.82rem", color: "#475467" }}>
+              <label className={local.versionLabel}>
                 Version{" "}
                 <select
                   aria-label="Report version"
@@ -50,12 +50,7 @@ export function ReportView({ study, selected, onSelect }: ReportViewProps) {
                     setVersionIndex(Number(e.target.value));
                     onSelect(null);
                   }}
-                  style={{
-                    padding: "0.15rem 0.4rem",
-                    border: "1px solid #d0d5dd",
-                    borderRadius: "0.25rem",
-                    fontSize: "0.82rem",
-                  }}
+                  className={local.versionSelect}
                 >
                   {versions.map((v, i) => (
                     <option key={v.version} value={i}>
@@ -69,16 +64,7 @@ export function ReportView({ study, selected, onSelect }: ReportViewProps) {
             <div className={rv.cardBody}>
               <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {(report.sentences ?? []).map((sentence, i) => (
-                  <li
-                    key={i}
-                    style={{
-                      display: "flex",
-                      alignItems: "flex-start",
-                      gap: "0.5rem",
-                      padding: "0.25rem 0",
-                      borderBottom: "1px solid #f2f4f7",
-                    }}
-                  >
+                  <li key={i} className={local.sentenceRow}>
                     <span className={`${local.tag ?? ""} ${kindTagClass(sentence.kind)}`}>
                       {sentence.kind}
                     </span>
@@ -91,7 +77,7 @@ export function ReportView({ study, selected, onSelect }: ReportViewProps) {
                       {sentence.text}
                     </button>
                     {sentence.region != null && (
-                      <span className={`${rv.pill ?? ""} ${rv.pillNeutral ?? ""}`} style={{ flexShrink: 0, marginTop: "0.15rem" }}>
+                      <span className={`${rv.pill ?? ""} ${rv.pillNeutral ?? ""} ${local.regionPill ?? ""}`}>
                         {sentence.region}
                       </span>
                     )}
@@ -101,7 +87,7 @@ export function ReportView({ study, selected, onSelect }: ReportViewProps) {
             </div>
           </div>
 
-          <div className={rv.card} style={{ marginTop: "0.75rem" }}>
+          <div className={`${rv.card ?? ""} ${local.reportCard ?? ""}`}>
             <div className={rv.cardHeader}>
               <h3 className={rv.cardTitle}>Final check (version {report.version})</h3>
             </div>
@@ -132,15 +118,15 @@ export function ReportView({ study, selected, onSelect }: ReportViewProps) {
       )}
 
       {removed.length > 0 && (
-        <div className={rv.card} style={{ marginTop: "0.75rem" }}>
+        <div className={`${rv.card ?? ""} ${local.reportCard ?? ""}`}>
           <div className={rv.cardHeader}>
             <h3 className={rv.cardTitle}>Removed sentences</h3>
             <span className={`${rv.pill ?? ""} ${rv.pillWarning ?? ""}`}>{removed.length}</span>
           </div>
           <div className={rv.cardBody}>
-            <ul style={{ fontSize: "0.85rem", paddingLeft: "1rem", margin: 0 }}>
+            <ul className={local.removedList}>
               {removed.map((r) => (
-                <li key={r.text} style={{ marginBottom: "0.25rem" }}>
+                <li key={r.text}>
                   &ldquo;{r.text}&rdquo;: <span className={rv.note}>{r.reason}</span>
                 </li>
               ))}
@@ -149,21 +135,21 @@ export function ReportView({ study, selected, onSelect }: ReportViewProps) {
         </div>
       )}
 
-      <div className={rv.card} style={{ marginTop: "0.75rem" }}>
+      <div className={`${rv.card ?? ""} ${local.reportCard ?? ""}`}>
         <div className={rv.cardHeader}>
           <h3 className={rv.cardTitle}>
             Evidence{cited === null ? "" : " (cited by selected sentence)"}
           </h3>
         </div>
         {cited !== null && cited.missing.length > 0 && (
-          <div style={{ padding: "0.5rem 1rem 0" }}>
+          <div className={local.evidenceNote}>
             <p className={rv.problems}>
               Cited but not in the evidence: {cited.missing.join(", ")}
             </p>
           </div>
         )}
         {cited?.region != null && (
-          <div style={{ padding: "0.5rem 1rem 0" }}>
+          <div className={local.evidenceNote}>
             <p className={rv.note}>Limitation for region {cited.region}.</p>
           </div>
         )}

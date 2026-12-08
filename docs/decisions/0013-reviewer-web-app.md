@@ -361,3 +361,32 @@ export, the generated types and the fixtures are regenerated.
 The API validates SECOND_READ targets against the classifier table: `--classifier-table`
 (default `config/classifier_table.yaml`). The graph view's node labels show a SECOND_READ's
 `concepts`, as the Markdown render does.
+
+### 2026-12-08 — Showcase images, the crop view and the live start
+The showcase pages (Demo Cases and Live Demo) replay the five SIMULATED scenarios of
+`scripts/demo_run.py`. Their bundles named a full image and two crops per case, but no image
+was ever added, so the image panel stayed empty.
+- **Images:** each case shows one public, non-MIMIC frontal radiograph from NIH ChestX-ray14,
+  chosen to illustrate its scripted finding: the NIH label, a PA view, the side checked by eye,
+  and the dataset's radiologist box where it has one. `scripts/prepare_showcase_images.py`
+  converts them to JPEG and cuts the hemithorax crops with the pipeline's own crop geometry
+  (`hemithorax_box`; Spec v0.7 §3.2). `webapp/public/demo/image-sources.json` records each
+  image's NIH file, labels and view. MIMIC-CXR images are never shown in the app (Spec v0.8
+  §13).
+- **Credit and wording:** every image carries the credit the dataset asks for (a link to the
+  NIH download site, the CVPR 2017 citation and the NIH Clinical Center as provider). It also
+  says the findings are scripted, not read from the image.
+- **Crop view:** the viewer showed a crop only for node ids containing `zoom_left` or
+  `crop_left`, which no seed node has. It now reads a ZOOM node's `crop` from the graph, or
+  the side from its id (`zoom_<concept>_<side>`) where the page has no graph. An image that
+  fails to load shows "Image not available".
+- **Live Demo:** with scripted backends the page shows the scenario's case image, which
+  follows the selected or latest step. Two faults stopped every live run. The start handler
+  ran in a worker thread with no event loop; it is now async, on the server's loop. The graph
+  was validated before its DEMO-ONLY cap was applied, so the placeholder cap always failed B5;
+  scripted runs now validate the copy that runs. With a real model the page shows no image,
+  because the model reads from the server's images folder, which the API does not serve.
+- **Tests:** `tests/integration/test_showcase_assets.py` (every named image exists as a JPEG,
+  the crops are the image halves, the provenance file matches the script);
+  `tests/unit/webapi/test_live.py` (a scripted live run starts and completes); the frontend
+  tests `stepFocus`, `imageCredit` and `liveScenarios`.

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import styles from "./imageViewer.module.css";
 import { REGION_OVERLAYS, type RegionOverlay } from "./regionOverlays";
@@ -21,20 +21,29 @@ function regionStroke(active: boolean): string {
 
 export function ImageViewer({ images, activeRegion, crop }: ImageViewerProps) {
   const src = crop === "left" ? images.crop_left : crop === "right" ? images.crop_right : images.full;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = failedSrc === src;
 
   const overlays = useMemo(
-    () => (crop === "full" ? REGION_OVERLAYS : []),
-    [crop],
+    () => (crop === "full" && !failed ? REGION_OVERLAYS : []),
+    [crop, failed],
   );
 
   return (
     <div className={styles.viewer}>
-      <img
-        className={styles.image}
-        src={src}
-        alt="Chest X-ray"
-        draggable={false}
-      />
+      {failed ? (
+        <div className={styles.placeholder} role="img" aria-label="Chest X-ray not available">
+          Image not available
+        </div>
+      ) : (
+        <img
+          className={crop === "full" ? styles.image : `${styles.image ?? ""} ${styles.imageCrop ?? ""}`}
+          src={src}
+          alt="Chest X-ray"
+          draggable={false}
+          onError={() => { setFailedSrc(src); }}
+        />
+      )}
       {overlays.length > 0 && (
         <svg
           className={styles.overlay}

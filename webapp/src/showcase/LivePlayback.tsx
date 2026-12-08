@@ -1,18 +1,14 @@
 import { useState } from "react";
 
 import type { CallRecord, DecisionRecord } from "../study/types";
+import { ImageCredit } from "./ImageCredit";
+import { ImageViewer } from "./ImageViewer";
 import styles from "./live.module.css";
 import { useLiveMode } from "./liveMode";
+import { SCENARIOS, scenarioImages } from "./liveScenarios";
+import { cropForStep, regionForStep } from "./stepFocus";
 import type { LiveStep } from "./useLiveStream";
 import { useLiveStream } from "./useLiveStream";
-
-const SCENARIOS = [
-  { id: "normal", label: "Normal chest X-ray" },
-  { id: "effusion", label: "Left pleural effusion (indeterminate)" },
-  { id: "pneumothorax", label: "Pneumothorax (side unspecified)" },
-  { id: "consolidation", label: "Right consolidation (indeterminate)" },
-  { id: "cardiomegaly", label: "Cardiomegaly (probable)" },
-] as const;
 
 function kindClass(kind: string): string {
   if (kind === "study_start") return styles.kindStudyStart ?? "";
@@ -172,6 +168,11 @@ export function LivePlayback() {
   const activeStep = selectedIdx != null ? stream.steps[selectedIdx] : null;
 
   const isModel = liveMode.backendType === "model";
+  // Scripted scenarios replay the demo cases, so they show the case image; a real model reads
+  // an image from the server's images folder, which the API does not serve.
+  const images = isModel ? null : scenarioImages(scenario);
+  const focusStep = activeStep ?? stream.steps[stream.steps.length - 1] ?? null;
+  const focusNode = focusStep?.record.kind === "node" ? (focusStep.record.node_id ?? null) : null;
 
   return (
     <div className={styles.page}>
@@ -188,6 +189,7 @@ export function LivePlayback() {
         {isModel
           ? "Run the full Arm D procedural graph pipeline with a real VLM. Select a scenario and watch the executor process each graph node in real time."
           : "Run the full Arm D procedural graph pipeline with scripted backends. Select a scenario and watch the executor process each graph node in real time."}
+        {isModel && " The model reads an image from the server's images folder; it is not shown here."}
       </p>
 
       <div className={styles.setup}>
@@ -239,6 +241,24 @@ export function LivePlayback() {
         )}
       </div>
 
+      <div className={images != null ? styles.liveLayout : undefined}>
+      {images != null && (
+        <div className={styles.imageColumn}>
+          <ImageViewer
+            images={images}
+            activeRegion={regionForStep(focusNode)}
+            crop={cropForStep(focusNode)}
+          />
+          <ImageCredit />
+        </div>
+      )}
+      <div className={styles.mainColumn}>
+      {stream.status === "idle" && images != null && (
+        <p className={styles.idleHint}>
+          Press Run Pipeline to replay this scenario. The image follows the step being run, and
+          switches to a hemithorax crop on zoom steps.
+        </p>
+      )}
       {stream.status !== "idle" && (
         <>
           <div className={styles.statusBar}>
@@ -306,6 +326,8 @@ export function LivePlayback() {
           </div>
         </>
       )}
+      </div>
+      </div>
     </div>
   );
 }

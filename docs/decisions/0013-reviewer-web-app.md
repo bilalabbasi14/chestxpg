@@ -407,3 +407,12 @@ used the manifest's `imageUrl`, though a card image style existed. Each card now
 X-ray (the placeholder reads "Image not available" only if the image fails to load), and the
 gallery carries the NIH ChestX-ray14 credit in the plural. **Tests:**
 `webapp/src/showcase/demoGallery.test.tsx`.
+
+### 2026-12-09 — The scripted Live Demo pauses one second per step
+A scripted live run paused a fixed 0.3 s after each step (and so did a real-model run), so its
+24 or so steps went by in about 7 s, too fast to follow. The pause is now the setting
+`live_step_delay_s` (default 1.0 s, never negative; CLI `--live-step-delay SECONDS`), so a
+scripted run takes about 24 s. It applies to scripted runs only: a real-model run sets its own
+pace and is no longer slowed. The pause changes only when events reach the page, not the run's
+records. **Tests:** `tests/unit/webapi/test_live.py` (a scripted run takes at least one pause per
+step; the default and the lower bound); `tests/unit/webapi/test_cli.py` (the CLI option).

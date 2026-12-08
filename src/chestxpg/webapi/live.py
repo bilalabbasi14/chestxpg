@@ -184,15 +184,17 @@ class LiveRunInfo(BaseModel):
 
 class _LiveTracer(StepTracer):
     """Captures log records and pushes them to an asyncio queue for SSE streaming.
-    Adds a small delay between steps to make the streaming visible in the UI."""
+    Pauses `step_delay_s` after each step, so the page can follow the run."""
 
     def __init__(
         self,
         queue: asyncio.Queue[dict[str, Any]],
         loop: asyncio.AbstractEventLoop,
+        step_delay_s: float,
     ) -> None:
         self._queue = queue
         self._loop = loop
+        self._step_delay_s = step_delay_s
         self._step_count = 0
 
     def _put(self, event_type: str, data: Any) -> None:
@@ -204,7 +206,8 @@ class _LiveTracer(StepTracer):
     def log_step(self, record: StepRecord) -> None:
         self._step_count += 1
         self._put("step", json.loads(record.model_dump_json()))
-        time.sleep(0.3)
+        if self._step_delay_s > 0:
+            time.sleep(self._step_delay_s)
 
     def log_call(self, record: CallRecord) -> None:
         self._put("call", json.loads(record.model_dump_json()))
@@ -226,6 +229,7 @@ class _LiveRun:
     backend_type: str = "scripted"
     image_ref: str | None = None
     model_backends: ModelBackends | None = None
+    step_delay_s: float = 0.0
     steps_completed: int = 0
     total_steps: int | None = None
     message: str = "Waiting to start"
@@ -354,7 +358,7 @@ def _run_executor(live_run: _LiveRun, loop: asyncio.AbstractEventLoop) -> None:
             backends, image_ref = _scripted_backends(scenario, vocabulary)
             study_id = scenario.study_id
 
-        tracer = _LiveTracer(live_run.queue, loop)
+        tracer = _LiveTracer(live_run.queue, loop, live_run.step_delay_s)
         live_run.message = "Executing pipeline…"
 
         execute(
@@ -441,6 +445,8 @@ async def start_live_run(body: LiveRunRequest, request: Request) -> LiveRunInfo:
         backend_type=backend_type,
         image_ref=body.image_ref,
         model_backends=mb,
+        # display pacing for scripted runs only; a real model sets its own pace
+        step_delay_s=request.app.state.settings.live_step_delay_s if mb is None else 0.0,
     )
     _runs[run_id] = live_run
 

@@ -108,6 +108,14 @@ def _serve_parser() -> argparse.ArgumentParser:
         help="enable live inference endpoints (requires GPU backend with MedGemma-4B)",
     )
     parser.add_argument(
+        "--live-step-delay",
+        type=float,
+        default=defaults.live_step_delay_s,
+        metavar="SECONDS",
+        help="pause after each step of a scripted live run "
+        f"(default {defaults.live_step_delay_s:g})",
+    )
+    parser.add_argument(
         "--model-config",
         type=Path,
         default=None,
@@ -169,6 +177,7 @@ def main(argv: Sequence[str] | None = None, *, serve: Serve | None = None) -> in
         code_version=args.code_version if args.code_version is not None else git_code_version(),
         frontend_dir=args.serve_frontend,
         live_mode=args.live,
+        live_step_delay_s=args.live_step_delay,
         model_config_path=args.model_config,
         template_set_path=args.template_set,
         images_dir=args.images_dir,

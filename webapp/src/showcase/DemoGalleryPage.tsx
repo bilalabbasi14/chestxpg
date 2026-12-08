@@ -1,15 +1,29 @@
+import { useState } from "react";
 import { Link } from "react-router";
 
 import { AsyncView } from "../ui/AsyncView";
 import { useAsync } from "../ui/useAsync";
 import { useDemoData } from "./demoData";
 import styles from "./gallery.module.css";
+import { ImageCredit } from "./ImageCredit";
 import type { DemoCaseSummary } from "./types";
 
-function CaseCard({ c }: { c: DemoCaseSummary }) {
+/** One demo case: its X-ray (the manifest's imageUrl), name, description and findings. */
+export function CaseCard({ c }: { c: DemoCaseSummary }) {
+  const [failed, setFailed] = useState(false);
   return (
     <Link to={`/demo/${encodeURIComponent(c.id)}`} className={styles.card}>
-      <div className={styles.cardImagePlaceholder}>Chest X-ray preview</div>
+      {failed ? (
+        <div className={styles.cardImagePlaceholder}>Image not available</div>
+      ) : (
+        <img
+          className={styles.cardImage}
+          src={c.imageUrl}
+          alt={`Chest X-ray: ${c.name}`}
+          loading="lazy"
+          onError={() => { setFailed(true); }}
+        />
+      )}
       <div className={styles.cardBody}>
         <h3 className={styles.cardName}>{c.name}</h3>
         <p className={styles.cardDesc}>{c.description}</p>
@@ -43,11 +57,16 @@ export function DemoGalleryPage() {
       </p>
       <AsyncView state={manifest}>
         {(m) => (
-          <div className={styles.grid}>
-            {m.cases.map((c) => (
-              <CaseCard key={c.id} c={c} />
-            ))}
-          </div>
+          <>
+            <div className={styles.grid}>
+              {m.cases.map((c) => (
+                <CaseCard key={c.id} c={c} />
+              ))}
+            </div>
+            <div className={styles.credit}>
+              <ImageCredit plural />
+            </div>
+          </>
         )}
       </AsyncView>
     </div>

@@ -400,3 +400,10 @@ final-check results; a run that stops early says there is no report. The showcas
 component now colours sentences by kind (its keys were upper case; the record's kinds are
 lower case). **Tests:** `webapp/src/showcase/liveReport.test.tsx`; `tests/unit/webapi/test_live.py`
 checks that the event stream ends with the study record and then `done`.
+
+### 2026-12-08 — Demo case cards show their image
+The Demo Cases gallery drew a fixed grey box reading "Chest X-ray preview" on every card and never
+used the manifest's `imageUrl`, though a card image style existed. Each card now shows its case's
+X-ray (the placeholder reads "Image not available" only if the image fails to load), and the
+gallery carries the NIH ChestX-ray14 credit in the plural. **Tests:**
+`webapp/src/showcase/demoGallery.test.tsx`.

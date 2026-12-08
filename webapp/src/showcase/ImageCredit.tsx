@@ -5,10 +5,17 @@ import styles from "./imageCredit.module.css";
 
 const NIH_URL = "https://nihcc.app.box.com/v/ChestXray-NIHCC";
 
-export function ImageCredit() {
+export interface ImageCreditProps {
+  /** For a page that shows several cases' images (the gallery). */
+  plural?: boolean;
+}
+
+export function ImageCredit({ plural = false }: ImageCreditProps) {
   return (
     <p className={styles.credit}>
-      Simulated case: the findings are scripted, not read from this image. Image from the{" "}
+      {plural
+        ? "Simulated cases: the findings are scripted, not read from these images. Images from the"
+        : "Simulated case: the findings are scripted, not read from this image. Image from the"}{" "}
       <a href={NIH_URL} target="_blank" rel="noreferrer">
         NIH ChestX-ray14
       </a>{" "}

@@ -390,3 +390,13 @@ was ever added, so the image panel stayed empty.
   the crops are the image halves, the provenance file matches the script);
   `tests/unit/webapi/test_live.py` (a scripted live run starts and completes); the frontend
   tests `stepFocus`, `imageCredit` and `liveScenarios`.
+
+### 2026-12-08 — The Live Demo shows the run's report
+The server already sent the finished study record, report included, as a `study` event at the
+end of each live run, but the page ignored it. The page now keeps it and shows a report panel
+under the steps: while the run goes, it says the report is written in code from the evidence at
+the generate_report step; when the run finishes, it shows every sentence with its kind and the
+final-check results; a run that stops early says there is no report. The showcase report
+component now colours sentences by kind (its keys were upper case; the record's kinds are
+lower case). **Tests:** `webapp/src/showcase/liveReport.test.tsx`; `tests/unit/webapi/test_live.py`
+checks that the event stream ends with the study record and then `done`.

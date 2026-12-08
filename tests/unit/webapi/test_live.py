@@ -1,6 +1,7 @@
 """Live mode on scripted backends (decision 0013 amendment 2026-12-08): a run starts from the
 request handler and the executor thread posts its events to the server's event loop."""
 
+import json
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -46,6 +47,22 @@ def test_a_scripted_live_run_starts(live_client: Any) -> None:
     end = wait_for_end(live_client, info["run_id"])
     assert end["status"] == "completed", end["message"]
     assert end["steps_completed"] > 0
+
+
+def test_the_event_stream_sends_the_study_record_with_its_report(live_client: Any) -> None:
+    run_id = live_client.post(f"{API}/live/run", json={"scenario": "consolidation"}).json()[
+        "run_id"
+    ]
+    assert wait_for_end(live_client, run_id)["status"] == "completed"
+    # The run is over, so the stream replays its queued events and ends at "done".
+    with live_client.stream("GET", f"{API}/live/run/{run_id}/events") as response:
+        body = "".join(response.iter_text())
+    events = [block for block in body.split("\n\n") if block.startswith("event: ")]
+    kinds = [block.split("\n", 1)[0].removeprefix("event: ") for block in events]
+    assert kinds[-2:] == ["study", "done"]
+    study = json.loads(events[-2].split("\ndata: ", 1)[1])
+    sentences = [s["text"] for s in study["final_state"]["report"]["sentences"]]
+    assert "Possible right consolidation." in sentences
 
 
 def test_an_unknown_scenario_is_refused(live_client: Any) -> None:

@@ -240,6 +240,20 @@
   }
 }
 
+/* ── Report under the run ────────────────────────────────────────── */
+
+.reportArea {
+  margin-top: var(--space-4);
+}
+
+.reportPending {
+  margin: 0;
+  padding: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-gray-500);
+  font-style: italic;
+}
+
 /* ── Execution grid ──────────────────────────────────────────────── */
 
 .execGrid {

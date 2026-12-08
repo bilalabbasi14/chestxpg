@@ -4,6 +4,7 @@ import type { CallRecord, DecisionRecord } from "../study/types";
 import { ImageCredit } from "./ImageCredit";
 import { ImageViewer } from "./ImageViewer";
 import styles from "./live.module.css";
+import { LiveReport } from "./LiveReport";
 import { useLiveMode } from "./liveMode";
 import { SCENARIOS, scenarioImages } from "./liveScenarios";
 import { cropForStep, regionForStep } from "./stepFocus";
@@ -323,6 +324,10 @@ export function LivePlayback() {
                 </p>
               )}
             </div>
+          </div>
+
+          <div className={styles.reportArea}>
+            <LiveReport study={stream.study} status={stream.status} />
           </div>
         </>
       )}

@@ -67,6 +67,14 @@ def test_serve_uses_the_arguments_and_binds_to_localhost_by_default(
     assert "WARNING" not in capsys.readouterr().err
 
 
+def test_serve_takes_the_live_step_delay() -> None:
+    serve = FakeServe()
+
+    assert _main(["--live-step-delay", "2.5"], serve) == 0
+    ((app, _),) = serve.calls
+    assert app.state.settings.live_step_delay_s == 2.5
+
+
 @pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.10", "::"])
 def test_non_localhost_host_prints_the_hosting_rules(
     host: str, capsys: pytest.CaptureFixture[str]

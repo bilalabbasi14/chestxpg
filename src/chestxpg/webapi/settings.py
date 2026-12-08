@@ -5,7 +5,7 @@ import importlib.metadata
 from functools import cached_property
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from chestxpg.executor.runners import DEFAULT_CLASSIFIER_TABLE, load_classifier_table
 from chestxpg.graph.registry import DEFAULT_REGISTRY_DIR, GraphRegistry
@@ -18,6 +18,8 @@ DEFAULT_PORT = 8000
 # The frontend dev server (Vite's default port); the only CORS origin unless configured.
 DEFAULT_CORS_ORIGINS = ("http://localhost:5173",)
 LOCALHOST_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+# Seconds a scripted live run pauses after each step, so a viewer can follow the path.
+DEFAULT_LIVE_STEP_DELAY_S = 1.0
 
 
 def app_version() -> str:
@@ -46,6 +48,9 @@ class Settings(BaseModel):
     # A built frontend (webapp/dist) to serve next to the API; None: the API only.
     frontend_dir: Path | None = None
     live_mode: bool = False  # Phase 4: enable /api/v1/live/* endpoints
+    # Pause after each step of a scripted live run (display pacing only: the run's records
+    # are the same). A real-model run is not slowed.
+    live_step_delay_s: float = Field(default=DEFAULT_LIVE_STEP_DELAY_S, ge=0)
     # Real-model live inference: when all three are set, the live endpoints use a real VLM
     # instead of scripted backends. Requires torch, the model weights, and a GPU.
     model_config_path: Path | None = None

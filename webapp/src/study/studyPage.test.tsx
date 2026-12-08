@@ -70,6 +70,13 @@ describe("study page, server-rendered", () => {
     expect(html).toContain("Attempts");
   });
 
+  it("names the Report and Step panel regions (landmarks the e2e test and screen readers use)", () => {
+    const html = page("consolidation-right-indeterminate");
+
+    expect(html).toMatch(/<section[^>]*aria-label="Report"/);
+    expect(html).toMatch(/<section[^>]*aria-label="Step panel"/);
+  });
+
   it("starts at the final attempt's study_start with every region pending", () => {
     const html = page("normal");
 
@@ -155,6 +162,7 @@ describe("study page, server-rendered", () => {
     const html = page("normal", { steps });
 
     expect(html).toContain("This run has no steps.jsonl (log schema 1).");
+    expect(html).toMatch(/<section[^>]*aria-label="Path"/);
     for (const step of study.path) expect(html).toContain(step.node_id);
     expect(html).toContain("No cardiomegaly."); // the final report
     expect(html).toContain('data-region="heart" data-status="assessed"'); // the final state

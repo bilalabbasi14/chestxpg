@@ -303,6 +303,10 @@ def _run_executor(live_run: _LiveRun, loop: asyncio.AbstractEventLoop) -> None:
         vocabulary = load_vocabulary(VOCAB_PATH)
         registry = GraphRegistry(REPO_ROOT / DEFAULT_REGISTRY_DIR)
         graph = registry.get(live_run.graph_id)
+        if live_run.model_backends is None:
+            # Scripted runs use the DEMO-ONLY cap on an in-memory copy, as scripts/demo_run.py
+            # does; validate that copy, the graph that runs, not the registered placeholder.
+            graph = _demo_graph(graph)
         table = load_classifier_table(REPO_ROOT / DEFAULT_CLASSIFIER_TABLE, vocabulary)
 
         result = validate(
@@ -349,7 +353,6 @@ def _run_executor(live_run: _LiveRun, loop: asyncio.AbstractEventLoop) -> None:
             live_run.message = "Running with scripted backends…"
             backends, image_ref = _scripted_backends(scenario, vocabulary)
             study_id = scenario.study_id
-            graph = _demo_graph(graph)
 
         tracer = _LiveTracer(live_run.queue, loop)
         live_run.message = "Executing pipeline…"
@@ -413,7 +416,9 @@ def list_scenarios() -> list[dict[str, str]]:
 
 
 @router.post("/run")
-def start_live_run(body: LiveRunRequest, request: Request) -> LiveRunInfo:
+async def start_live_run(body: LiveRunRequest, request: Request) -> LiveRunInfo:
+    # Async, so it runs on the server's event loop: the executor thread posts its events there.
+    # A sync handler runs in a worker thread, which has no event loop to hand over.
     mb = _get_model_backends(request)
     backend_type = "model" if mb is not None else "scripted"
 
@@ -425,7 +430,7 @@ def start_live_run(body: LiveRunRequest, request: Request) -> LiveRunInfo:
 
     run_id = str(uuid.uuid4())[:8]
     now = datetime.now(UTC).isoformat()
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
 
     live_run = _LiveRun(
         run_id=run_id,

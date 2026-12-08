@@ -564,7 +564,7 @@
   "meta": {
     "description": "A study showing probable cardiomegaly detected during the heart region assessment.",
     "findings": [
-      "Probable cardiomegaly"
+      "Probable cardiomegaly."
     ],
     "id": "cardiomegaly-probable",
     "name": "Probable Cardiomegaly"

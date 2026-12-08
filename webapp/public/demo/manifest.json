@@ -2,9 +2,7 @@
   "cases": [
     {
       "description": "A chest radiograph with no significant abnormalities. Demonstrates the full procedural graph traversal with all regions assessed as normal.",
-      "findings": [
-        "No acute cardiopulmonary abnormality"
-      ],
+      "findings": [],
       "id": "normal",
       "imageUrl": "/demo/cases/normal/full.jpg",
       "name": "Normal Study",
@@ -13,8 +11,7 @@
     {
       "description": "A study showing a possible left-sided pleural effusion. The procedural graph triggers a zoom on the left hemithorax for closer assessment.",
       "findings": [
-        "Possible left pleural effusion",
-        "Blunting of left costophrenic angle"
+        "Possible left pleural effusion."
       ],
       "id": "effusion-left-indeterminate",
       "imageUrl": "/demo/cases/effusion-left-indeterminate/full.jpg",
@@ -24,7 +21,7 @@
     {
       "description": "A study with a pneumothorax finding where the side is initially unspecified, triggering additional verification steps.",
       "findings": [
-        "Pneumothorax"
+        "Possible pneumothorax."
       ],
       "id": "pneumothorax-side-unspecified",
       "imageUrl": "/demo/cases/pneumothorax-side-unspecified/full.jpg",
@@ -34,7 +31,7 @@
     {
       "description": "A study with possible right lower lobe consolidation. The graph triggers a zoom on the right hemithorax to gather supporting evidence.",
       "findings": [
-        "Possible right consolidation in lower zone"
+        "Possible right consolidation."
       ],
       "id": "consolidation-right-indeterminate",
       "imageUrl": "/demo/cases/consolidation-right-indeterminate/full.jpg",
@@ -44,12 +41,24 @@
     {
       "description": "A study showing probable cardiomegaly detected during the heart region assessment.",
       "findings": [
-        "Probable cardiomegaly"
+        "Probable cardiomegaly."
       ],
       "id": "cardiomegaly-probable",
       "imageUrl": "/demo/cases/cardiomegaly-probable/full.jpg",
       "name": "Probable Cardiomegaly",
       "stepCount": 24
+    },
+    {
+      "description": "The Pneumothorax case's radiograph, with three findings scripted from its NIH labels: a definite left pneumothorax, a probable left pleural effusion and possible left lower-zone atelectasis. Its report shows each sentence form the code writes: definite, probable and possible, with side and zone.",
+      "findings": [
+        "Possible left atelectasis in the lower zone.",
+        "There is left pneumothorax.",
+        "Probable left pleural effusion."
+      ],
+      "id": "multiple-findings",
+      "imageUrl": "/demo/cases/multiple-findings/full.jpg",
+      "name": "Multiple Findings",
+      "stepCount": 23
     }
   ]
 }

@@ -33,6 +33,17 @@
       "nih_labels": "Effusion",
       "view": "PA"
     },
+    "multiple-findings": {
+      "bbox": true,
+      "files": {
+        "crop_left": "/demo/cases/multiple-findings/crop_left.jpg",
+        "crop_right": "/demo/cases/multiple-findings/crop_right.jpg",
+        "full": "/demo/cases/multiple-findings/full.jpg"
+      },
+      "nih_image": "00001248_038.png",
+      "nih_labels": "Atelectasis|Effusion|Infiltration|Pneumothorax",
+      "view": "PA"
+    },
     "normal": {
       "bbox": false,
       "files": {

@@ -76,13 +76,15 @@ QUALITY = {
 }
 
 
-def _finding(region: str, concept: str, assertion: str, side: str = "n/a") -> dict[str, Any]:
+def _finding(
+    region: str, concept: str, assertion: str, side: str = "n/a", zone: str = "n/a"
+) -> dict[str, Any]:
     return {
         "region": region,
         "concept": concept,
         "assertion": assertion,
         "side": side,
-        "zone": "n/a",
+        "zone": zone,
     }
 
 
@@ -159,6 +161,39 @@ SCENARIOS = [
         guidance=("Suggested action: second_read_heart",),
         controller=("second_read_heart",),
         probabilities={"Cardiomegaly": 0.8},
+    ),
+]
+
+# Showcase-only scenarios (decision 0013 amendment 2026-12-09): not seed scenarios, so the
+# seed corpus above stays five studies. "multiple-findings" scripts three findings so its
+# report shows each sentence form: definite, probable and possible, with side and zone. Its
+# reads follow the NIH labels of the radiograph it is shown with (atelectasis, effusion,
+# pneumothorax; the pneumothorax side and zone from the dataset's radiologist box); the
+# effusion side and the atelectasis side and zone were chosen by eye, not by a clinician.
+SHOWCASE_SCENARIOS = [
+    Scenario(
+        name="multiple-findings",
+        reads={
+            "lung_left": {
+                "findings": [
+                    _finding("lung_left", "ATELECTASIS", "indeterminate", "left", "lower")
+                ],
+                "yes_no": [
+                    _yes_no("lung_left", "CONSOLIDATION"),
+                    _yes_no("lung_left", "PNEUMOTHORAX", "present_definite"),
+                ],
+            },
+            "pleura": {
+                "findings": [
+                    _finding("pleura", "PNEUMOTHORAX", "present_definite", "left", "upper"),
+                    _finding("pleura", "PLEURAL_EFFUSION", "present_probable", "left"),
+                ],
+                "yes_no": [
+                    _yes_no("pleura", "PLEURAL_EFFUSION", "present_probable"),
+                    _yes_no("pleura", "PNEUMOTHORAX", "present_definite"),
+                ],
+            },
+        },
     ),
 ]
 
@@ -244,10 +279,11 @@ def run_demo(
     timer: Callable[[], float] = time.monotonic,
     code_version: str | None = None,
     registry_dir: Path = REPO_ROOT / DEFAULT_REGISTRY_DIR,
+    scenarios: Sequence[Scenario] = SCENARIOS,
 ) -> Path:
-    """Run the five scenarios and write the run directory; returns its path. `clock` stamps
-    the logs; `timer` is the executor's clock (timeout and per-study wall-clock time), so a
-    fixed pair of both gives byte-identical runs."""
+    """Run the scenarios (the five seed scenarios by default) and write the run directory;
+    returns its path. `clock` stamps the logs; `timer` is the executor's clock (timeout and
+    per-study wall-clock time), so a fixed pair of both gives byte-identical runs."""
     clock = clock or utc_now
     code_version = code_version if code_version is not None else git_code_version()
     vocabulary = load_vocabulary(VOCAB_PATH)
@@ -285,7 +321,7 @@ def run_demo(
     normal = _normal_reads(vocabulary)
     reports: dict[str, str] = {}
     with JsonlTracer(run_dir, manifest=manifest, clock=clock) as tracer:
-        for scenario in SCENARIOS:
+        for scenario in scenarios:
             scripts: dict[str, list[Any]] = {"quality_v1": [QUALITY]}
             for region, read in {**normal, **scenario.reads}.items():
                 scripts[f"assess_region:{region}"] = [read]
@@ -315,7 +351,7 @@ def run_demo(
     run = load_run(run_dir)
     _write(run_dir / f"{GRAPH_ID}.md", render(graph, "markdown"))
     studies = {s.study_hash: s for s in run.studies}
-    for scenario in SCENARIOS:
+    for scenario in scenarios:
         _write(
             run_dir / f"trace-{scenario.name}.md",
             render(demo, "markdown", trace=studies[scenario.study_id], trace_calls=run.calls),
@@ -328,9 +364,9 @@ def run_demo(
             cap=DEMO_MAX_CALLS,
             graph_id=GRAPH_ID,
             graph_sha256=registered_sha,
-            n=len(SCENARIOS),
+            n=len(scenarios),
             code_version=code_version,
-            scenario_rows="\n".join(f"| {s.name} | `{s.study_id}` |" for s in SCENARIOS),
+            scenario_rows="\n".join(f"| {s.name} | `{s.study_id}` |" for s in scenarios),
         ),
     )
     if not registry.verify(GRAPH_ID) or registry.entry(GRAPH_ID).sha256 != registered_sha:

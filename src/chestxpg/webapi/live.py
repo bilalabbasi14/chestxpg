@@ -69,13 +69,15 @@ QUALITY = {
 }
 
 
-def _finding(region: str, concept: str, assertion: str, side: str = "n/a") -> dict[str, Any]:
+def _finding(
+    region: str, concept: str, assertion: str, side: str = "n/a", zone: str = "n/a"
+) -> dict[str, Any]:
     return {
         "region": region,
         "concept": concept,
         "assertion": assertion,
         "side": side,
-        "zone": "n/a",
+        "zone": zone,
     }
 
 
@@ -148,6 +150,32 @@ SCENARIOS: dict[str, _Scenario] = {
         guidance=("Suggested action: second_read_heart",),
         controller=("second_read_heart",),
         probabilities={"Cardiomegaly": 0.8},
+    ),
+    # Showcase-only: three findings, so the report shows each sentence form (definite,
+    # probable, possible; side and zone). The demo run's SHOWCASE_SCENARIOS has its source.
+    "multiple": _Scenario(
+        name="multiple-findings",
+        reads={
+            "lung_left": {
+                "findings": [
+                    _finding("lung_left", "ATELECTASIS", "indeterminate", "left", "lower")
+                ],
+                "yes_no": [
+                    _yes_no("lung_left", "CONSOLIDATION"),
+                    _yes_no("lung_left", "PNEUMOTHORAX", "present_definite"),
+                ],
+            },
+            "pleura": {
+                "findings": [
+                    _finding("pleura", "PNEUMOTHORAX", "present_definite", "left", "upper"),
+                    _finding("pleura", "PLEURAL_EFFUSION", "present_probable", "left"),
+                ],
+                "yes_no": [
+                    _yes_no("pleura", "PLEURAL_EFFUSION", "present_probable"),
+                    _yes_no("pleura", "PNEUMOTHORAX", "present_definite"),
+                ],
+            },
+        },
     ),
 }
 

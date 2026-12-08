@@ -563,9 +563,7 @@
   },
   "meta": {
     "description": "A chest radiograph with no significant abnormalities. Demonstrates the full procedural graph traversal with all regions assessed as normal.",
-    "findings": [
-      "No acute cardiopulmonary abnormality"
-    ],
+    "findings": [],
     "id": "normal",
     "name": "Normal Study"
   },

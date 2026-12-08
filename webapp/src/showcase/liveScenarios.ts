@@ -1,5 +1,5 @@
 // The live page's scripted scenarios and the demo case each one replays
-// (decision 0013 amendment 2026-12-08).
+// (decision 0013 amendments 2026-12-08, 2026-12-09).
 import type { DemoCaseImages } from "./types";
 
 export const SCENARIOS = [
@@ -20,6 +20,11 @@ export const SCENARIOS = [
     caseId: "consolidation-right-indeterminate",
   },
   { id: "cardiomegaly", label: "Cardiomegaly (probable)", caseId: "cardiomegaly-probable" },
+  {
+    id: "multiple",
+    label: "Multiple findings (every sentence form)",
+    caseId: "multiple-findings",
+  },
 ] as const;
 
 /** The demo case image and crops a scripted scenario shows, or null for an unknown one. */

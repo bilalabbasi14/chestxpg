@@ -564,7 +564,7 @@
   "meta": {
     "description": "A study with a pneumothorax finding where the side is initially unspecified, triggering additional verification steps.",
     "findings": [
-      "Pneumothorax"
+      "Possible pneumothorax."
     ],
     "id": "pneumothorax-side-unspecified",
     "name": "Pneumothorax"

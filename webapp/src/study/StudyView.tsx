@@ -27,7 +27,7 @@ export interface StudyViewProps {
 /** Without step records (log schema 1): the path and the final state only. */
 function PathOnly({ study, coverage }: { study: StudyRecord; coverage: string[] }) {
   return (
-    <div className={rv.card}>
+    <section className={rv.card} aria-label="Path">
       <div className={rv.cardHeader}>
         <h3 className={rv.cardTitle}>Path</h3>
       </div>
@@ -42,7 +42,7 @@ function PathOnly({ study, coverage }: { study: StudyRecord; coverage: string[] 
         <h4 className={rv.sectionSub}>Regions in the final state</h4>
         <RegionStripView state={study.final_state} coverage={coverage} />
       </div>
-    </div>
+    </section>
   );
 }
 

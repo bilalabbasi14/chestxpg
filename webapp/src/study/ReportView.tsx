@@ -32,7 +32,7 @@ export function ReportView({ study, selected, onSelect }: ReportViewProps) {
   const removed = removedSentences(study);
 
   return (
-    <div className={rv.section}>
+    <section className={rv.section} aria-label="Report">
       <h2 className={rv.sectionTitle}>Report</h2>
       {report === undefined ? (
         <p className={rv.note}>No report was written for this study.</p>
@@ -190,6 +190,6 @@ export function ReportView({ study, selected, onSelect }: ReportViewProps) {
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
   );
 }

@@ -20,6 +20,7 @@ describe("live scenarios", () => {
       "pneumothorax-side-unspecified",
       "consolidation-right-indeterminate",
       "cardiomegaly-probable",
+      "multiple-findings",
     ]);
   });
 

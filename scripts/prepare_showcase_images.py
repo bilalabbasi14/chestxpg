@@ -1,11 +1,13 @@
 """Prepare the showcase demo images from public NIH ChestX-ray14 files (decision 0013
 amendment 2026-12-08).
 
-The five showcase cases are SIMULATED: their findings are scripted (scripts/demo_run.py).
+The showcase cases are SIMULATED: their findings are scripted (scripts/demo_run.py).
 Each case shows one public, non-MIMIC frontal radiograph chosen to illustrate its scripted
-finding. This script converts the chosen NIH PNGs to JPEG, cuts the two hemithorax crops with
-the pipeline's own crop geometry (`chestxpg.models.images.hemithorax_box`), and writes the
-provenance and the credit the dataset asks for to webapp/public/demo/image-sources.json.
+findings; "multiple-findings" reuses the pneumothorax case's radiograph, whose NIH labels list
+several findings. This script converts the chosen NIH PNGs to JPEG, cuts the two hemithorax
+crops with the pipeline's own crop geometry (`chestxpg.models.images.hemithorax_box`), and
+writes the provenance and the credit the dataset asks for to
+webapp/public/demo/image-sources.json.
 
     uv run --with pillow python scripts/prepare_showcase_images.py --nih-images DIR
 
@@ -71,6 +73,12 @@ SOURCES: dict[str, dict[str, Any]] = {
     "cardiomegaly-probable": {
         "nih_image": "00000845_000.png",
         "nih_labels": "Cardiomegaly",
+        "view": "PA",
+        "bbox": True,
+    },
+    "multiple-findings": {
+        "nih_image": "00001248_038.png",
+        "nih_labels": "Atelectasis|Effusion|Infiltration|Pneumothorax",
         "view": "PA",
         "bbox": True,
     },

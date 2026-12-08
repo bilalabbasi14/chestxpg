@@ -416,3 +416,30 @@ scripted run takes about 24 s. It applies to scripted runs only: a real-model ru
 pace and is no longer slowed. The pause changes only when events reach the page, not the run's
 records. **Tests:** `tests/unit/webapi/test_live.py` (a scripted run takes at least one pause per
 step; the default and the lower bound); `tests/unit/webapi/test_cli.py` (the CLI option).
+
+### 2026-12-09 — A showcase case with several findings; card findings from the report
+Every demo report showed one finding at most, and none showed a zone, so the demo never showed
+most of the sentence forms the code writer uses. A sixth, showcase-only case,
+`multiple-findings`, scripts three findings: a definite left pneumothorax (upper zone), a
+probable left pleural effusion and possible left lower-zone atelectasis. Its report reads
+"Possible left atelectasis in the lower zone. There is left pneumothorax. Probable left pleural
+effusion." followed by four negatives. The pneumothorax sentence states no zone because the
+left-lung yes/no answer it also cites carries none. That is the writer's existing rule (0010:
+a sentence takes the zone of its sided entries only if they agree), not a demo choice. The
+same holds for any of the six yes/no findings whose yes/no answer joins its sentence, which is
+why the zones were not added to the consolidation and pneumothorax seed cases: the writer
+would drop them.
+- **Image:** the pneumothorax case's NIH radiograph (00001248_038), whose NIH labels list
+  atelectasis, effusion, infiltration and pneumothorax. The dataset's radiologist box places
+  the pneumothorax in the left upper zone. The effusion side and the atelectasis side and zone
+  were chosen by eye, not by a clinician. The images are copies of that case's files, made by
+  the same processing.
+- **Where:** `SHOWCASE_SCENARIOS` in the demo run script (kept out of `SCENARIOS`, so the seed
+  corpus of decision 0012 stays five studies; `run_demo` takes a `scenarios` argument), the
+  same scenario in the live API (`multiple`), and the Live Demo's scenario list.
+- **Card findings:** a gallery card listed hand-written findings, some of which no report
+  said (for example "Blunting of left costophrenic angle"). It now lists its report's finding
+  sentences as the run wrote them.
+- **Tests:** `tests/unit/webapi/test_live.py` (the case's exact report; the live scenarios equal
+  the demo run's); `tests/integration/test_showcase_assets.py` covers the new case's images and
+  provenance; `webapp/src/showcase/liveScenarios.test.ts`.

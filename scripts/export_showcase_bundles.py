@@ -1,8 +1,9 @@
 """Export demo case bundles for the showcase webapp.
 
-Runs the five scripted demo scenarios (same as demo_run.py) and exports each as a
-self-contained JSON bundle in webapp/public/demo/cases/{name}/, plus a manifest and a
-vocabulary summary. The showcase pages load these statically — no backend needed.
+Runs the scripted demo scenarios (demo_run.py: the five seed scenarios and the showcase-only
+ones) and exports each as a self-contained JSON bundle in webapp/public/demo/cases/{name}/,
+plus a manifest and a vocabulary summary. The showcase pages load these statically — no
+backend needed. A case card lists its report's finding sentences, as the run wrote them.
 
     uv run python scripts/export_showcase_bundles.py          # write the files
     uv run python scripts/export_showcase_bundles.py --check  # exit 1 if manifest is stale
@@ -40,7 +41,6 @@ CASE_DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "A chest radiograph with no significant abnormalities. Demonstrates "
             "the full procedural graph traversal with all regions assessed as normal."
         ),
-        "findings": ["No acute cardiopulmonary abnormality"],
     },
     "effusion-left-indeterminate": {
         "name": "Left Pleural Effusion",
@@ -48,7 +48,6 @@ CASE_DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "A study showing a possible left-sided pleural effusion. The procedural "
             "graph triggers a zoom on the left hemithorax for closer assessment."
         ),
-        "findings": ["Possible left pleural effusion", "Blunting of left costophrenic angle"],
     },
     "pneumothorax-side-unspecified": {
         "name": "Pneumothorax",
@@ -56,7 +55,6 @@ CASE_DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "A study with a pneumothorax finding where the side is initially "
             "unspecified, triggering additional verification steps."
         ),
-        "findings": ["Pneumothorax"],
     },
     "consolidation-right-indeterminate": {
         "name": "Right Consolidation",
@@ -64,16 +62,25 @@ CASE_DESCRIPTIONS: dict[str, dict[str, Any]] = {
             "A study with possible right lower lobe consolidation. The graph "
             "triggers a zoom on the right hemithorax to gather supporting evidence."
         ),
-        "findings": ["Possible right consolidation in lower zone"],
     },
     "cardiomegaly-probable": {
         "name": "Probable Cardiomegaly",
         "description": (
             "A study showing probable cardiomegaly detected during the heart region assessment."
         ),
-        "findings": ["Probable cardiomegaly"],
+    },
+    "multiple-findings": {
+        "name": "Multiple Findings",
+        "description": (
+            "The Pneumothorax case's radiograph, with three findings scripted from its NIH "
+            "labels: a definite left pneumothorax, a probable left pleural effusion and "
+            "possible left lower-zone atelectasis. Its report shows each sentence form the "
+            "code writes: definite, probable and possible, with side and zone."
+        ),
     },
 }
+
+FINDING = "finding"  # a report sentence's kind
 
 
 def _demo_module() -> Any:
@@ -139,6 +146,7 @@ def build() -> dict[str, bytes]:
 
     files: dict[str, bytes] = {}
 
+    scenarios = [*module.SCENARIOS, *module.SHOWCASE_SCENARIOS]
     with tempfile.TemporaryDirectory() as tmp:
         timer = itertools.count()
         run_dir: Path = module.run_demo(
@@ -146,6 +154,7 @@ def build() -> dict[str, bytes]:
             clock=clock,
             timer=lambda: float(next(timer)),
             code_version="showcase",
+            scenarios=scenarios,
         )
         run = run_dir.name
         settings = Settings(runs_dir=Path(tmp), code_version="showcase")
@@ -154,18 +163,19 @@ def build() -> dict[str, bytes]:
         graph = _get(client, f"/graphs/{SEED_ID}")
         manifest_cases = []
 
-        for scenario in module.SCENARIOS:
+        for scenario in scenarios:
             name: str = scenario.name
             base = f"/runs/{run}/studies/{scenario.study_id}"
             study = _get(client, base)
             steps = _get(client, f"{base}/steps")
 
             desc = CASE_DESCRIPTIONS.get(name, {})
+            sentences = study["final_state"]["report"]["sentences"]
             meta = {
                 "id": name,
                 "name": desc.get("name", name),
                 "description": desc.get("description", ""),
-                "findings": desc.get("findings", []),
+                "findings": [s["text"] for s in sentences if s["kind"] == FINDING],
             }
             images = {
                 "full": f"/demo/cases/{name}/full.jpg",

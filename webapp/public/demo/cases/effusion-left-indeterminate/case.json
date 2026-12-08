@@ -564,8 +564,7 @@
   "meta": {
     "description": "A study showing a possible left-sided pleural effusion. The procedural graph triggers a zoom on the left hemithorax for closer assessment.",
     "findings": [
-      "Possible left pleural effusion",
-      "Blunting of left costophrenic angle"
+      "Possible left pleural effusion."
     ],
     "id": "effusion-left-indeterminate",
     "name": "Left Pleural Effusion"

@@ -10,8 +10,10 @@ import {
   type RegionCell,
 } from "../study/playback";
 import type { DemoCase } from "./types";
+import { ImageCredit } from "./ImageCredit";
 import { ImageViewer } from "./ImageViewer";
 import { ReportBuilder } from "./ReportBuilder";
+import { cropForStep, regionForStep } from "./stepFocus";
 import { TerminalPanel } from "./TerminalPanel";
 import styles from "./showcasePlayback.module.css";
 
@@ -20,29 +22,6 @@ export interface ShowcasePlaybackProps {
 }
 
 const SPEEDS = [0.5, 1, 2, 4] as const;
-
-function regionForStep(nodeId: string | null | undefined): string | null {
-  if (nodeId == null) return null;
-  const lower = nodeId.toLowerCase();
-  const regions = [
-    "airway_mediastinum",
-    "lung_right",
-    "lung_left",
-    "pleura",
-    "heart",
-    "bones_soft_tissue",
-    "devices",
-  ];
-  return regions.find((r) => lower.includes(r)) ?? null;
-}
-
-function cropForStep(nodeId: string | null | undefined): "full" | "left" | "right" {
-  if (nodeId == null) return "full";
-  const lower = nodeId.toLowerCase();
-  if (lower.includes("zoom_left") || lower.includes("crop_left")) return "left";
-  if (lower.includes("zoom_right") || lower.includes("crop_right")) return "right";
-  return "full";
-}
 
 function delayForStep(hasCalls: boolean, speed: number): number {
   const base = hasCalls ? 2500 : 800;
@@ -87,7 +66,7 @@ export function ShowcasePlayback({ demoCase }: ShowcasePlaybackProps) {
   const view = sequence[position];
   const nodeId = view?.record.kind === "node" ? (view.record.node_id ?? null) : null;
   const activeRegion = regionForStep(nodeId);
-  const crop = cropForStep(nodeId);
+  const crop = cropForStep(nodeId, graph.graph.nodes);
   const cells = regionStrip(view?.state_after ?? null, coverage);
 
   const pathNodes = useMemo(
@@ -189,6 +168,7 @@ export function ShowcasePlayback({ demoCase }: ShowcasePlaybackProps) {
       <div className={styles.layout}>
         <div className={styles.imagePane}>
           <ImageViewer images={images} activeRegion={activeRegion} crop={crop} />
+          <ImageCredit />
           {view != null && (
             <TerminalPanel calls={view.calls} isAnimating={playing} />
           )}

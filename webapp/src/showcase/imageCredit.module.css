@@ -1,0 +1,11 @@
+.credit {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--color-gray-500);
+}
+
+.credit a {
+  color: inherit;
+  text-decoration: underline;
+}

@@ -1,0 +1,67 @@
+{
+  "cases": {
+    "cardiomegaly-probable": {
+      "bbox": true,
+      "files": {
+        "crop_left": "/demo/cases/cardiomegaly-probable/crop_left.jpg",
+        "crop_right": "/demo/cases/cardiomegaly-probable/crop_right.jpg",
+        "full": "/demo/cases/cardiomegaly-probable/full.jpg"
+      },
+      "nih_image": "00000845_000.png",
+      "nih_labels": "Cardiomegaly",
+      "view": "PA"
+    },
+    "consolidation-right-indeterminate": {
+      "bbox": false,
+      "files": {
+        "crop_left": "/demo/cases/consolidation-right-indeterminate/crop_left.jpg",
+        "crop_right": "/demo/cases/consolidation-right-indeterminate/crop_right.jpg",
+        "full": "/demo/cases/consolidation-right-indeterminate/full.jpg"
+      },
+      "nih_image": "00000491_020.png",
+      "nih_labels": "Consolidation",
+      "view": "PA"
+    },
+    "effusion-left-indeterminate": {
+      "bbox": false,
+      "files": {
+        "crop_left": "/demo/cases/effusion-left-indeterminate/crop_left.jpg",
+        "crop_right": "/demo/cases/effusion-left-indeterminate/crop_right.jpg",
+        "full": "/demo/cases/effusion-left-indeterminate/full.jpg"
+      },
+      "nih_image": "00000144_003.png",
+      "nih_labels": "Effusion",
+      "view": "PA"
+    },
+    "normal": {
+      "bbox": false,
+      "files": {
+        "crop_left": "/demo/cases/normal/crop_left.jpg",
+        "crop_right": "/demo/cases/normal/crop_right.jpg",
+        "full": "/demo/cases/normal/full.jpg"
+      },
+      "nih_image": "00000002_000.png",
+      "nih_labels": "No Finding",
+      "view": "PA"
+    },
+    "pneumothorax-side-unspecified": {
+      "bbox": true,
+      "files": {
+        "crop_left": "/demo/cases/pneumothorax-side-unspecified/crop_left.jpg",
+        "crop_right": "/demo/cases/pneumothorax-side-unspecified/crop_right.jpg",
+        "full": "/demo/cases/pneumothorax-side-unspecified/full.jpg"
+      },
+      "nih_image": "00001248_038.png",
+      "nih_labels": "Atelectasis|Effusion|Infiltration|Pneumothorax",
+      "view": "PA"
+    }
+  },
+  "credit": {
+    "citation": "Wang X, Peng Y, Lu L, Lu Z, Bagheri M, Summers RM. ChestX-ray8: Hospital-scale Chest X-ray Database and Benchmarks on Weakly-Supervised Classification and Localization of Common Thorax Diseases. IEEE CVPR 2017, pp. 3462-3471.",
+    "dataset": "NIH ChestX-ray14",
+    "provider": "NIH Clinical Center",
+    "url": "https://nihcc.app.box.com/v/ChestXray-NIHCC"
+  },
+  "note": "SIMULATED cases: the findings are scripted, not read from these images.",
+  "processing": "NIH PNG converted to 8-bit greyscale JPEG (quality 85) at its original size. Crops: the image halves at the vertical midline, the pipeline's hemithorax geometry; crop_left is the patient's left, the viewer's right."
+}

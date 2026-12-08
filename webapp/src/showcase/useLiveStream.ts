@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 
-import type { CallRecord, DecisionRecord, StepRecord } from "../study/types";
+import type { CallRecord, DecisionRecord, StepRecord, StudyRecord } from "../study/types";
 
 export type LiveStatus = "idle" | "starting" | "running" | "completed" | "error" | "cancelled";
 
@@ -15,6 +15,8 @@ export interface LiveStreamState {
   runId: string | null;
   steps: LiveStep[];
   message: string;
+  /** The finished study record (with its report), sent once at the end of the run. */
+  study: StudyRecord | null;
 }
 
 export interface LiveStreamActions {
@@ -28,6 +30,7 @@ const INITIAL: LiveStreamState = {
   runId: null,
   steps: [],
   message: "",
+  study: null,
 };
 
 export function useLiveStream(): [LiveStreamState, LiveStreamActions] {
@@ -48,7 +51,7 @@ export function useLiveStream(): [LiveStreamState, LiveStreamActions] {
       cleanup();
       pendingCalls.current = [];
       pendingDecisions.current = [];
-      setState({ status: "starting", runId: null, steps: [], message: "Starting pipeline..." });
+      setState({ ...INITIAL, status: "starting", message: "Starting pipeline..." });
 
       fetch("/api/v1/live/run", {
         method: "POST",
@@ -90,6 +93,11 @@ export function useLiveStream(): [LiveStreamState, LiveStreamActions] {
               steps: [...prev.steps, step],
               message: `Step: ${record.node_id ?? "?"} (${record.kind})`,
             }));
+          });
+
+          es.addEventListener("study", (e: MessageEvent<string>) => {
+            const study = JSON.parse(e.data) as StudyRecord;
+            setState((prev) => ({ ...prev, study }));
           });
 
           es.addEventListener("done", (e: MessageEvent<string>) => {

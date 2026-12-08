@@ -8,10 +8,11 @@ export interface ReportBuilderProps {
   totalSteps: number;
 }
 
+// Keyed by the sentence kinds the report records (lower case).
 const KIND_CLASS: Record<string, string | undefined> = {
-  FINDING: styles.kindFinding,
-  NEGATIVE: styles.kindNegative,
-  LIMITATION: styles.kindLimitation,
+  finding: styles.kindFinding,
+  negative: styles.kindNegative,
+  limitation: styles.kindLimitation,
 };
 
 export function ReportBuilder({ study, visibleStepIndex, totalSteps }: ReportBuilderProps) {

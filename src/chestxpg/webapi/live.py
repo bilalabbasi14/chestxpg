@@ -2,7 +2,12 @@
 
 Runs the executor in a background thread and streams step records to the frontend via
 Server-Sent Events. When a real VLM backend is loaded (``--model-config``), it is used
-for inference; otherwise the scripted backends from ``demo_run.py`` serve as a fallback."""
+for inference; otherwise the scripted backends from ``demo_run.py`` serve as a fallback.
+
+A real-model run is arm D as it ran on TEST (decision 0013 amendment 2026-12-09): the frozen
+seed graph with its own call cap, advisory quality flags and the OTHER placeholder words of
+config/other_text.yaml, on an image of the server's images folder that the page names. The
+template set is the one the server was started with (the frozen set is region_v8.yaml)."""
 
 from __future__ import annotations
 
@@ -13,7 +18,7 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -36,8 +41,12 @@ from chestxpg.enums import Arm, Split
 from chestxpg.executor import Backends, ExecutorConfig, StudyInput, execute
 from chestxpg.executor.runners import (
     DEFAULT_CLASSIFIER_TABLE,
+    DEFAULT_OTHER_TEXT,
+    ClassifierLabel,
+    QualityFlagUse,
     RunnerConfig,
     load_classifier_table,
+    load_other_placeholders,
     standard_runners,
 )
 from chestxpg.executor.scripted import make_backends
@@ -56,7 +65,9 @@ router = APIRouter(prefix="/live", tags=["live"])
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 VOCAB_PATH = REPO_ROOT / "docs" / "spec" / "vocab_v1.0.yaml"
-GRAPH_ID = "seed-v0-draft"
+GRAPH_ID = "seed-v0-draft"  # scripted runs: the draft seed with the DEMO-ONLY cap below
+# real-model runs: the frozen seed graph arm D ran on PILOT and TEST, with its own cap
+FROZEN_GRAPH_ID = "seed-v1"
 DEMO_MAX_CALLS = 28
 DEMO_RESERVED_FOR_GUARANTEED = 14
 
@@ -192,8 +203,19 @@ class LiveRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     scenario: str = "normal"
-    graph_id: str = GRAPH_ID
+    # None: the draft seed for a scripted run, the frozen seed for a real-model run
+    graph_id: str | None = None
     image_ref: str | None = None
+
+
+class LiveImage(BaseModel):
+    """An image of the server's images folder a real-model run can read: its reference (the
+    SHA-256 of its bytes) and its file name."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ref: str
+    name: str
 
 
 class LiveRunInfo(BaseModel):
@@ -326,6 +348,18 @@ def _real_backends(
     return model_backends.executor_backends(), image_ref
 
 
+def _runner_config(table: Mapping[str, ClassifierLabel], real_model: bool) -> RunnerConfig:
+    """A real-model run uses arm D's TEST settings (advisory quality flags, the OTHER
+    placeholder words); a scripted run keeps the demo run's defaults, as its bundles do."""
+    if not real_model:
+        return RunnerConfig(classifier_table=table)
+    return RunnerConfig(
+        classifier_table=table,
+        quality_flags=QualityFlagUse.ADVISORY,
+        other_placeholders=load_other_placeholders(REPO_ROOT / DEFAULT_OTHER_TEXT),
+    )
+
+
 def _run_executor(live_run: _LiveRun, loop: asyncio.AbstractEventLoop) -> None:
     """Runs the executor in a background thread."""
     try:
@@ -358,7 +392,9 @@ def _run_executor(live_run: _LiveRun, loop: asyncio.AbstractEventLoop) -> None:
             )
             return
 
-        runners = standard_runners(vocabulary, RunnerConfig(classifier_table=table))
+        runners = standard_runners(
+            vocabulary, _runner_config(table, live_run.model_backends is not None)
+        )
 
         if live_run.model_backends is not None:
             _log.info("Using real model backends for run %s", live_run.run_id)
@@ -442,6 +478,15 @@ def live_status(request: Request) -> dict[str, Any]:
     }
 
 
+@router.get("/images")
+def list_images(request: Request) -> list[LiveImage]:
+    """The images a real-model run can read, by file name; none with scripted backends."""
+    mb = _get_model_backends(request)
+    if mb is None:
+        return []
+    return [LiveImage(ref=ref, name=mb.images.path(ref).name) for ref in mb.images.refs()]
+
+
 @router.get("/scenarios")
 def list_scenarios() -> list[dict[str, str]]:
     return [{"id": k, "name": v.name} for k, v in SCENARIOS.items()]
@@ -459,6 +504,9 @@ async def start_live_run(body: LiveRunRequest, request: Request) -> LiveRunInfo:
             status_code=400,
             detail=f"Unknown scenario: {body.scenario}",
         )
+    if mb is not None and body.image_ref is not None and body.image_ref not in mb.images.refs():
+        raise HTTPException(status_code=400, detail="Unknown image")
+    graph_id = body.graph_id or (GRAPH_ID if mb is None else FROZEN_GRAPH_ID)
 
     run_id = str(uuid.uuid4())[:8]
     now = datetime.now(UTC).isoformat()
@@ -468,7 +516,7 @@ async def start_live_run(body: LiveRunRequest, request: Request) -> LiveRunInfo:
         run_id=run_id,
         status=LiveRunStatus.PENDING,
         created_at=now,
-        graph_id=body.graph_id,
+        graph_id=graph_id,
         scenario=body.scenario,
         backend_type=backend_type,
         image_ref=body.image_ref,
@@ -490,7 +538,7 @@ async def start_live_run(body: LiveRunRequest, request: Request) -> LiveRunInfo:
         run_id=run_id,
         status=live_run.status,
         created_at=now,
-        graph_id=body.graph_id,
+        graph_id=graph_id,
         scenario=body.scenario,
         backend_type=backend_type,
         steps_completed=0,

@@ -147,3 +147,73 @@ def test_the_step_delay_defaults_to_a_followable_pace_and_is_never_negative() ->
     assert Settings().live_step_delay_s == DEFAULT_LIVE_STEP_DELAY_S >= 1.0
     with pytest.raises(ValueError):
         Settings(live_step_delay_s=-1)
+
+
+class _FakeModelBackends:
+    """Stands in for loaded model backends: scripted replies, and an images folder."""
+
+    def __init__(self, images_dir: Path) -> None:
+        from types import SimpleNamespace
+
+        from chestxpg.models.images import ImageStore
+        from chestxpg.vocab import load_vocabulary
+        from chestxpg.webapi import live
+
+        self.images = ImageStore.from_directory(images_dir)
+        self.config = SimpleNamespace(vlm=SimpleNamespace(model_id="fake/vlm"))
+        self._vocabulary = load_vocabulary(SPEC_VOCAB_PATH)
+        self._live = live
+
+    def executor_backends(self) -> Any:
+        backends, _ = self._live._scripted_backends(SCENARIOS["normal"], self._vocabulary)
+        return backends
+
+
+@pytest.fixture
+def model_client(tmp_path: Path) -> Iterator[Any]:
+    images = tmp_path / "images"
+    images.mkdir()
+    (images / "b.png").write_bytes(b"not decoded: the replies are scripted (b)")
+    (images / "a.jpg").write_bytes(b"not decoded: the replies are scripted (a)")
+    for client in _live_client(tmp_path / "runs", step_delay_s=0.0):
+        client.app.state.model_backends = _FakeModelBackends(images)
+        yield client
+
+
+def test_the_images_endpoint_lists_the_model_s_images_by_name(model_client: Any) -> None:
+    images = model_client.get(f"{API}/live/images").json()
+    assert sorted(i["name"] for i in images) == ["a.jpg", "b.png"]
+    assert all(len(i["ref"]) == 64 for i in images)
+
+
+def test_the_images_endpoint_lists_none_with_scripted_backends(live_client: Any) -> None:
+    assert live_client.get(f"{API}/live/images").json() == []
+
+
+def test_a_model_run_is_arm_d_as_on_test(model_client: Any, monkeypatch: Any) -> None:
+    from chestxpg.executor.runners import QualityFlagUse
+    from chestxpg.webapi import live
+
+    configs: list[Any] = []
+    real = live.standard_runners
+
+    def recording(vocabulary: Any, config: Any) -> Any:
+        configs.append(config)
+        return real(vocabulary, config)
+
+    monkeypatch.setattr(live, "standard_runners", recording)
+    image = model_client.get(f"{API}/live/images").json()[1]
+    response = model_client.post(f"{API}/live/run", json={"image_ref": image["ref"]})
+    assert response.status_code == 200, response.text
+    info = response.json()
+    assert (info["backend_type"], info["graph_id"]) == ("model", live.FROZEN_GRAPH_ID)
+    end = wait_for_end(model_client, info["run_id"])
+    assert end["status"] == "completed", end["message"]
+    (config,) = configs
+    assert config.quality_flags is QualityFlagUse.ADVISORY
+    assert config.other_placeholders  # the words of config/other_text.yaml
+
+
+def test_a_model_run_refuses_an_image_the_server_does_not_have(model_client: Any) -> None:
+    response = model_client.post(f"{API}/live/run", json={"image_ref": "0" * 64})
+    assert response.status_code == 400

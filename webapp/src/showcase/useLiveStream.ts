@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import type { CallRecord, DecisionRecord, StepRecord, StudyRecord } from "../study/types";
+import { runRequestBody } from "./liveImages";
 
 export type LiveStatus = "idle" | "starting" | "running" | "completed" | "error" | "cancelled";
 
@@ -20,7 +21,9 @@ export interface LiveStreamState {
 }
 
 export interface LiveStreamActions {
-  start: (scenario: string) => void;
+  /** Start a run: a scripted scenario, or with a real model the image it reads (null: the
+   * server's first image). */
+  start: (scenario: string, imageRef?: string | null) => void;
   cancel: () => void;
   reset: () => void;
 }
@@ -47,7 +50,7 @@ export function useLiveStream(): [LiveStreamState, LiveStreamActions] {
   }, []);
 
   const start = useCallback(
-    (scenario: string) => {
+    (scenario: string, imageRef: string | null = null) => {
       cleanup();
       pendingCalls.current = [];
       pendingDecisions.current = [];
@@ -56,7 +59,7 @@ export function useLiveStream(): [LiveStreamState, LiveStreamActions] {
       fetch("/api/v1/live/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scenario }),
+        body: runRequestBody(scenario, imageRef),
       })
         .then(async (res) => {
           if (!res.ok) {

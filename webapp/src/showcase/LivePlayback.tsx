@@ -4,6 +4,7 @@ import type { CallRecord, DecisionRecord } from "../study/types";
 import { ImageCredit } from "./ImageCredit";
 import { ImageViewer } from "./ImageViewer";
 import styles from "./live.module.css";
+import { useLiveImages } from "./liveImages";
 import { LiveReport } from "./LiveReport";
 import { useLiveMode } from "./liveMode";
 import { SCENARIOS, scenarioImages } from "./liveScenarios";
@@ -125,6 +126,10 @@ export function LivePlayback() {
   const [stream, actions] = useLiveStream();
   const [scenario, setScenario] = useState("normal");
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const modelImages = useLiveImages(liveMode.backendType === "model");
+  const [imageChoice, setImageChoice] = useState<string | null>(null);
+  // with a real model: the chosen image, else the first by name (null: the server's first)
+  const imageRef = imageChoice ?? modelImages[0]?.ref ?? null;
 
   if (liveMode.checking) {
     return (
@@ -188,33 +193,52 @@ export function LivePlayback() {
       </h1>
       <p className={styles.subtitle}>
         {isModel
-          ? "Run the full Arm D procedural graph pipeline with a real VLM. Select a scenario and watch the executor process each graph node in real time."
+          ? "Run arm D as it ran on TEST (the frozen seed-v1 graph) with a real VLM. Choose an image and watch the executor process each graph node in real time."
           : "Run the full Arm D procedural graph pipeline with scripted backends. Select a scenario and watch the executor process each graph node in real time."}
-        {isModel && " The model reads an image from the server's images folder; it is not shown here."}
+        {isModel && " The model reads the chosen image from the server's images folder; it is not shown here."}
       </p>
 
       <div className={styles.setup}>
-        <div className={styles.scenarioSelect}>
-          <label htmlFor="scenario">Scenario</label>
-          <select
-            id="scenario"
-            value={scenario}
-            disabled={isRunning}
-            onChange={(e) => { setScenario(e.target.value); }}
-          >
-            {SCENARIOS.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        {isModel ? (
+          <div className={styles.scenarioSelect}>
+            <label htmlFor="image">Image</label>
+            <select
+              id="image"
+              value={imageRef ?? ""}
+              disabled={isRunning || modelImages.length === 0}
+              onChange={(e) => { setImageChoice(e.target.value); }}
+            >
+              {modelImages.length === 0 && <option value="">Server's first image</option>}
+              {modelImages.map((image) => (
+                <option key={image.ref} value={image.ref}>
+                  {image.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className={styles.scenarioSelect}>
+            <label htmlFor="scenario">Scenario</label>
+            <select
+              id="scenario"
+              value={scenario}
+              disabled={isRunning}
+              onChange={(e) => { setScenario(e.target.value); }}
+            >
+              {SCENARIOS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {stream.status === "idle" && (
           <button
             type="button"
             className={styles.btnPrimary}
-            onClick={() => { actions.start(scenario); }}
+            onClick={() => { actions.start(scenario, isModel ? imageRef : null); }}
           >
             Run Pipeline
           </button>

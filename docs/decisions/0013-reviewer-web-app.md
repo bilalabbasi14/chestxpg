@@ -443,3 +443,25 @@ would drop them.
 - **Tests:** `tests/unit/webapi/test_live.py` (the case's exact report; the live scenarios equal
   the demo run's); `tests/integration/test_showcase_assets.py` covers the new case's images and
   provenance; `webapp/src/showcase/liveScenarios.test.ts`.
+
+### 2026-12-09 — Real-model live runs: the frozen graph, TEST's settings, a chosen image
+A live run with a real model (`--model-config`) could not start from the page. The page names
+no graph, so the server took the draft seed, whose call cap is the placeholder, and only
+scripted runs get the DEMO-ONLY cap, so validation refused every real-model run (B5). The runner
+also used the code defaults (quality flags `hedge`, no OTHER placeholder words), not arm D's
+TEST settings, and the page could not choose the image: the run read the folder's first image
+in hash order. Now:
+- a real-model run uses the frozen seed `seed-v1` with its own cap (29), advisory quality flags
+  and the OTHER placeholder words of `config/other_text.yaml`, as PILOT and TEST did. The
+  template set is the one the server is started with; the frozen one is
+  `config/templates/region_v8.yaml`. Scripted runs keep the draft seed, the DEMO-ONLY cap and
+  the defaults, so the demo bundles are unchanged;
+- `GET /live/images` lists the server's images (reference and file name; none with scripted
+  backends). The Live Demo page shows an image picker instead of the scenario list in model
+  mode and sends the chosen image; the server refuses an image it does not have (400). The page
+  still does not show the image, since the API does not serve the images folder;
+- the folder is the researchers' choice at start-up. For a demo it holds public, non-MIMIC
+  images; nothing in the app shows them.
+- **Tests:** `tests/unit/webapi/test_live.py` (with stand-in model backends: a run uses the
+  frozen graph, advisory quality flags and the OTHER words; the image list; an unknown image is
+  refused); `webapp/src/showcase/liveImages.test.ts` (the run request names the image).
